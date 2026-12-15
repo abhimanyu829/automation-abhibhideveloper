@@ -40,23 +40,30 @@ ENV NEXT_PUBLIC_API_BASE_URL=${NEXT_PUBLIC_API_BASE_URL} \
     NEXT_TELEMETRY_DISABLED=1
 RUN --mount=type=cache,id=pnpm-web,target=/pnpm/store \
     pnpm install --frozen-lockfile
-COPY tsconfig.base.json ./
 COPY packages/contracts packages/contracts
 COPY packages/config packages/config
 COPY apps/web apps/web
 RUN pnpm --filter @saas/contracts build \
  && pnpm --filter @saas/web build
 
-# ── Stage 3: runtime ───────────────────────────────────────────────────────
+# ── Stage 3: production dependency tree only ───────────────────────────────
+# The runtime layer must contain production dependencies, never the build
+# toolchain. Installing here (not copying the build stage's node_modules) keeps
+# vitest, TypeScript, and the Tailwind/PostCSS tooling out of the shipped image.
+FROM toolchain AS prod-deps
+RUN --mount=type=cache,id=pnpm-web,target=/pnpm/store \
+    pnpm install --frozen-lockfile --prod
+
+# ── Stage 4: runtime ───────────────────────────────────────────────────────
 FROM ${NODE_IMAGE} AS runtime
 ENV NODE_ENV=production \
     NEXT_TELEMETRY_DISABLED=1 \
     PORT=3000
 WORKDIR /app
 
-COPY --from=toolchain --chown=node:node /app/node_modules ./node_modules
-COPY --from=build --chown=node:node /app/apps/web/node_modules ./apps/web/node_modules
-COPY --from=build --chown=node:node /app/packages/contracts/node_modules ./packages/contracts/node_modules
+COPY --from=prod-deps --chown=node:node /app/node_modules ./node_modules
+COPY --from=prod-deps --chown=node:node /app/apps/web/node_modules ./apps/web/node_modules
+COPY --from=prod-deps --chown=node:node /app/packages/contracts/node_modules ./packages/contracts/node_modules
 
 COPY --from=build --chown=node:node /app/package.json ./package.json
 COPY --from=build --chown=node:node /app/apps/web/package.json ./apps/web/package.json

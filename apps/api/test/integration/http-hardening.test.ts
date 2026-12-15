@@ -87,7 +87,35 @@ describe('request correlation (P1-API, P1-OBS)', () => {
 
     expect(response.headers[REQUEST_ID_HEADER]).toBe(inbound);
 
-    const correlated = app.logs.lines().filter((line) => line['requestId'] === inbound);
+    // Health probes are logged at `debug` so platform polling does not dominate
+    // production logs, so success-path correlation is proven on a build that
+    // enables debug logging.
+    const verbose = await startTestApplication({ ENABLE_API_DOCS: 'false', LOG_LEVEL: 'debug' });
+    let completed: Record<string, unknown> | undefined;
+    try {
+      const debugInbound = 'integration-trace-0002';
+      await verbose
+        .http()
+        .get('/api/v1/health/live')
+        .set(REQUEST_ID_HEADER, debugInbound)
+        .expect(200);
+
+      completed = verbose.logs
+        .lines()
+        .find((line) => line['requestId'] === debugInbound && line['msg'] === 'request completed');
+    } finally {
+      await verbose.close();
+    }
+
+    expect(completed, 'no completion log line carried the inbound request id').toBeDefined();
+    expect(completed?.['statusCode']).toBe(200);
+    expect(completed?.['method']).toBe('GET');
+
+    // A rejected request must be correlated at the default level, where 4xx is
+    // logged as a warning.
+    const missing = 'integration-trace-0003';
+    await app.http().get('/api/v1/does-not-exist').set(REQUEST_ID_HEADER, missing).expect(404);
+    const correlated = app.logs.lines().filter((line) => line['requestId'] === missing);
     expect(correlated.length).toBeGreaterThan(0);
   });
 

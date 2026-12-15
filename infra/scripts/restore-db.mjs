@@ -36,6 +36,14 @@ const { values } = parseArgs({
 const migratorRole = setting('SAAS_MIGRATOR_ROLE', 'saas_migrator');
 const appRole = setting('SAAS_APP_ROLE', 'saas_app');
 
+// Creating and dropping a scratch database is a recovery-operator action, not an
+// application action: the migrator role is deliberately created with nocreatedb.
+// A restore
+// therefore uses a separate administrative role, which in local development is
+// the bootstrap superuser the container was initialised with. Staging and
+// production must supply a dedicated recovery role via RESTORE_ADMIN_ROLE.
+const adminRole = setting('RESTORE_ADMIN_ROLE', process.env['POSTGRES_USER'] ?? 'postgres');
+
 const PROTECTED_DATABASES = new Set(['saas', 'postgres', 'template0', 'template1']);
 
 if (process.env['NODE_ENV'] === 'production') {
@@ -89,11 +97,11 @@ if (fs.existsSync(manifestPath)) {
   log('No manifest found; skipping checksum verification.');
 }
 
-log(`Creating empty target database "${database}" owned by "${migratorRole}"...`);
+log(`Creating empty target database "${database}" owned by "${migratorRole}" as "${adminRole}"...`);
 const create = composeExec('postgres', [
   'createdb',
   '--username',
-  migratorRole,
+  adminRole,
   '--owner',
   migratorRole,
   database,
@@ -101,7 +109,7 @@ const create = composeExec('postgres', [
 if (create.status !== 0) {
   fail(
     `could not create "${database}" (it may already exist; drop it first with: ` +
-      `docker compose exec postgres dropdb --username ${migratorRole} ${database}): ${String(create.stderr).trim()}`,
+      `docker compose exec postgres dropdb --username ${adminRole} ${database}): ${String(create.stderr).trim()}`,
   );
 }
 
@@ -193,4 +201,4 @@ log(
 log(`  (host connection) postgres://${appRole}:***@127.0.0.1:${port}/${database}`);
 log('');
 log(`Drop the throwaway database when finished:`);
-log(`  docker compose exec postgres dropdb --username ${migratorRole} ${database}`);
+log(`  docker compose exec postgres dropdb --username ${adminRole} ${database}`);

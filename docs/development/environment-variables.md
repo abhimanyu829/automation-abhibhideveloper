@@ -88,6 +88,10 @@ values from an approved secret store — see `docs/architecture/environment-matr
 | ------------ | -------- | --------------------- | ---------------------------------------------------------------------- |
 | `BACKUP_DIR` | no       | `./artifacts/backups` | Local directory for backup artifacts and their manifests. Git-ignored. |
 
+| Variable             | Required | Default         | Description                                                                                                                                                                                                                                                                         |
+| -------------------- | -------- | --------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `RESTORE_ADMIN_ROLE` | no       | `POSTGRES_USER` | Role used **only** to create and drop the throwaway database during a restore proof. The migrator role is deliberately `nocreatedb`, so a separate recovery role performs that step. Staging and production must set a dedicated recovery role here; the application never uses it. |
+
 ## Local infrastructure (compose only, not read by the API)
 
 | Variable                      | Required | Default              | Description                                                                                        |

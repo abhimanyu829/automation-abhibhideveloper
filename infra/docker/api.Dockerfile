@@ -1,4 +1,4 @@
-# syntax=docker/dockerfile:1.7
+﻿# syntax=docker/dockerfile:1.7
 #
 # SaaS API image (NestJS modular monolith).
 #
@@ -33,7 +33,6 @@ COPY packages/config/package.json packages/config/package.json
 FROM toolchain AS build
 RUN --mount=type=cache,id=pnpm-api,target=/pnpm/store \
     pnpm install --frozen-lockfile
-COPY tsconfig.base.json ./
 COPY packages/contracts packages/contracts
 COPY packages/config packages/config
 COPY apps/api/tsconfig.json apps/api/tsconfig.build.json apps/api/

@@ -70,7 +70,10 @@ describe('local infrastructure runtime (P1-INF)', () => {
   it('P1-RED-006 Redis requires a password and refuses an unauthenticated ping', () => {
     const result = run('docker', ['compose', 'exec', '-T', 'redis', 'redis-cli', 'ping']);
 
-    expect(result.status).not.toBe(0);
+    // redis-cli 8.x still exits 0 when the server refuses the command, so the
+    // exit code is not the contract. The observable behaviour is: no PONG, and an
+    // explicit authentication refusal.
+    expect(result.stdout).not.toContain('PONG');
     expect(`${result.stdout}${result.stderr}`).toMatch(/NOAUTH|Authentication required/i);
   });
 

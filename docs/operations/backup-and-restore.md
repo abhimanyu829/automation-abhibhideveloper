@@ -1,4 +1,4 @@
-# Backup and restore
+﻿# Backup and restore
 
 A backup is not proven until a restore has succeeded. This document describes the Phase 1 procedure,
 what it does and does not cover, and the evidence required to claim it works.
@@ -108,13 +108,18 @@ Guards, each of which fails the command rather than proceeding:
 | Artifact SHA-256 differs from its manifest → refuse                                                   | A corrupted or modified backup is not restorable  |
 | Missing input file, or an empty one → refuse                                                          | No silent no-op                                   |
 
-Then it creates the target database owned by `saas_migrator`, restores with
+Then it creates the target database owned by `saas_migrator` **as the local bootstrap superuser**
+(RESTORE_ADMIN_ROLE, defaulting to POSTGRES_USER), because the migrator role is deliberately
+
+ocreatedb — creating a scratch database is a recovery-operator action, not a migration action.
+Staging and production restores must set RESTORE_ADMIN_ROLE to a dedicated recovery role that has
+CREATEDB and is used only for this procedure. It then restores with
 `pg_restore --no-owner --exit-on-error`, **re-applies the runtime grants** to `saas_app` (privileges
 are part of provisioning, not of the data), and verifies:
 
 ```
 Restore verification:
-  public tables:        3
+  public tables:        2
   applied migrations:   1
   platform_metadata:    2 row(s)
   schema_bootstrap:     phase-1
@@ -125,7 +130,7 @@ The command fails if no migration is applied or if `schema_bootstrap` is not `ph
 ## Clean up the throwaway database
 
 ```powershell
-docker compose exec postgres dropdb --username saas_migrator saas_restore_check
+docker compose exec postgres dropdb --username postgres saas_restore_check
 ```
 
 Only do this for a database created by the restore script; never for `saas`.

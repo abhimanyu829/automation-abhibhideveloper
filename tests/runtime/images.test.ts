@@ -41,6 +41,9 @@ describe('container images (P1-INF)', () => {
 
   it('P1-INF-009 no environment file or credential is present inside the images', () => {
     for (const image of [API_IMAGE, WEB_IMAGE]) {
+      // An image contains only one of the workspace app directories, so a missing
+      // optional path must not fail the listing; the assertions are on the
+      // entries that do exist.
       const listing = run('docker', [
         'run',
         '--rm',
@@ -48,13 +51,35 @@ describe('container images (P1-INF)', () => {
         'sh',
         image,
         '-c',
-        'ls -a /app 2>/dev/null; ls -a /app/apps/api 2>/dev/null; ls -a /app/apps/web 2>/dev/null',
+        '{ ls -a /app /app/apps/api /app/apps/web 2>/dev/null || true; }',
       ]);
 
       expect(listing.status, listing.stderr).toBe(0);
       const entries = listing.stdout.split(/\s+/).filter((entry) => entry.length > 0);
       expect(entries, `${image} must not contain .env`).not.toContain('.env');
       expect(entries, `${image} must not contain .env.local`).not.toContain('.env.local');
+
+      // Filenames alone are not the claim: the image must also contain none of
+      // the disposable local credential VALUES. Vendor code is skipped because it
+      // is third-party source that never holds our credentials, and scanning it
+      // would time out on the Next.js image.
+      const scan = run(
+        'docker',
+        [
+          'run',
+          '--rm',
+          '--entrypoint',
+          'sh',
+          image,
+          '-c',
+          'grep -rIl --exclude-dir=node_modules -e saas_app_local_dev_pw ' +
+            '-e saas_migrator_local_dev_pw -e saas_redis_local_dev_pw ' +
+            '-e saas_local_secret_dev_only /app 2>/dev/null || true',
+        ],
+        { timeoutMs: 180_000 },
+      );
+      expect(scan.status, scan.stderr).toBe(0);
+      expect(scan.stdout.trim(), `${image} must not contain a local credential value`).toBe('');
     }
   }, 600_000);
 

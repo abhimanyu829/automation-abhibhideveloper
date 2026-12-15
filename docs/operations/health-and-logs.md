@@ -119,19 +119,29 @@ Each line carries `level`, `time` (ISO-8601), `msg`, plus `service`, `version`,
 
 ```text
 {"level":"info","time":"2026-01-01T00:00:01.000Z","service":"saas-api","version":"0.1.0","environment":"test","msg":"API listening","port":3001,"allowedOriginCount":1,"bodyLimitBytes":1048576,"requestTimeoutMs":15000}
+{"level":"info","time":"2026-01-01T00:00:02.000Z","service":"saas-api","version":"0.1.0","environment":"test","requestId":"6c1f8b7e-1c1c-4a1e-9d0f-4c0b9d3e2a11","component":"http","method":"GET","path":"/api/v1/status","statusCode":200,"durationMs":3,"msg":"request completed"}
 {"level":"warn","time":"2026-01-01T00:00:20.000Z","service":"saas-api","version":"0.1.0","environment":"test","requestId":"6c1f8b7e-1c1c-4a1e-9d0f-4c0b9d3e2a11","statusCode":400,"errorCode":"VALIDATION_ERROR","method":"GET","route":"/api/v1/health/ready","msg":"Request rejected"}
 {"level":"error","time":"2026-01-01T00:00:30.000Z","service":"saas-api","version":"0.1.0","environment":"test","requestId":"…","statusCode":500,"errorCode":"INTERNAL_ERROR","method":"POST","route":"/api/v1/x","err":{"name":"Error","message":"…","stack":"…"},"msg":"Request failed"}
 {"level":"warn","time":"2026-01-01T00:00:31.000Z","service":"saas-api","version":"0.1.0","environment":"test","component":"storage","err":{"name":"Error","code":"ECONNREFUSED"},"msg":"Storage probe failed"}
 ```
 
-| `LOG_LEVEL`       | Emitted examples                                                           |
-| ----------------- | -------------------------------------------------------------------------- |
-| `fatal`, `silent` | only fatal events; `silent` disables output entirely                       |
-| `error`           | `Request failed` (5xx), `Query failed`, `Idle database client error`       |
-| `warn`            | `Request rejected` (4xx), `Database`/`Redis`/`Storage probe failed`        |
-| `info` (default)  | startup, `API listening`, `OpenAPI documentation enabled`, bucket creation |
-| `debug`           | `Query executed` (`durationMs`, `rowCount`), `Object stored`, pools closed |
-| `trace`           | Nest `verbose` messages, same pipeline                                     |
+**Every completed request leaves exactly one line.** `request completed`
+(`component: "http"`) records the method, path, status code, and duration and is
+emitted after the response finishes — the path only, never the query string,
+headers, cookies, or body. The level follows the status: `error` for 5xx, `warn`
+for 4xx, `info` for the rest, and `debug` for `/api/v1/health/*` so platform
+probes polling every few seconds do not dominate production logs. A request that
+reaches the app is therefore never invisible; `P1-API-012` proves both the `4xx`
+path at the default level and the `2xx` health path under `LOG_LEVEL=debug`.
+
+| `LOG_LEVEL`       | Emitted examples                                                                                                  |
+| ----------------- | ----------------------------------------------------------------------------------------------------------------- |
+| `fatal`, `silent` | only fatal events; `silent` disables output entirely                                                              |
+| `error`           | `Request failed` (5xx), `request completed` (5xx), `Query failed`, idle-client error                              |
+| `warn`            | `Request rejected` (4xx), `request completed` (4xx), probe failures                                               |
+| `info` (default)  | startup, `API listening`, OpenAPI enabled, bucket creation, `request completed` (2xx/3xx on non-health paths)     |
+| `debug`           | `request completed` for health probes, `Query executed` (`durationMs`, `rowCount`), `Object stored`, pools closed |
+| `trace`           | Nest `verbose` messages, same pipeline                                                                            |
 
 Any other value fails startup with `LOG_LEVEL: must be one of: …`.
 

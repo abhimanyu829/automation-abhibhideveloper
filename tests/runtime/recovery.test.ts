@@ -15,6 +15,13 @@ import { repoPath, run } from '../repo/helpers';
 const restoreTarget = `saas_restore_check_${Date.now()}`;
 const backupsDir = repoPath('artifacts/backups');
 
+/**
+ * Drops a scratch database as the local bootstrap superuser.
+ *
+ * The migrator role is `nocreatedb` on purpose (P1-DB-008 and the security
+ * baseline assert a least-privilege migrator), so creating or dropping a
+ * throwaway database is a recovery-operator action, not a migration action.
+ */
 function dropDatabase(name: string): void {
   run(
     'docker',
@@ -25,7 +32,7 @@ function dropDatabase(name: string): void {
       'postgres',
       'dropdb',
       '--username',
-      'saas_migrator',
+      process.env['POSTGRES_USER'] ?? 'postgres',
       '--if-exists',
       name,
     ],

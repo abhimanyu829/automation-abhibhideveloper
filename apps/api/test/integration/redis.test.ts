@@ -1,4 +1,4 @@
-import Redis from 'ioredis';
+﻿import Redis from 'ioredis';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { CacheService } from '../../src/cache/cache.service';
 import { startTestApplication, type TestApplication } from '../helpers/test-app';
@@ -32,6 +32,9 @@ describe('Redis connectivity (P1-RED)', () => {
   it('P1-RED-005 keys written through the client live under the SaaS namespace', async () => {
     const logicalKey = `integration:${Date.now()}`;
     const client = cache.getClient();
+    // The client fails fast instead of queueing, so direct use must wait for the
+    // handshake — the same contract a future queue module has to honour.
+    await cache.ready();
 
     await client.set(logicalKey, 'value-from-integration-test', 'EX', 30);
     expect(await client.get(logicalKey)).toBe('value-from-integration-test');
@@ -53,9 +56,11 @@ describe('Redis connectivity (P1-RED)', () => {
 
   it('P1-RED-005 the instance is configured as a cache, not a durable store', async () => {
     const client = cache.getClient();
+    await cache.ready();
 
-    const [appendOnly] = (await client.config('GET', 'appendonly')) as string[];
-    const [policy] = (await client.config('GET', 'maxmemory-policy')) as string[];
+    // CONFIG GET replies with a flat [name, value] pair, so the value is index 1.
+    const [, appendOnly] = (await client.config('GET', 'appendonly')) as string[];
+    const [, policy] = (await client.config('GET', 'maxmemory-policy')) as string[];
 
     expect(appendOnly).toBe('no');
     expect(policy).toBe('noeviction');

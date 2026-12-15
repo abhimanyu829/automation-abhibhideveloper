@@ -1,4 +1,4 @@
-import 'reflect-metadata';
+﻿import 'reflect-metadata';
 import type { Server } from 'node:http';
 import express, { type Express } from 'express';
 import { NestFactory } from '@nestjs/core';
@@ -16,6 +16,7 @@ import { HttpMetricsInterceptor } from './observability/http-metrics.interceptor
 import type { InMemoryMetricSink } from './observability/metrics';
 import { createObservabilityService } from './observability/observability.module';
 import { requestIdMiddleware } from './common/middleware/request-id.middleware';
+import { createRequestLoggingMiddleware } from './common/middleware/request-logging.middleware';
 import { createSecurityHeadersMiddleware } from './common/middleware/security-headers.middleware';
 import { createBodyParserErrorHandler } from './common/middleware/body-parser-error-handler';
 import { StorageService } from './storage/storage.service';
@@ -80,6 +81,9 @@ export async function createApplication(
   // Order is deliberate: correlation and hardening first, so even a rejected
   // oversized body carries a request id and security headers.
   app.use(requestIdMiddleware);
+  // Registered before routing so every response is logged, including 4xx/5xx
+  // produced by the body parser or the exception filter.
+  app.use(createRequestLoggingMiddleware(logger));
   app.use(
     createSecurityHeadersMiddleware({
       enableHsts:
