@@ -1,0 +1,66 @@
+# Phase 3 ingress tier — kept in its own Compose file on purpose.
+#
+# The proxy is an edge component, not part of the platform's service set. Keeping
+# it separate means:
+#   - the core stack's service inventory (and the Phase 2 tests that assert it)
+#     does not change when the proxy is added or removed
+#   - the platform can run without ingress at all, which is how the execution
+#     tests run
+#   - rollback of the ingress tier is "stop this file", not "restart the platform"
+#
+# Start it with:  pnpm ap:ingress:up
+# Stop it with:   docker compose -f infra/activepieces/ingress/compose.yaml down
+#
+# Pinned by digest, like the platform image: an ingress tier that floats would
+# quietly break the pinned-release guarantee (ADR-009).
+
+name: activepieces-ingress
+
+services:
+  ingress:
+    image: caddy:2.10.2-alpine@sha256:4c6e91c6ed0e2fa03efd5b44747b625fec79bc9cd06ac5235a779726618e530d
+    restart: unless-stopped
+    ports:
+      # Loopback only. This is deliberately not a public binding: publishing 443
+      # on a workstation and calling it "public HTTPS" is exactly the substitution
+      # ADR-009 forbids.
+      - '127.0.0.1:8443:8443'
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy-data:/data
+      - caddy-config:/config
+    networks:
+      - platform
+    # Explicit limits for every container, including edge ones (ADR-010).
+    mem_limit: 128m
+    cpus: 0.25
+    pids_limit: 128
+    healthcheck:
+      # `caddy validate` proves the configuration loaded; a TCP check would pass
+      # even with a broken site block.
+      test:
+        - CMD
+        - caddy
+        - validate
+        - --config
+        - /etc/caddy/Caddyfile
+        - --adapter
+        - caddyfile
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 20s
+    logging:
+      driver: json-file
+      options:
+        max-size: '10m'
+        max-file: '3'
+
+networks:
+  platform:
+    external: true
+    name: activepieces-backend
+
+volumes:
+  caddy-data:
+  caddy-config:

@@ -258,16 +258,34 @@ export async function waitForTriggeredRun(
   const deadline = Date.now() + (options.timeoutMs ?? 180_000);
   const wanted = options.minRuns ?? 1;
   let last: FlowRun[] = [];
+  let lastError: string | undefined;
+  let polled = false;
+
   while (Date.now() < deadline) {
-    last = (await listRuns(flowId)).filter((run) => {
-      const started = run.startTime === undefined ? 0 : Date.parse(run.startTime);
-      return Number.isNaN(started) || started >= options.sinceMs - 5_000;
-    });
-    const settled = last.filter(
-      (run) => run.status !== undefined && !['QUEUED', 'RUNNING'].includes(run.status),
-    );
-    if (settled.length >= wanted) return last;
+    try {
+      last = (await listRuns(flowId)).filter((run) => {
+        const started = run.startTime === undefined ? 0 : Date.parse(run.startTime);
+        return Number.isNaN(started) || started >= options.sinceMs - 5_000;
+      });
+      polled = true;
+      lastError = undefined;
+      const settled = last.filter(
+        (run) => run.status !== undefined && !['QUEUED', 'RUNNING'].includes(run.status),
+      );
+      if (settled.length >= wanted) return last;
+    } catch (error) {
+      // The app may be restarting (P3-093 restarts it deliberately). A transient
+      // failure is not an answer — keep polling until the deadline. Surfacing it
+      // immediately would turn "the app was busy for two seconds" into a red test.
+      lastError = error instanceof Error ? error.message : String(error);
+    }
     await new Promise((resolve) => setTimeout(resolve, 2_000));
+  }
+
+  // Never reaching the API at all is a real failure and must not look like an
+  // empty result set.
+  if (!polled && lastError !== undefined) {
+    throw new Error(`could not reach the API while waiting for a run: ${lastError}`);
   }
   return last;
 }

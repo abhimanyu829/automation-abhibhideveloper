@@ -532,7 +532,20 @@ describe('separation from the SaaS platform (P2-ARC)', () => {
     const apContainers = JSON.parse(ap.stdout) as Record<string, { Name: string }>;
     const apNames = new Set(Object.values(apContainers).map((entry) => entry.Name));
 
-    expect(apNames.size).toBe(5);
+    // Phase 3 added an optional TLS edge tier (ADR-009) and made the worker
+    // scalable, so an exact container count is no longer a stable fact — and it
+    // was never the security claim. The claim is asserted instead: every platform
+    // service is present, and nothing joins this network that is not part of this
+    // deployment's own container families.
+    for (const expected of ['ap-app', 'ap-postgres', 'ap-redis', 'ap-object-storage']) {
+      expect(apNames.has(expected), `${expected} must join the Activepieces network`).toBe(true);
+    }
+    expect(
+      [...apNames].some((name) => name.startsWith('activepieces-worker-')),
+      'at least one worker must join the Activepieces network',
+    ).toBe(true);
+    expect(apNames.size).toBeGreaterThanOrEqual(5);
+
     for (const name of apNames) {
       expect(name).toMatch(/^(ap-|activepieces-)/);
     }

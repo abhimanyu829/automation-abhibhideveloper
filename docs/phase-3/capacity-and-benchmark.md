@@ -1,0 +1,124 @@
+# Capacity and benchmark
+
+Measured numbers, with sample sizes and dates. Nothing in this document is an
+industry estimate or a vendor claim.
+
+Pinned release: **0.95.0**. Companion: **ADR-010** (sizing decision),
+`worker-topology.md` §5 (slot arithmetic).
+
+---
+
+## 1. Host and engine capacity (measured)
+
+| Measurement                                    | Value                          | How                                             |
+| ---------------------------------------------- | ------------------------------ | ----------------------------------------------- |
+| Physical host                                  | 12 logical CPUs, 15.74 GiB RAM | `Win32_Processor`, `Win32_OperatingSystem`      |
+| **Docker engine (VM) — the actual constraint** | **6 CPUs, 7.756 GiB**          | `docker info` → `NCPU=6`, `MemTotal=8328429568` |
+| Free RAM on the host at time of measurement    | 2.19 GiB                       | before the stack was counted                    |
+| Other stacks sharing the engine                | ~211 MiB (`saas-*`, `postiz*`) | `docker stats`                                  |
+
+The distinction matters operationally: this machine has 12 CPUs and 15.7 GiB, but
+containers can only use **6 CPUs and 7.756 GiB**. Capacity planning against the
+physical host would be wrong by a factor of two. `docs/phase-3/pre-implementation-audit.md`
+used the engine figure, and this document keeps that convention.
+
+## 2. Idle resource use per container (measured)
+
+`docker stats --no-stream`, after the stack settled with one worker:
+
+| Container               | Memory         | Limit             | % of limit | PIDs |
+| ----------------------- | -------------- | ----------------- | ---------- | ---- |
+| `ap-app`                | 986.8 MiB      | 2 GiB             | 48.2 %     | 12   |
+| `activepieces-worker-1` | 525.6 MiB      | 2 GiB             | 25.7 %     | 23   |
+| `ap-postgres`           | 210.9 MiB      | 1 GiB             | 20.6 %     | 11   |
+| `ap-redis`              | 9.5 MiB        | 384 MiB           | 2.5 %      | 6    |
+| `ap-object-storage`     | 15.5 MiB       | 256 MiB           | 6.0 %      | 7    |
+| **Total (this stack)**  | **≈ 1.75 GiB** | 5.64 GiB assigned | —          | —    |
+
+Leaves roughly **5.8 GiB** of engine memory for additional workers after other
+stacks (~211 MiB) are considered.
+
+## 3. Why the worker cap is 3
+
+```
+engine memory                       7.756 GiB
+this stack, one worker (measured)    1.75 GiB
+other stacks (measured)              0.21 GiB
+free for extra workers             ≈ 5.80 GiB
+
+one additional worker at peak  ≈ 0.53 GiB process + 1.0 GiB sandbox headroom
+                               ≈ 1.5 GiB
+
+5.80 / 1.5 ≈ 3.8  →  3 replicas is defensible, 4 is not
+```
+
+The cap of **3** (enforced by `scripts/worker-scale.mjs`) and the recommendation of
+**2** therefore come from measurement, with headroom kept because the app itself
+grows under load and a sandbox at its ceiling is a worst case, not a typical one.
+
+`AP_WORKER_CONCURRENCY` stays at **1**: concurrency 2 would put two sandboxes
+inside one 2 GiB container, which the arithmetic above rules out.
+
+## 4. Execution latency (measured)
+
+Single Code step, `POST /sample-data/test-step` path, worker warm:
+
+| Metric                                      | Value      | Sample                                                  |
+| ------------------------------------------- | ---------- | ------------------------------------------------------- |
+| Step duration (trivial Code step)           | 104–231 ms | 5 runs in the Phase 3 suites                            |
+| Webhook request → HTTP `200` (enqueue only) | 105 ms     | 1 measured (P3-077)                                     |
+| Webhook request → run settled               | 3.3 s      | P3-077/079, end-to-end including polling granularity    |
+| Publish → first scheduled run settled       | **73 s**   | P3-089 (expected: 1-minute trigger + 5 s poll interval) |
+| Run duration cap observed                   | < 1 s      | all Phase 3 runs                                        |
+
+These are small-sample numbers from a workstation, quoted as observations rather
+than as SLA inputs. The scheduling figure is the important one: it confirms the
+trigger is polling-based with a one-minute floor, so "exactly on the minute" is
+not a behaviour this deployment has.
+
+## 5. Throughput (measured, small sample)
+
+| Scenario                               | Offered      | Accepted  | Executed       | Notes                                |
+| -------------------------------------- | ------------ | --------- | -------------- | ------------------------------------ |
+| Webhook burst, 1 worker, concurrency 1 | 6 concurrent | 6 × `200` | 6 settled runs | P3-084; no accepted request was lost |
+| Sustained load at production scale     | —            | —         | —              | **NOT RUN** — see §6                 |
+
+With concurrency 1, a burst is serialized by the worker: 6 requests were accepted
+immediately (queue) and executed sequentially. That is the designed behaviour —
+webhook ingress is asynchronous precisely so a client is not held for execution
+time.
+
+## 6. Not benchmarked, and why
+
+| Claim that would need a benchmark             | Why it is absent                                                                                                                                                |
+| --------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Requests/second at saturation                 | Requires a load generator and a stable host for tens of minutes; this workstation also runs other stacks, so the number would describe contention, not capacity |
+| p95/p99 execution latency                     | Sample sizes here (single digits) cannot support percentiles honestly                                                                                           |
+| Memory growth over days                       | Would require a multi-day run                                                                                                                                   |
+| Concurrent-flow scaling curve (1→2→3 workers) | Only slot counts and health were verified at 3 replicas (P3-043), not throughput at each level                                                                  |
+| Behaviour under sustained queue saturation    | Deliberately not forced: filling the queue on a shared workstation risks OOM-killing unrelated stacks                                                           |
+
+Any of these would be valuable. Presenting an invented rate would not be.
+
+## 7. Practical guidance
+
+| Situation                | Guidance                                                                                                   |
+| ------------------------ | ---------------------------------------------------------------------------------------------------------- |
+| Default deployment       | 1 worker is enough for interactive use and validation                                                      |
+| Small production use     | 2 workers (recommended maximum on this engine size)                                                        |
+| Load testing             | 3 workers, then scale back — the host is oversubscribed at 3                                               |
+| Long flows, many of them | Raise the _worker count_, never `AP_WORKER_CONCURRENCY`                                                    |
+| Memory-hungry flows      | Raise `AP_SANDBOX_MEMORY_LIMIT` (in KB) and lower the worker count; do not raise the container limit alone |
+| Bigger machine           | Re-measure §1 and §3, then update ADR-010 — the cap is host-specific                                       |
+
+## 8. How to reproduce
+
+```bash
+docker info --format 'CPUs={{.NCPU}} MemTotal={{.MemTotal}}'
+docker stats --no-stream --format '{{.Name}}\t{{.MemUsage}}\t{{.PIDs}}'
+pnpm ap:worker:scale 2 && pnpm ap:queue --watch
+```
+
+`pnpm ap:queue --watch` is the closest thing this deployment has to a load
+dashboard: it shows waiting/active/delayed plus the age of the oldest waiting job,
+which is the number that actually indicates saturation.

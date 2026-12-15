@@ -16,15 +16,19 @@ whatever else is on the machine.
 Three facts determine the sizing, and all three were measured rather than
 assumed:
 
-1. **Host capacity.** 6 CPUs, ~7.8 GiB usable memory. The host also runs this
-   project's own SaaS stack and other unrelated services (~1 GiB), so the
-   container tier does not have the machine to itself.
+1. **Host capacity.** The constraint is the Docker engine, not the physical
+   machine: `docker info` reports **6 CPUs and 7.756 GiB** for the engine, while the
+   physical host has 12 logical CPUs and 15.74 GiB. Planning against the physical
+   host would overstate capacity by a factor of two. The engine also runs this
+   project's own SaaS stack and unrelated services (~211 MiB measured), so the
+   container tier does not have the engine to itself.
 2. **Sandbox ceiling.** `AP_SANDBOX_MEMORY_LIMIT` is denominated in **KB**, not
    bytes; the pinned release throws when given a non-integer-in-KB value. The
    configured `1048576` is 1 GiB, and it bounds one executing flow, not the whole
    worker.
-3. **Measured idle use.** app ~983 MiB, worker ~379 MiB, postgres ~365 MiB,
-   redis ~6 MiB, object storage ~14 MiB.
+3. **Measured idle use.** app 986.8 MiB, worker 525.6 MiB, postgres 210.9 MiB,
+   redis 9.5 MiB, object storage 15.5 MiB — about 1.75 GiB for the whole stack
+   (full table in `capacity-and-benchmark.md` §2).
 
 A worker therefore needs roughly 350–400 MiB of process plus room for a 1 GiB
 sandbox: about 1.4 GiB of real headroom per replica. A 2 GiB container limit is

@@ -1,6 +1,14 @@
 import { afterAll, describe, expect, it } from 'vitest';
 
-import { compose, envValue, s3RunLog } from '../activepieces/support/deployment';
+import {
+  api,
+  apiBase,
+  compose,
+  envValue,
+  operatorToken,
+  s3RunLog,
+  validationProjectId,
+} from '../activepieces/support/deployment';
 import {
   createScheduleFlow,
   flowDetail,
@@ -49,6 +57,23 @@ afterAll(async () => {
     }
   }
 });
+
+/** Wait until the app's health endpoint answers again after a restart. */
+async function waitForAppReady(timeoutMs: number): Promise<boolean> {
+  const deadline = Date.now() + timeoutMs;
+  while (Date.now() < deadline) {
+    try {
+      const response = await fetch(`${apiBase()}/api/v1/health`, {
+        signal: AbortSignal.timeout(5_000),
+      });
+      if (response.ok) return true;
+    } catch {
+      // Still booting.
+    }
+    await new Promise((resolve) => setTimeout(resolve, 2_000));
+  }
+  return false;
+}
 
 /** Long enough for a 1-minute poll trigger plus scheduling slack. */
 const ONE_TICK_MS = 180_000;
@@ -108,12 +133,14 @@ describe('schedule lifecycle (P3-093, P3-101)', () => {
 
     // Re-enabling resumes dispatch — a disabled flow must be recoverable.
     expect(await setFlowStatus(flow.flowId, 'ENABLED')).toBe(200);
-    const resumed = await waitForTriggeredRun(flow.flowId, {
+    await waitForTriggeredRun(flow.flowId, {
       sinceMs: Date.now(),
       timeoutMs: ONE_TICK_MS,
       minRuns: 1,
     });
-    expect(resumed.length).toBeGreaterThanOrEqual(countAtDisable + 1);
+    // Compare totals from the same source. A filtered list length cannot be
+    // compared to an unfiltered count without inviting a false result.
+    expect((await listRuns(flow.flowId)).length).toBeGreaterThan(countAtDisable);
   }, 600_000);
 
   it('P3-093 a schedule survives an app restart', async () => {
@@ -130,7 +157,12 @@ describe('schedule lifecycle (P3-093, P3-101)', () => {
     const restarted = compose([...COMPOSE, 'restart', '--no-deps', 'app'], 180_000);
     expect(restarted.status).toBe(0);
 
-    // Give the app time to come back and re-arm the poller.
+    // Wait for the app to answer before measuring anything. Counting runs while
+    // the control plane is still booting measures the restart, not the schedule.
+    const ready = await waitForAppReady(240_000);
+    expect(ready).toBe(true);
+
+    // Give the app time to re-arm the poller and the schedule to become due again.
     const sinceMs = Date.now();
     const after = await waitForTriggeredRun(flow.flowId, {
       sinceMs,
@@ -149,18 +181,17 @@ describe('schedule time configuration (P3-096, P3-097)', () => {
     // an `every_day` trigger would require waiting for a wall-clock hour, and
     // DST transitions require a controlled clock inside the app — neither is
     // done here, so P3-098/P3-099 are recorded as NOT RUN in test-results.md.
-    const token = await import('../activepieces/support/deployment').then((m) => m.operatorToken());
-    const { api, validationProjectId } = await import('../activepieces/support/deployment');
+    const token = await operatorToken();
     const projectId = await validationProjectId();
 
     const created = await api('POST', '/flows', {
       token,
-      body: { displayName: `Phase 3 timezone {Date.now()}`, projectId },
+      body: { displayName: `Phase 3 timezone ${Date.now()}`, projectId },
     });
     expect(created.status).toBe(201);
     const flowId = (created.body as { id: string }).id;
 
-    const updated = await api('POST', `/flows/{flowId}`, {
+    const updated = await api('POST', `/flows/${flowId}`, {
       token,
       body: {
         type: 'UPDATE_TRIGGER',
@@ -186,7 +217,7 @@ describe('schedule time configuration (P3-096, P3-097)', () => {
       { input?: { timezone?: string } } | undefined;
     expect(settings?.input?.timezone).toBe('Asia/Kolkata');
 
-    const utc = await api('POST', `/flows/{flowId}`, {
+    const utc = await api('POST', `/flows/${flowId}`, {
       token,
       body: {
         type: 'UPDATE_TRIGGER',

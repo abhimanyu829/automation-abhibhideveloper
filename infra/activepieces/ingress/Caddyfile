@@ -1,0 +1,77 @@
+# Phase 3 ingress — TLS termination in front of the app
+#
+# This is the local ingress tier: it terminates TLS with a locally generated
+# certificate authority (`tls internal`) and forwards to the app over the
+# Compose network.
+#
+# It is NOT a public endpoint. There is no public DNS name, no publicly trusted
+# certificate and no internet-reachable host in this environment, so the
+# public-HTTPS requirement is BLOCKED (see ADR-009). What this file does prove,
+# once exercised, is that the forwarding chain — TLS termination, header
+# propagation, body-size limits, access logging — works in front of a real
+# trigger-to-worker execution.
+#
+# When the owner supplies a domain and certificate, change the site address to
+# that name and replace `tls internal` with the ACME configuration:
+#
+#   hooks.example.com {
+#       tls admin@example.com
+#       ...
+#   }
+#
+# and publish 80/443 instead of 8443.
+
+{
+	# Keep Caddy's own logs structured so an access line can be correlated with a
+	# run by time window (there is no shared trace id in this release).
+	log {
+		format json
+	}
+	# The app sets its own limits; do not let the proxy be the place where a
+	# legitimate 25 MB webhook payload is silently truncated.
+	servers {
+		max_header_size 32KB
+	}
+}
+
+https://localhost:8443, https://127.0.0.1:8443 {
+	# Locally generated CA. Trusted only by the test client, never by the public.
+	tls internal
+
+	# Access logging: one line per request, with the upstream status.
+	log {
+		output stdout
+		format console
+	}
+
+	# Webhook ingress: the async endpoint. Size cap mirrors the app's own
+	# AP_MAX_WEBHOOK_PAYLOAD_SIZE_MB so the refusal comes from the application,
+	# not from a silent proxy truncation.
+	@webhooks path /api/v1/webhooks/*
+	handle @webhooks {
+		request_body {
+			max_size 25MB
+		}
+		reverse_proxy app:80 {
+			header_up X-Forwarded-Proto https
+			header_up X-Real-IP {remote_host}
+		}
+	}
+
+	# Everything else (API, UI) — same upstream, same forwarding contract.
+	handle {
+		reverse_proxy app:80 {
+			header_up X-Forwarded-Proto https
+			header_up X-Real-IP {remote_host}
+		}
+	}
+
+	# No HSTS until a publicly trusted certificate exists: sending it on a
+	# self-signed host would pin a browser to an untrusted origin.
+	header {
+		X-Content-Type-Options nosniff
+		X-Frame-Options DENY
+		Referrer-Policy no-referrer
+		-Server
+	}
+}
