@@ -1,0 +1,296 @@
+# ─────────────────────────────────────────────────────────────────────────────
+# Activepieces — local development / integration stack.
+#
+# This is a SEPARATE system from the SaaS platform in ../../compose.yaml.
+# Nothing here is shared with the SaaS application:
+#   * own Compose project name (`activepieces`), own network, own volumes,
+#   * own PostgreSQL instance, database, role and password,
+#   * own Redis instance, password and dataset,
+#   * own S3-compatible object storage instance and credentials,
+#   * own .env file (infra/activepieces/.env — never committed),
+#   * own published ports; it does not reuse any SaaS port.
+#
+# The topology mirrors the officially documented self-hosting shape for the
+# pinned release (app + worker + PostgreSQL + Redis), plus S3-compatible storage
+# because 0.95.0 treats S3 as required for any real throughput. Deliberate
+# deviations from the vendor's example file, all recorded in
+# docs/phase-2/architecture-decisions/ADR-006-deviations-from-the-vendor-example.md:
+#   * worker replicas: 1, not 5 (the vendor example over-commits one host),
+#   * the Activepieces database role is not the bootstrap superuser,
+#   * Redis has a password, AOF persistence and noeviction,
+#   * every published port is bound to 127.0.0.1,
+#   * an S3-compatible server is included so the S3 path is exercised for real,
+#   * the app/worker receive an explicit variable list (below) instead of
+#     `env_file: .env`, so the database superuser password never appears in an
+#     Activepieces container,
+#   * this network is a small, explicitly numbered subnet with static addresses.
+#
+# Why the static addresses: with AP_NETWORK_MODE=STRICT the engine installs an
+# in-process SSRF guard that blocks every non-unicast destination, and a Docker
+# bridge network is RFC1918. The worker reaches the app over that network, so
+# without a narrow allow-list entry the guard blocks the worker's own progress
+# callbacks and EVERY flow run fails with INTERNAL_ERROR (observed, see
+# docs/phase-2/known-issues-and-deferred-items.md). Pinning the addresses lets
+# AP_SSRF_ALLOW_LIST name exactly one host instead of a whole private range.
+#
+# See docs/phase-2/README.md and docs/phase-2/deployment-runbook.md.
+# ─────────────────────────────────────────────────────────────────────────────
+name: activepieces
+
+x-logging: &default-logging
+  driver: json-file
+  options:
+    max-size: '10m'
+    max-file: '3'
+
+# Every variable Activepieces itself reads, and only those. Documented one by
+# one in docs/phase-2/release-and-configuration-inventory.md.
+x-activepieces-env: &activepieces-env # ── Core ──
+  AP_ENVIRONMENT: ${AP_ENVIRONMENT}
+  AP_EDITION: ${AP_EDITION}
+  AP_FRONTEND_URL: ${AP_FRONTEND_URL}
+  AP_ENCRYPTION_KEY: ${AP_ENCRYPTION_KEY}
+  AP_JWT_SECRET: ${AP_JWT_SECRET}
+  AP_ENGINE_EXECUTABLE_PATH: ${AP_ENGINE_EXECUTABLE_PATH}
+  AP_TELEMETRY_ENABLED: ${AP_TELEMETRY_ENABLED}
+  # ── Database ──
+  AP_DB_TYPE: ${AP_DB_TYPE}
+  AP_POSTGRES_HOST: ${AP_POSTGRES_HOST}
+  AP_POSTGRES_PORT: ${AP_POSTGRES_PORT}
+  AP_POSTGRES_DATABASE: ${AP_POSTGRES_DATABASE}
+  AP_POSTGRES_USERNAME: ${AP_POSTGRES_USERNAME}
+  AP_POSTGRES_PASSWORD: ${AP_POSTGRES_PASSWORD}
+  AP_POSTGRES_USE_SSL: ${AP_POSTGRES_USE_SSL}
+  AP_POSTGRES_POOL_SIZE: ${AP_POSTGRES_POOL_SIZE}
+  # ── Redis & queue ──
+  AP_REDIS_TYPE: ${AP_REDIS_TYPE}
+  AP_REDIS_HOST: ${AP_REDIS_HOST}
+  AP_REDIS_PORT: ${AP_REDIS_PORT}
+  AP_REDIS_USER: ${AP_REDIS_USER}
+  AP_REDIS_PASSWORD: ${AP_REDIS_PASSWORD}
+  AP_REDIS_USE_SSL: ${AP_REDIS_USE_SSL}
+  AP_REDIS_FAILED_JOB_RETENTION_DAYS: ${AP_REDIS_FAILED_JOB_RETENTION_DAYS}
+  # ── Execution, sandboxing & egress ──
+  AP_EXECUTION_MODE: ${AP_EXECUTION_MODE}
+  AP_WORKER_CONCURRENCY: ${AP_WORKER_CONCURRENCY}
+  AP_REUSE_SANDBOX: ${AP_REUSE_SANDBOX}
+  AP_SANDBOX_MEMORY_LIMIT: ${AP_SANDBOX_MEMORY_LIMIT}
+  AP_FLOW_TIMEOUT_SECONDS: ${AP_FLOW_TIMEOUT_SECONDS}
+  AP_TRIGGER_TIMEOUT_SECONDS: ${AP_TRIGGER_TIMEOUT_SECONDS}
+  AP_NETWORK_MODE: ${AP_NETWORK_MODE}
+  AP_SSRF_ALLOW_LIST: ${AP_SSRF_ALLOW_LIST}
+  # ── Limits & retention ──
+  AP_MAX_FILE_SIZE_MB: ${AP_MAX_FILE_SIZE_MB}
+  AP_MAX_FLOW_RUN_LOG_SIZE_MB: ${AP_MAX_FLOW_RUN_LOG_SIZE_MB}
+  AP_MAX_WEBHOOK_PAYLOAD_SIZE_MB: ${AP_MAX_WEBHOOK_PAYLOAD_SIZE_MB}
+  AP_WEBHOOK_TIMEOUT_SECONDS: ${AP_WEBHOOK_TIMEOUT_SECONDS}
+  AP_EXECUTION_DATA_RETENTION_DAYS: ${AP_EXECUTION_DATA_RETENTION_DAYS}
+  AP_PAUSED_FLOW_TIMEOUT_DAYS: ${AP_PAUSED_FLOW_TIMEOUT_DAYS}
+  # ── File storage ──
+  AP_FILE_STORAGE_LOCATION: ${AP_FILE_STORAGE_LOCATION}
+  AP_S3_ENDPOINT: ${AP_S3_ENDPOINT}
+  AP_S3_BUCKET: ${AP_S3_BUCKET}
+  AP_S3_REGION: ${AP_S3_REGION}
+  AP_S3_ACCESS_KEY_ID: ${AP_S3_ACCESS_KEY_ID}
+  AP_S3_SECRET_ACCESS_KEY: ${AP_S3_SECRET_ACCESS_KEY}
+  AP_S3_USE_SIGNED_URLS: ${AP_S3_USE_SIGNED_URLS}
+  # ── Pieces & flows ──
+  AP_PIECES_SYNC_MODE: ${AP_PIECES_SYNC_MODE}
+  AP_TRIGGER_DEFAULT_POLL_INTERVAL: ${AP_TRIGGER_DEFAULT_POLL_INTERVAL}
+
+services:
+  postgres:
+    # The vendor's supported image for this release: PostgreSQL plus the
+    # `vector` extension. Activepieces 0.95.0 depends on pgvector, so a vanilla
+    # postgres image would fail its migrations.
+    image: pgvector/pgvector:0.8.0-pg14
+    container_name: ap-postgres
+    restart: unless-stopped
+    environment:
+      # Bootstrap superuser. Used only to create the application role, the
+      # pgvector extension, and to run restores. Activepieces never sees it.
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: ${AP_POSTGRES_SUPERUSER_PASSWORD:?set AP_POSTGRES_SUPERUSER_PASSWORD in infra/activepieces/.env - run "pnpm ap:setup-env"}
+      POSTGRES_DB: ${AP_POSTGRES_DATABASE:?set AP_POSTGRES_DATABASE in infra/activepieces/.env - run "pnpm ap:setup-env"}
+      # Consumed by the init script that creates the least-privilege role.
+      AP_APP_ROLE: ${AP_POSTGRES_USERNAME:?set AP_POSTGRES_USERNAME in infra/activepieces/.env - run "pnpm ap:setup-env"}
+      AP_APP_PASSWORD: ${AP_POSTGRES_PASSWORD:?set AP_POSTGRES_PASSWORD in infra/activepieces/.env - run "pnpm ap:setup-env"}
+      PGDATA: /var/lib/postgresql/data/pgdata
+      TZ: UTC
+    ports:
+      - '127.0.0.1:${AP_POSTGRES_HOST_PORT:-55833}:5432'
+    volumes:
+      - ap-postgres-data:/var/lib/postgresql/data
+      - ./postgres/init:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U postgres -d "$${POSTGRES_DB}" -q']
+      interval: 5s
+      timeout: 5s
+      retries: 24
+      start_period: 10s
+    security_opt:
+      - no-new-privileges:true
+    logging: *default-logging
+    networks:
+      activepieces-backend:
+        ipv4_address: 10.213.248.12
+
+  redis:
+    image: redis:7.0.7
+    container_name: ap-redis
+    restart: unless-stopped
+    environment:
+      AP_REDIS_PASSWORD: ${AP_REDIS_PASSWORD:?set AP_REDIS_PASSWORD in infra/activepieces/.env - run "pnpm ap:setup-env"}
+    # Redis carries the BullMQ job queue, so it holds work that has not run yet.
+    # That makes durability a correctness property, not a nicety:
+    #   * appendonly yes  — survive a restart without losing queued jobs,
+    #   * noeviction      — never silently discard a queued job under memory
+    #                       pressure; fail writes instead,
+    #   * bounded maxmemory — so an unbounded queue is loud, not fatal.
+    command:
+      - redis-server
+      - --requirepass
+      - ${AP_REDIS_PASSWORD:?set AP_REDIS_PASSWORD in infra/activepieces/.env - run "pnpm ap:setup-env"}
+      - --appendonly
+      - 'yes'
+      - --appendfsync
+      - everysec
+      - --save
+      - ''
+      - --maxmemory
+      - 256mb
+      - --maxmemory-policy
+      - noeviction
+    ports:
+      - '127.0.0.1:${AP_REDIS_HOST_PORT:-56380}:6379'
+    volumes:
+      - ap-redis-data:/data
+    healthcheck:
+      test: ['CMD-SHELL', 'REDISCLI_AUTH="$${AP_REDIS_PASSWORD}" redis-cli ping | grep -q PONG']
+      interval: 5s
+      timeout: 3s
+      retries: 20
+      start_period: 5s
+    security_opt:
+      - no-new-privileges:true
+    logging: *default-logging
+    networks:
+      activepieces-backend:
+        ipv4_address: 10.213.248.13
+
+  object-storage:
+    # Activepieces-owned private bucket for execution data (run logs, step
+    # files, webhook payloads). Same image choice as the SaaS stack (see
+    # docs/adr/0003), but a separate instance with separate credentials and a
+    # separate volume: the two systems must never share a bucket or a key.
+    image: versity/versitygw:v1.12.0
+    container_name: ap-object-storage
+    restart: unless-stopped
+    environment:
+      ROOT_ACCESS_KEY: ${AP_S3_ACCESS_KEY_ID:?set AP_S3_ACCESS_KEY_ID in infra/activepieces/.env - run "pnpm ap:setup-env"}
+      ROOT_SECRET_KEY: ${AP_S3_SECRET_ACCESS_KEY:?set AP_S3_SECRET_ACCESS_KEY in infra/activepieces/.env - run "pnpm ap:setup-env"}
+    command: ['--port', ':10000', 'posix', '/data']
+    ports:
+      - '127.0.0.1:${AP_STORAGE_HOST_PORT:-59001}:10000'
+    volumes:
+      - ap-object-data:/data
+    healthcheck:
+      # The S3 root answers 403 without credentials; that response proves the
+      # server is accepting and authenticating requests.
+      test:
+        ['CMD-SHELL', "wget -q -O /dev/null http://127.0.0.1:10000/ 2>&1 | grep -q '403 Forbidden'"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+      start_period: 5s
+    security_opt:
+      - no-new-privileges:true
+    logging: *default-logging
+    networks:
+      activepieces-backend:
+        ipv4_address: 10.213.248.11
+
+  app:
+    image: ghcr.io/activepieces/activepieces:0.95.0
+    container_name: ap-app
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      object-storage:
+        condition: service_healthy
+    environment:
+      <<: *activepieces-env
+      AP_CONTAINER_TYPE: APP
+    ports:
+      - '127.0.0.1:${AP_HOST_PORT:-8080}:80'
+    volumes:
+      - ap-cache:/usr/src/app/cache
+    healthcheck:
+      # The image ships no curl, so probe with the runtime that is guaranteed to
+      # exist. This is the documented liveness endpoint for this release.
+      test:
+        [
+          'CMD',
+          'node',
+          '-e',
+          "fetch('http://127.0.0.1:80/api/v1/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))",
+        ]
+      interval: 10s
+      timeout: 5s
+      retries: 30
+      start_period: 90s
+    security_opt:
+      - no-new-privileges:true
+    logging: *default-logging
+    networks:
+      activepieces-backend:
+        ipv4_address: 10.213.248.10
+
+  worker:
+    image: ghcr.io/activepieces/activepieces:0.95.0
+    restart: unless-stopped
+    depends_on:
+      app:
+        condition: service_healthy
+    environment:
+      <<: *activepieces-env
+      AP_CONTAINER_TYPE: WORKER
+      # The worker must reach the app over the compose network, not the public
+      # URL: http://localhost:8080 inside the worker container is the worker
+      # itself, which leaves the Workers page empty. Required by the official
+      # Docker guide, and verified in P2-APP-008/P2-APP-009.
+      AP_FRONTEND_URL: http://app
+    # A stopping worker finishes its running flows first:
+    # AP_FLOW_TIMEOUT_SECONDS (600) + 105 s of overhead.
+    stop_grace_period: 705s
+    volumes:
+      - ap-cache:/usr/src/app/cache
+    security_opt:
+      - no-new-privileges:true
+    logging: *default-logging
+    networks:
+      activepieces-backend:
+        ipv4_address: 10.213.248.14
+
+volumes:
+  ap-postgres-data:
+    name: activepieces-postgres-data
+  ap-redis-data:
+    name: activepieces-redis-data
+  ap-object-data:
+    name: activepieces-object-data
+  ap-cache:
+    name: activepieces-cache
+
+networks:
+  activepieces-backend:
+    name: activepieces-backend
+    driver: bridge
+    # A dedicated /24 keeps the addresses stable and makes the single SSRF
+    # allow-list entry below reviewable. See the header comment.
+    ipam:
+      config:
+        - subnet: 10.213.248.0/24
