@@ -14,7 +14,7 @@
   paused Docker Desktop on this machine, and staging is blocked by unselected provider access.
 - **Completion date:** 2026-12-15 (local), with the container-dependent evidence pending.
 - **Commit / release reference:** `2188fbb` → `c385195` (3 local commits: the foundation, the two new
-  runbooks, and the migration-CLI guard tests); 164 tracked files, working tree clean. They are **local**
+  runbooks, and the migration-CLI guard tests); 162 tracked files, working tree clean. They are **local**
   commits only: no remote exists, so nothing has been pushed and no CI run has occurred. There are no
   release tags and no published images.
 - **Environment tested:** Windows 11, PowerShell 5.1, Node 24.22.0, pnpm 11.7.0, PostgreSQL client
