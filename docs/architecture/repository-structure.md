@@ -68,7 +68,11 @@ Local-only, git-ignored paths a developer machine may hold: `.env`, `apps/web/.e
 ├── package.json              single entry point for every workspace command
 ├── pnpm-workspace.yaml, pnpm-lock.yaml
 ├── eslint.config.mjs, .prettierrc.json, .prettierignore, .editorconfig
+│                            `.editorconfig` and Prettier both require LF; `.gitattributes` forces
+│                            `eol=lf` so a Windows checkout cannot produce CRLF files that fail
+│                            `pnpm format:check`, and shell scripts stay LF for the containers
 ├── .node-version, .nvmrc, .npmrc, .gitleaks.toml, .dockerignore, .gitignore
+├── .gitattributes           forces LF in the repository and in the working tree (see below)
 └── .env.example              documented local variables; no real secret
 ```
 

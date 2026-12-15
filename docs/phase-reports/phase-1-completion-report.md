@@ -13,10 +13,9 @@
   that can run without a container engine is green. Three verification items are **blocked** by a
   paused Docker Desktop on this machine, and staging is blocked by unselected provider access.
 - **Completion date:** 2026-12-15 (local), with the container-dependent evidence pending.
-- **Commit / release reference:** none. The repository is initialized but nothing is committed or
-  pushed (`git rev-list HEAD` fails: `ambiguous argument 'HEAD'`). The evidence in this report was
-  produced from the working tree. Creating the first commit is an owner action, so this report does
-  not claim a version-controlled baseline yet.
+- **Commit / release reference:** `2188fbb` — _"feat: Phase 1 foundation for the multi-tenant
+  automation SaaS"_, 161 files, working tree clean. It is a **local** commit: no remote exists, so
+  nothing has been pushed and no CI run has occurred. There are no release tags and no published images.
 - **Environment tested:** Windows 11, PowerShell 5.1, Node 24.22.0, pnpm 11.7.0, PostgreSQL client
   absent, Docker Desktop **Paused (manual)**.
 
@@ -255,8 +254,9 @@ health responses were inspected. Those results are reported as _observed earlier
   `pnpm dev:api` / `pnpm dev:web` run the applications, and `pnpm infra:down` stops them without deleting
   data. Verify after unpausing Docker: `pnpm infra:up; pnpm db:migrate; pnpm test:integration`.
 - **CI:** the workflows are complete and validated by 12 `P1-CI-*` cases, but **no CI run has ever
-  happened**, because nothing is committed and no remote repository exists. CI evidence in this report is
-  therefore a static analysis of the workflow definitions, not a green badge.
+  happened**: the repository has one local commit and no remote, so the workflows have never been
+  triggered. CI evidence in this report is therefore a static analysis of the workflow definitions, not a
+  green badge.
 - **Staging:** **not deployed.** No cloud account, container registry, domain, DNS zone, TLS
   certificate, or secret store has been selected. `deploy-staging.yml` fails closed: it asserts the three
   variables and eight secrets it needs, uploads a pre-migration backup, runs the locked migration job,
@@ -270,7 +270,7 @@ health responses were inspected. Those results are reported as _observed earlier
 | Blocker                                    | Consequence today                                                                           | What unblocks it                                                  |
 | ------------------------------------------ | ------------------------------------------------------------------------------------------- | ----------------------------------------------------------------- |
 | Docker Desktop paused                      | 64 integration cases, 20 runtime cases, both image builds, and the restore proof unexecuted | Unpause from the Docker Desktop menu, then run the commands above |
-| No git commit / no remote                  | No CI run, no PR checks, no green badge                                                     | `git add -A && git commit`, then push to the chosen remote        |
+| No remote repository                       | The local commit cannot be pushed, so no CI run, no PR checks, no green badge               | Add the remote and push the existing commit                       |
 | No cloud provider, region, or account      | Staging cannot be deployed                                                                  | ADR-0004 decision (D2)                                            |
 | No container registry                      | Images cannot be published or referenced by tag                                             | Registry decision (ties to D2)                                    |
 | No domain / DNS / TLS                      | No public hostname, no certificate, HSTS stays off                                          | Domain decision (D2)                                              |
@@ -281,20 +281,20 @@ health responses were inspected. Those results are reported as _observed earlier
 
 ## 9. Known issues and risks
 
-| Issue                                                              | Severity | Impact                                                                    | Recommended action                                                                 |
-| ------------------------------------------------------------------ | -------- | ------------------------------------------------------------------------- | ---------------------------------------------------------------------------------- |
-| Container-dependent evidence not collected (Docker paused)         | High     | Integration/runtime/image/restore claims are unverified in this snapshot  | Unpause Docker, run the four commands, attach output; then flip those rows to PASS |
-| Nothing committed to git                                           | High     | No history, no CI run, no review trail, no rollback point                 | Create the first commit and push to the chosen remote                              |
-| No rate limiting implemented (extension point only)                | Medium   | Public endpoints are unbounded until an edge or middleware limit is added | Implement per-route limits when the edge provider is chosen (Phase 2+)             |
-| No WAF/DDoS layer                                                  | Medium   | Edge abuse protection depends on a provider not yet selected              | Add at the chosen edge (Cloudflare/ALB/etc.)                                       |
-| Trusted-proxy list defaults to none                                | Low      | Behind a proxy, client IPs are not trusted until configured               | Set the proxy CIDRs per environment when the topology is known                     |
-| Object-storage backup not implemented                              | Medium   | Only PostgreSQL is recoverable today                                      | Enable bucket versioning + lifecycle, then script a snapshot export                |
-| Redis persistence deliberately disabled                            | Low      | Redis content is lost on restart (it holds no durable state)              | Revisit when job queues arrive, with a persistence ADR                             |
-| VersityGW runs as root                                             | Low      | Local-only container runs as root for POSIX permission reasons            | Replace with the provider's managed S3 in staging/production                       |
-| No RPO/RTO agreed                                                  | Medium   | Backup frequency and retention are recommendations, not commitments       | Owner decides during Phase 2 planning                                              |
-| Single infrastructure migration                                    | Low      | No ORM, so future schema work needs hand-written SQL                      | Accept (ADR-0005) or revisit when the domain model arrives                         |
-| `pnpm check` takes ~4 minutes                                      | Low      | Developer feedback loop is slower than ideal                              | Run targeted suites in the inner loop; keep `check` for pre-commit/CI              |
-| Extension test IDs (`P1-API-101…`, `P1-OBS-011…`) beyond the brief | Info     | More coverage than required; harmless naming beyond the acceptance set    | Keep; they document behaviour the brief did not enumerate                          |
+| Issue                                                              | Severity | Impact                                                                                  | Recommended action                                                                 |
+| ------------------------------------------------------------------ | -------- | --------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------- |
+| Container-dependent evidence not collected (Docker paused)         | High     | Integration/runtime/image/restore claims are unverified in this snapshot                | Unpause Docker, run the four commands, attach output; then flip those rows to PASS |
+| No remote repository, so CI has never run                          | High     | No PR checks, no green badge, no release artifact; a local commit is not a review trail | Add the remote, push `2188fbb`, confirm the pipeline runs green                    |
+| No rate limiting implemented (extension point only)                | Medium   | Public endpoints are unbounded until an edge or middleware limit is added               | Implement per-route limits when the edge provider is chosen (Phase 2+)             |
+| No WAF/DDoS layer                                                  | Medium   | Edge abuse protection depends on a provider not yet selected                            | Add at the chosen edge (Cloudflare/ALB/etc.)                                       |
+| Trusted-proxy list defaults to none                                | Low      | Behind a proxy, client IPs are not trusted until configured                             | Set the proxy CIDRs per environment when the topology is known                     |
+| Object-storage backup not implemented                              | Medium   | Only PostgreSQL is recoverable today                                                    | Enable bucket versioning + lifecycle, then script a snapshot export                |
+| Redis persistence deliberately disabled                            | Low      | Redis content is lost on restart (it holds no durable state)                            | Revisit when job queues arrive, with a persistence ADR                             |
+| VersityGW runs as root                                             | Low      | Local-only container runs as root for POSIX permission reasons                          | Replace with the provider's managed S3 in staging/production                       |
+| No RPO/RTO agreed                                                  | Medium   | Backup frequency and retention are recommendations, not commitments                     | Owner decides during Phase 2 planning                                              |
+| Single infrastructure migration                                    | Low      | No ORM, so future schema work needs hand-written SQL                                    | Accept (ADR-0005) or revisit when the domain model arrives                         |
+| `pnpm check` takes ~4 minutes                                      | Low      | Developer feedback loop is slower than ideal                                            | Run targeted suites in the inner loop; keep `check` for pre-commit/CI              |
+| Extension test IDs (`P1-API-101…`, `P1-OBS-011…`) beyond the brief | Info     | More coverage than required; harmless naming beyond the acceptance set                  | Keep; they document behaviour the brief did not enumerate                          |
 
 ---
 
@@ -322,16 +322,16 @@ session; it is never reported as `PASS`.
 
 ### 9.1 Repository and application
 
-| Criterion                                  | Status | Evidence                                                                                                                            |
-| ------------------------------------------ | ------ | ----------------------------------------------------------------------------------------------------------------------------------- |
-| Repository structure clear and documented  | PASS   | `docs/architecture/repository-structure.md`; `P1-REP-003`, `P1-REP-007`                                                             |
-| SaaS codebase separate from Activepieces   | PASS   | `P1-REP-003` (no `@activepieces` dependency, no submodule, no vendored source)                                                      |
-| Frontend starts and builds                 | PASS   | `pnpm build` → `next build`, 3 routes; 38 web tests                                                                                 |
-| Backend starts and builds                  | PASS   | `pnpm build` → `tsc` exit 0; 128 unit tests; boot path exercised earlier this phase                                                 |
-| Shared contracts/configuration organized   | PASS   | `packages/contracts` (zod), `packages/config` (base tsconfig + manifest)                                                            |
-| Node and package manager versions pinned   | PASS   | `P1-REP-002`, `P1-REP-003`                                                                                                          |
-| Lockfile committed and reproducible        | PASS\* | `P1-REP-001` frozen install; `P1-DOC-003` clean-clone install — \*the file exists and is authoritative, but it is not yet committed |
-| Lint, format, typecheck, test scripts work | PASS   | `pnpm check` exit 0; `P1-REP-004/005/006`                                                                                           |
+| Criterion                                  | Status | Evidence                                                                                                |
+| ------------------------------------------ | ------ | ------------------------------------------------------------------------------------------------------- |
+| Repository structure clear and documented  | PASS   | `docs/architecture/repository-structure.md`; `P1-REP-003`, `P1-REP-007`                                 |
+| SaaS codebase separate from Activepieces   | PASS   | `P1-REP-003` (no `@activepieces` dependency, no submodule, no vendored source)                          |
+| Frontend starts and builds                 | PASS   | `pnpm build` → `next build`, 3 routes; 38 web tests                                                     |
+| Backend starts and builds                  | PASS   | `pnpm build` → `tsc` exit 0; 128 unit tests; boot path exercised earlier this phase                     |
+| Shared contracts/configuration organized   | PASS   | `packages/contracts` (zod), `packages/config` (base tsconfig + manifest)                                |
+| Node and package manager versions pinned   | PASS   | `P1-REP-002`, `P1-REP-003`                                                                              |
+| Lockfile committed and reproducible        | PASS   | `P1-REP-001` frozen install; `P1-DOC-003` clean-clone install; `pnpm-lock.yaml` is tracked in `2188fbb` |
+| Lint, format, typecheck, test scripts work | PASS   | `pnpm check` exit 0; `P1-REP-004/005/006`                                                               |
 
 ### 9.2 Infrastructure
 
@@ -412,9 +412,10 @@ master prompt exists as an executable case, and 238 cases ran green in this sess
 It is **not** complete in three specific ways, and these are the only things standing between this
 snapshot and a full Phase 1 acceptance: (1) the 64 integration cases, the 20 runtime cases, both image
 builds, and the live backup→restore proof have not been executed because Docker Desktop is paused;
-(2) nothing is committed to git, so there is no version-controlled baseline and no CI run; (3) staging
-remains undeployed because no provider, registry, domain, TLS, or secret store has been selected. No
-Phase 2 work has been started, and no product feature is claimed.
+(2) the single commit `2188fbb` is local — there is no remote, so CI has never run and there is no
+independently verified pipeline result; (3) staging remains undeployed because no provider, registry,
+domain, TLS, or secret store has been selected. No Phase 2 work has been started, and no product feature
+is claimed.
 
 ---
 
@@ -447,9 +448,9 @@ about four minutes; `pnpm build` produces all three workspaces; `pnpm test:integ
 
 **What is still needed from you.** (1) Unpause Docker Desktop, then run
 `pnpm infra:up; pnpm db:migrate; pnpm test:integration; pnpm test:runtime; pnpm images:build` so the last
-84 cases and the restore proof can be recorded. (2) Create the first git commit and push to the chosen
-remote so CI can run. (3) Decide the provider/region/domain/registry/TLS/secret-store bundle (ADR-0004,
-D2) and the Activepieces edition/licensing question (D1). Until then staging stays preregistered and
+84 cases and the restore proof can be recorded. (2) Add a remote and push commit `2188fbb` so the CI
+pipeline runs for the first time. (3) Decide the provider/region/domain/registry/TLS/secret-store bundle
+(ADR-0004, D2) and the Activepieces edition/licensing question (D1). Until then staging stays preregistered and
 fail-closed.
 
 **Phase boundary confirmation.** Phase 2 has not been started: there is no authentication, no tenant or
