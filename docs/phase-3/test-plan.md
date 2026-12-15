@@ -28,13 +28,25 @@ Companion: `test-results.md` (the 180-row matrix with outcomes),
 
 ## 2. Suites
 
-| Suite                                        | File                            | Covers                            |
-| -------------------------------------------- | ------------------------------- | --------------------------------- |
-| Worker least privilege, readiness, execution | `tests/phase3/worker.test.ts`   | P3-013…016, 020, 024…033          |
-| Worker scaling and token enforcement         | `tests/phase3/scaling.test.ts`  | P3-017…019, 041…052               |
-| Webhook ingress                              | `tests/phase3/webhook.test.ts`  | P3-077…086                        |
-| Scheduled triggers                           | `tests/phase3/schedule.test.ts` | P3-089…102                        |
-| Phase 2 regression                           | `tests/activepieces/*.test.ts`  | 90 pre-existing tests, unmodified |
+Phase 3 concerns are organised per file rather than per directory, because several
+suites span more than one concern and splitting them would have duplicated their
+setup. The mapping is explicit so nothing looks unowned:
+
+| Suite                                        | File                                                           | Covers                          | Concern            |
+| -------------------------------------------- | -------------------------------------------------------------- | ------------------------------- | ------------------ |
+| Worker least privilege, readiness, execution | `tests/phase3/worker.test.ts`                                  | P3-013…016, 020, 024…033        | workers, security  |
+| Worker scaling and token enforcement         | `tests/phase3/scaling.test.ts`                                 | P3-017…019, 041…052             | workers, recovery  |
+| Webhook ingress                              | `tests/phase3/webhook.test.ts`                                 | P3-077…086                      | webhooks           |
+| Scheduled triggers                           | `tests/phase3/schedule.test.ts`                                | P3-089…102                      | schedules          |
+| Local TLS ingress chain                      | `tests/phase3/ingress.test.ts`                                 | P3-070…076 (forwarding only)    | webhooks, security |
+| Queue inspection                             | `infra/activepieces/scripts/queue-status.mjs`, rows P3-061…070 | counters and oldest-waiting age | queues             |
+| Capacity / load                              | `capacity-and-benchmark.md`, rows P3-068…069                   | small-sample measurements only  | load               |
+| Phase 2 regression                           | `tests/activepieces/*.test.ts`                                 | 90 pre-existing tests           | recovery, security |
+
+Queue and load coverage is deliberately thinner than the rest and says so: the
+queue is verified as _observable_ (counters, age, read-only access) and as
+_backpressured_ (a burst loses nothing), while sustained saturation is not forced
+on a workstation that other stacks depend on.
 
 Run everything:
 
