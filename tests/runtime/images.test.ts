@@ -2,14 +2,49 @@ import { describe, expect, it } from 'vitest';
 import { readFile, run } from '../repo/helpers';
 
 /**
- * Container image checks (P1-INF-009, P1-INF-010, P1-INF-011).
+ * Container image checks (P1-INF-009, P1-INF-010, P1-INF-011, P1-INF-013).
  *
  * Building the images takes several minutes on a cold machine, so these asserts
  * are grouped: build once, then verify the properties that matter for Phase 1 —
- * a non-root user, no environment file inside the image, and a real health check.
+ * a non-root user, no environment file inside the image, a real health check,
+ * and that the built artifacts actually serve traffic.
  */
 const API_IMAGE = 'saas-api:phase1-verify';
 const WEB_IMAGE = 'saas-web:phase1-verify';
+
+/** Polls a URL until it answers with the expected status, or the deadline passes. */
+async function waitForStatus(
+  url: string,
+  expected: number,
+  timeoutMs = 90_000,
+): Promise<{ status: number; headers: Headers; body: string }> {
+  const deadline = Date.now() + timeoutMs;
+  let last = { status: 0, headers: new Headers(), body: '' };
+
+  while (Date.now() < deadline) {
+    try {
+      const response = await fetch(url, { signal: AbortSignal.timeout(5_000) });
+      const body = await response.text();
+      last = { status: response.status, headers: response.headers, body };
+      if (response.status === expected) {
+        return last;
+      }
+    } catch {
+      // Not listening yet (or already gone): retry until the deadline.
+    }
+    await new Promise((resolve) => setTimeout(resolve, 1_000));
+  }
+
+  return last;
+}
+
+function startContainer(name: string, image: string, args: readonly string[]): void {
+  run('docker', ['rm', '-f', name], { timeoutMs: 60_000 });
+  const started = run('docker', ['run', '-d', '--name', name, ...args, image], {
+    timeoutMs: 180_000,
+  });
+  expect(started.status, `could not start ${name}: ${started.stderr}`).toBe(0);
+}
 
 function buildImage(file: string, tag: string, extraArgs: readonly string[] = []): void {
   const result = run('docker', ['build', '-f', file, ...extraArgs, '-t', tag, '.'], {
@@ -110,4 +145,56 @@ describe('container images (P1-INF)', () => {
       expect(dockerfile, file).not.toMatch(/ENV\s+\w*(SECRET|PASSWORD|TOKEN|KEY)\w*=/i);
     }
   });
+
+  it('P1-INF-013 the built API image serves liveness and the web image serves its page', async () => {
+    const apiPort = 4400 + (process.pid % 90);
+    const webPort = apiPort + 100;
+    const apiName = 'saas-api-smoke';
+    const webName = 'saas-web-smoke';
+
+    // The image entrypoint is what staging runs, so prove it boots and answers
+    // rather than only that it was built. `NODE_ENV=test` keeps the local,
+    // non-TLS connection URLs valid, and bucket auto-creation is switched off
+    // because that development convenience verifies the bucket at boot — with no
+    // route to the host's services it would fail closed, which is correct
+    // behaviour but would make this case about the host network, not the image.
+    // Readiness is deliberately not asserted here for the same reason.
+    startContainer(apiName, API_IMAGE, [
+      '--env-file',
+      '.env',
+      '-e',
+      'NODE_ENV=test',
+      '-e',
+      'API_PORT=3001',
+      '-e',
+      'STORAGE_AUTO_CREATE_BUCKET=false',
+      '-p',
+      `127.0.0.1:${apiPort}:3001`,
+    ]);
+    startContainer(webName, WEB_IMAGE, ['-p', `127.0.0.1:${webPort}:3000`]);
+
+    try {
+      const live = await waitForStatus(`http://127.0.0.1:${apiPort}/api/v1/health/live`, 200);
+      expect(live.status, `liveness did not answer: ${live.body}`).toBe(200);
+      expect(live.body).toContain('"status":"ok"');
+      expect(live.headers.get('x-request-id')).toBeTruthy();
+      expect(live.headers.get('x-content-type-options')).toBe('nosniff');
+
+      // The route prefix is applied by the real server, not only in tests.
+      const missing = await waitForStatus(`http://127.0.0.1:${apiPort}/api/v1/nope`, 404);
+      expect(missing.status).toBe(404);
+
+      const page = await waitForStatus(`http://127.0.0.1:${webPort}/`, 200);
+      expect(page.status, `web root did not answer: ${page.body.slice(0, 400)}`).toBe(200);
+      expect(page.body).toContain('<!DOCTYPE html>');
+
+      const notFound = await waitForStatus(`http://127.0.0.1:${webPort}/does-not-exist`, 404);
+      expect(notFound.status).toBe(404);
+    } finally {
+      for (const name of [apiName, webName]) {
+        run('docker', ['logs', '--tail', '20', name], { timeoutMs: 60_000 });
+        run('docker', ['rm', '-f', name], { timeoutMs: 120_000 });
+      }
+    }
+  }, 600_000);
 });

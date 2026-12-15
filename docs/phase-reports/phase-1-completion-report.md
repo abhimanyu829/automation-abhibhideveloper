@@ -37,7 +37,7 @@
 | `pnpm audit --audit-level=high`  | **pass** — `No known vulnerabilities found` (measured, not assumed)        |
 | `pnpm install --frozen-lockfile` | **pass** — resolution step skipped, lockfile authoritative                 |
 | `pnpm test:integration`          | **pass** — 64 cases / 6 files against the live stack                       |
-| `pnpm test:runtime`              | **pass** — 21 cases: 20 passed, 1 skipped (`pg_dump` absent), 0 failed     |
+| `pnpm test:runtime`              | **pass** — 22 cases: 21 passed, 1 skipped (`pg_dump` absent), 0 failed     |
 | `pnpm images:build`              | **pass** — `saas-api:local` and `saas-web:local` both build                |
 | Live backup → restore proof      | **pass** — restored into a fresh database and verified (section 7)         |
 | Staging deployment               | **blocked** — no provider, registry, domain, TLS, or secret store selected |
@@ -164,7 +164,7 @@ Commands were run in this working tree on 2026-12-15. Totals are what the runner
 | Web unit/component                | `pnpm --filter @saas/web test`      | host, jsdom         | 38    | 38     | 0      | 0       | **pass** (5 files)                                |
 | Repository checks                 | `pnpm test:repo`                    | host, no containers | 72    | 72     | 0      | 0       | **pass** (8 files)                                |
 | API integration                   | `pnpm test:integration`             | Compose stack up    | 64    | 64     | 0      | 0       | **pass** (6 files, 33 s)                          |
-| Runtime (infra, recovery, images) | `pnpm test:runtime`                 | Docker + images     | 21    | 20     | 0      | 1       | **pass** — one documented skip (`pg_dump` absent) |
+| Runtime (infra, recovery, images) | `pnpm test:runtime`                 | Docker + images     | 22    | 21     | 0      | 1       | **pass** — one documented skip (`pg_dump` absent) |
 | Image builds                      | `pnpm images:build`                 | Docker              | —     | —      | —      | —       | **pass** — both images tagged and exported        |
 | Host-side total                   | `pnpm check`                        | host                | 243   | 243    | 0      | 0       | **pass** (exit 0)                                 |
 
@@ -188,16 +188,16 @@ asserts on the entries that exist and additionally greps the image for the dispo
 restore now creates the throwaway database as a separate recovery role (`RESTORE_ADMIN_ROLE`, defaulting
 to `POSTGRES_USER` locally) while the migrator keeps least privilege.
 
-**Identifier coverage (counted, not estimated):** 31 tracked test files carry **207 unique** `P1-<AREA>-<NNN>`
+**Identifier coverage (counted, not estimated):** 38 tracked test files carry **208 unique** `P1-<AREA>-<NNN>`
 identifiers. All **128 required IDs exist — none missing** (REP 10, CFG 10, API 15, OBS 10, DB 15, RED 8,
-STO 11, INF 12, WEB 12, CI 12, REC 7, DOC 6). The other **79** extend the brief, and the exact ranges are
-`API 001-016`, `CFG 001-025`, `CI 001-012`, `DB 001-015 plus 101-124`, `DOC 001-006`, `INF 001-012`,
+STO 11, INF 12, WEB 12, CI 12, REC 7, DOC 6). The other **80** extend the brief, and the exact ranges are
+`API 001-016`, `CFG 001-025`, `CI 001-012`, `DB 001-015 plus 101-124`, `DOC 001-006`, `INF 001-013`,
 `OBS 001-027`, `REC 001-007 plus 009-013`, `RED 001-008`, `REP 001-010`, `STO 001-012`, `WEB 001-012`: the
-extras are the 016+ cases in API/CFG/OBS/STO, the `REC 009-013` range, and 40 explicit extension IDs at
-100+ (`P1-API-101-116`, `P1-DB-101-124`). Coverage was verified by extracting every identifier from the
-tracked test files and checking the required set programmatically — the first pass of that check silently
-missed DB and CI because their prefixes are two letters, which is exactly the kind of near-miss a hand-eye
-count would have reported as "none missing" without evidence.
+extras are the 016+ cases in API/CFG/OBS/STO, the `REC 009-013` range, `P1-INF-013`, and 40 explicit
+extension IDs at 100+ (`P1-API-101-116`, `P1-DB-101-124`). Coverage was verified by extracting every
+identifier from the tracked test files and checking the required set programmatically — the first pass of
+that check silently missed DB and CI because their prefixes are two letters, which is exactly the kind of
+near-miss a hand-eye count would have reported as "none missing" without evidence.
 
 **What the repository suite actually proves** (it is the Phase 1 acceptance harness, not a lint pass):
 `P1-REP-001` runs a frozen install; **`P1-REP-006` runs the real `pnpm typecheck`** for all three
@@ -210,16 +210,22 @@ workflows and fail on `continue-on-error`, `|| true`, unasserted variables, a ba
 wrong mechanism, a rebuilt rollback tag, or a production migration without the explicit flag;
 `P1-DOC-005` rejects runbooks that reference a script that does not exist.
 
-**What `pnpm test:runtime` proved here:** **21 cases — 20 passed, 1 skipped, 0 failed** (exit 0). Beyond
+**What `pnpm test:runtime` proved here:** **22 cases — 21 passed, 1 skipped, 0 failed** (exit 0). Beyond
 the static cases (`P1-INF-011` `.dockerignore` contents, the Dockerfile `HEALTHCHECK`/`USER node`/pinned-base
 half of `P1-INF-010`, and `P1-DB-013`'s restore guard), this suite now executes the parts that only a real
 engine can prove: all three services running and **healthy** rather than merely started (`P1-INF-002/003`),
 every published port bound to `127.0.0.1` (`P1-INF-004`), local data surviving a full stop/start
 (`P1-INF-006/007`), Redis refusing an unauthenticated `PING` (`P1-RED-006`), both images building and
-running as uid 1000 with no `.env` and no local credential value inside (`P1-INF-009/010`), and the entire
-backup → restore → validate chain (`P1-REC-002` … `P1-REC-007`). `P1-REC-013` skipped because this host has
-no `pg_dump`. No assertion was relaxed to make the suite green, and `P1-STO-005` keeps its bounded 10 s
-timeout so an unreachable storage endpoint fails fast instead of hanging.
+running as uid 1000 with no `.env` and no local credential value inside (`P1-INF-009/010`), the built
+images **actually serving traffic** — the API container answers `/api/v1/health/live` with `200`, echoes
+`x-request-id`, sets `nosniff`, and returns `404` for an unmapped route while the web container serves
+`/` with `200` and an unknown path with `404` (`P1-INF-013`) — and the entire
+backup → restore → validate chain (`P1-REC-002` … `P1-REC-007`). The API container was also observed
+**refusing to boot in production mode** with a safe four-item configuration error and no secret values
+(`DATABASE_SSL`, `REDIS_URL`, `STORAGE_FORCE_PATH_STYLE`, `STORAGE_AUTO_CREATE_BUCKET`), which is the
+fail-fast contract working in the shipped artifact rather than in a unit test. `P1-REC-013` skipped because
+this host has no `pg_dump`. No assertion was relaxed to make the suite green, and `P1-STO-005` keeps its
+bounded 10 s timeout so an unreachable storage endpoint fails fast instead of hanging.
 
 **Flaky tests, recorded rather than hidden.** Two flake events were observed in this session and neither
 was silenced with a retry:
@@ -519,7 +525,7 @@ migration system with least-privilege roles, structured logging with per-request
 error handling, a CI pipeline that cannot hide a failure, a security baseline, and a backup→restore
 procedure that was executed and verified into a fresh database. Every one of the 128 required test IDs
 from the master prompt exists as an executable case; 243 host-side cases, 64 integration cases, and 20 of
-21 runtime cases ran green in this session (the one skip is a missing host `pg_dump`, reported as such).
+21 of 22 runtime cases ran green in this session (the one skip is a missing host `pg_dump`, reported as such).
 
 It is **not** complete in three specific ways, and these are the only things standing between this
 snapshot and full Phase 1 acceptance: (1) the commits are local — there is no remote, so CI has never run
@@ -552,7 +558,7 @@ pnpm infra:down                  # stop; data is kept
 
 **Run the checks.** `pnpm check` (format, lint, typecheck, all host-side tests, repository suite) takes
 about four minutes; `pnpm build` produces all three workspaces; `pnpm test:integration` (64 cases) and
-`pnpm test:runtime` (21 cases) need the Compose stack; `pnpm images:build` builds both images;
+`pnpm test:runtime` (22 cases) need the Compose stack; `pnpm images:build` builds both images;
 `pnpm db:backup` + `pnpm db:restore` prove recovery; `pnpm audit --audit-level=high` is clean.
 
 **Where the documentation lives.** `README.md` is the entry point. Architecture and ADRs in

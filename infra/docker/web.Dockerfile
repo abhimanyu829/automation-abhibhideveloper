@@ -75,7 +75,13 @@ COPY --from=build --chown=node:node /app/packages/contracts/dist ./packages/cont
 USER node
 EXPOSE 3000
 
+# pnpm uses an isolated layout: `next` is linked into the workspace package's own
+# node_modules, not hoisted to /app/node_modules. Starting Next from the app
+# directory is therefore the only path that resolves, and it also keeps the
+# `.next` output and next.config.ts in their expected locations.
+WORKDIR /app/apps/web
+
 HEALTHCHECK --interval=30s --timeout=5s --start-period=20s --retries=3 \
   CMD node -e "fetch('http://127.0.0.1:'+(process.env.PORT||3000)+'/').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"
 
-CMD ["node", "node_modules/next/dist/bin/next", "start", "apps/web", "--port", "3000", "--hostname", "0.0.0.0"]
+CMD ["node", "node_modules/next/dist/bin/next", "start", "--port", "3000", "--hostname", "0.0.0.0"]
