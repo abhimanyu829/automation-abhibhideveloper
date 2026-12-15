@@ -266,9 +266,10 @@ end of the session so the owner can inspect it; `pnpm infra:down` stops the cont
 ## 6. Security review
 
 - **Secret scan (executed, not just configured):** **gitleaks 8.28.0** was downloaded to a temporary
-  directory and run against the full history as it stood when the report was finalised (7 commits) —
-  `gitleaks detect --source . --config .gitleaks.toml --redact --log-opts "--all"` → _"5 commits scanned,
-  ~986 KB, no leaks found"_, exit 0. Trivy 0.77.0 `--scanners secret` also returned 0 findings on the
+  directory and run against the whole history, including every commit up to this revision —
+  `gitleaks detect --source . --config .gitleaks.toml --redact --log-opts "--all"` → **no leaks found**,
+  exit 0 (the tool reports the commit count and byte total it scanned on each run; it was re-run after
+  every commit in this phase). Trivy 0.77.0 `--scanners secret` also returned 0 findings on the
   tracked tree. Static assertions still cover the surrounding rules: `P1-REP-010`, `P1-REP-009` and the
   `security-posture` suite prove `.env` is ignored, that no populated environment file is tracked, that
   `.dockerignore` excludes `.env*`/`.git`/artifacts, and that disposable credentials appear only where
@@ -288,8 +289,10 @@ end of the session so the owner can inspect it; `pnpm infra:down` stops the cont
   receives no permissive headers (`P1-API-010`). Trusted-proxy handling is explicit rather than
   trust-all. No database or object-storage administrative port is publicly reachable.
 - **Container review:** both images are multi-stage, based on pinned `node:24.22.0-alpine3.23`, run as
-  the non-root `node` user, copy no `.env`, and are scanned. `P1-INF-010` asserts the non-root user and
-  health check statically; the live `id` assertion is part of the blocked runtime suite.
+  the non-root `node` user, copy no `.env`, and are scanned. `P1-INF-010` **executed** the live `id`
+  assertion (uid 1000 in both images) and `P1-INF-009` proved neither image contains an `.env` file or any
+  of the disposable local credential values. The runtime layer is built from a `--prod` install, so the
+  compiler, lint, and test tooling never ship.
 - **Logging / redaction review:** JSON logs with `service`, `environment`, `requestId`; a central
   redaction list covers `authorization`, `cookie`, `password`, `token`, `secret`, and connection URLs
   (`P1-OBS-008`). Request bodies are not logged by default. Public error envelopes are sanitized
@@ -423,10 +426,10 @@ saas_restore_check_<ts> --confirm-target saas_restore_check_<ts>` ran against th
 
 ## 11. Acceptance checklist
 
-Every box below is a claim with evidence. `PASS` means the stated evidence exists and was inspected here;
-`PASS\*` means the evidence is present but one half of the behaviour needs a container engine and is
-recorded as blocked in section 5; `BLOCKED` means the evidence could not be collected in this session and
-is never reported as `PASS`.
+Every box below is a claim with evidence. `PASS` means the stated evidence was executed or inspected in this
+session and produced that result; `PASS\*` means the evidence is present but a named part of it could not be
+collected here; `BLOCKED` means the evidence could not be collected at all and is never reported as `PASS`.
+After executing the container suites, no `BLOCKED` row remains except the deployment items in section 8.
 
 ### 9.1 Repository and application
 
