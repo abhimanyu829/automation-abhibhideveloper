@@ -180,6 +180,20 @@ because this host has no `pg_dump`. No assertion was relaxed to make the suite g
 (`P1-STO-005`) was given a bounded 10 s timeout after it once hung for five minutes against the paused
 engine.
 
+**Negative controls — the gates are not vacuous.** A green suite proves nothing if the gate cannot go
+red, so each mandatory gate was deliberately broken, run, and then cleaned up (working tree verified
+clean afterwards, all four experiments removed):
+
+| Gate                                | Deliberate defect                                                        | Observed result                                                              |
+| ----------------------------------- | ------------------------------------------------------------------------ | ---------------------------------------------------------------------------- |
+| `pnpm typecheck`                    | `export const broken: number = 'not a number';` in a new API source file | exit **2**, `error TS2322: Type 'string' is not assignable to type 'number'` |
+| `pnpm lint`                         | a new file using `var`                                                   | `no-var` error, **1 problem (1 error, 0 warnings)**, non-zero exit           |
+| `pnpm --filter @saas/api test:unit` | a test asserting `1 === 2`                                               | `1 failed`, non-zero exit, failure named                                     |
+| `pnpm format:check`                 | an unformatted file                                                      | exit **1**, the offending path printed                                       |
+
+What this proves: the four commands fail when the thing they check is wrong, so `P1-REP-004/005/006`
+are assertions about real behaviour. What it does **not** prove: that GitHub Actions executed them,
+because the repository has no remote and CI has never run.
 **Skipped cases:** exactly one, `P1-REC-013` (release-path backup over a connection URL), and only
 because `pg_dump` is not installed on this machine. The skip message names that reason and the fix.
 A skip is never counted as a pass.

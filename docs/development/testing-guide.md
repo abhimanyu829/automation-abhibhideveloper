@@ -87,6 +87,11 @@ or an unreachable dependency fails a test rather than surfacing in production (A
 - **No production data.** Every suite uses disposable local containers or in-process fixtures.
 - **Assertions on secrets.** The integration and repository suites fail if a credential value appears
   in a log line, a response body, a tracked file, or a documentation example.
+- **Confirm a gate can go red.** A green check is only meaningful if the command fails when its subject
+  is broken. Before trusting a gate, break it deliberately in a scratch file, run it, and delete the
+  file: `pnpm typecheck` should exit non-zero on a type error, `pnpm lint` on a rule violation,
+  `pnpm test` on a failing assertion, and `pnpm format:check` on an unformatted file. Phase 1 records
+  exactly these four experiments with their observed output in the completion report.
 
 ## Reference: full Phase 1 evidence
 
