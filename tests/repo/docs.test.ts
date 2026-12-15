@@ -33,6 +33,7 @@ const REQUIRED_DOCS: readonly (readonly [string, number])[] = [
   ['docs/operations/secret-rotation.md', 40],
   ['docs/operations/dependency-outage.md', 40],
   ['docs/architecture/diagrams/system-boundary.md', 30],
+  ['docs/architecture/edge-and-network.md', 40],
   ['docs/security/phase-1-security-baseline.md', 60],
   ['docs/phase-reports/phase-1-completion-report.md', 60],
   ['README.md', 50],

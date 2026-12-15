@@ -1,4 +1,4 @@
-# Repository structure
+﻿# Repository structure
 
 **Last updated:** 2026-01-05 (Phase 1)
 **Scope of this document:** the real directory layout, the naming conventions that keep it navigable,
@@ -41,7 +41,7 @@ Local-only, git-ignored paths a developer machine may hold: `.env`, `apps/web/.e
 ├── docs/
 │   ├── adr/                  decision records 0001–0006
 │   ├── architecture/         phase-1-scope.md, environment-matrix.md, system-overview.md,
-│   │   │                     data-boundaries.md, repository-structure.md
+│   │   │                     data-boundaries.md, repository-structure.md, edge-and-network.md
 │   │   └── diagrams/         system-boundary.md (Mermaid: boundary, request path, topology)
 │   ├── development/          local-setup.md, coding-standards.md, testing-guide.md,
 │   │                         environment-variables.md

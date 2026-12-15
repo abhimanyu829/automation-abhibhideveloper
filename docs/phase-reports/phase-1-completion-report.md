@@ -139,8 +139,10 @@ What is **not** true, stated up front so nobody infers it from the file tree:
   production workflows are preregistered: preflight assertions for every variable and secret, a
   pre-migration backup, a locked migration job, a fail-closed deploy job, and post-deploy smoke checks.
 - **Security:** see section 6 and `docs/security/phase-1-security-baseline.md`.
-- **Documentation:** architecture (5 documents plus a Mermaid diagram document covering the system
-  boundary, the request path, the local topology, and the data boundaries), 6 ADRs, development (4),
+- **Documentation:** architecture (6 documents — overview, scope, repository structure, environment
+  matrix, data boundaries, and the edge/DNS/TLS/network plan — plus a Mermaid diagram document covering
+  the system boundary, the request path, the local topology, and the data boundaries), 6 ADRs,
+  development (4),
   operations (8: start/stop, health and logs, migrations, backup and restore, staging deployment,
   rollback, secret rotation, dependency outage), security (1), this report, plus `README.md`,
   `SECURITY.md`, and `CONTRIBUTING.md`.
@@ -201,12 +203,19 @@ health responses were inspected. Those results are reported as _observed earlier
 
 ## 6. Security review
 
-- **Secret scan:** no credential is committed. `P1-REP-010`, `P1-REP-009`, and the `security-posture`
-  suite assert that `.env` is ignored, that no populated environment file is tracked, that
-  `.dockerignore` excludes `.env*`/`.git`/artifacts, and that disposable credentials appear only in the
-  files where they are declared as local examples. gitleaks runs in CI with a narrow allowlist
-  (`.gitleaks.toml`) that exempts only the pinned lockfile and the documented disposable local values.
-- **Dependency scan:** `pnpm audit --audit-level=high` → **No known vulnerabilities found**. This gate
+- **Secret scan (executed, not just configured):** **gitleaks 8.28.0** was downloaded to a temporary
+  directory and run against the entire history —
+  `gitleaks detect --source . --config .gitleaks.toml --redact --log-opts "--all"` → _"5 commits scanned,
+  ~986 KB, no leaks found"_, exit 0. Trivy 0.77.0 `--scanners secret` also returned 0 findings on the
+  tracked tree. Static assertions still cover the surrounding rules: `P1-REP-010`, `P1-REP-009` and the
+  `security-posture` suite prove `.env` is ignored, that no populated environment file is tracked, that
+  `.dockerignore` excludes `.env*`/`.git`/artifacts, and that disposable credentials appear only where
+  they are declared as local examples. Scanning history matters more than scanning the working tree: a
+  value deleted in a later commit stays recoverable.
+- **Dependency scan:** `pnpm audit --audit-level=high` → **No known vulnerabilities found**, corroborated
+  independently by Trivy 0.77.0 `--scanners vuln --severity HIGH,CRITICAL pnpm-lock.yaml` → **0 HIGH,
+  0 CRITICAL**; Trivy `--scanners misconfig` reported **0 misconfigurations** in both Dockerfiles, an
+  independent check of the non-root and pinned-base rules. This gate
   initially reported 2 critical and 3 moderate advisories through `vitest@3.2.7 → tinypool@1.1.1`; the
   toolchain was upgraded to `vitest@5.1.2` (also aligning with `jest-dom@8`'s `vitest >=5 <6` peer range
   and removing a duplicate vitest install) instead of silencing the gate. Trivy scans the images and the

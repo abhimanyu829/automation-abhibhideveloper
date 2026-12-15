@@ -141,6 +141,29 @@ Supporting controls: `permissions: contents: read` for the workflow and `persist
 | The CI and deployment workflows themselves      | `P1-CI-001` to `P1-CI-012` in `tests/repo/ci.test.ts`                                                                       |
 | Backup, restore, and container health checks    | `tests/runtime/recovery.test.ts`, `tests/runtime/infrastructure.test.ts`, `tests/runtime/images.test.ts`                    |
 
+### Scanners executed against this repository
+
+The scanner gates above are defined in CI, which has never run (no remote). To avoid reporting a
+scanner as "active" purely because a workflow mentions it, the same tools were downloaded and run
+locally against the committed tree. These are the exact commands and results:
+
+| Scanner                         | Command                                                                          | Result                                                                                     |
+| ------------------------------- | -------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------ |
+| gitleaks 8.28.0                 | `gitleaks detect --source . --config .gitleaks.toml --redact --log-opts "--all"` | **5 commits scanned, ~986 KB, no leaks found** (exit 0)                                    |
+| Trivy 0.77.0 (secrets)          | `trivy fs --scanners secret .`                                                   | **0 findings** across tracked files                                                        |
+| Trivy 0.77.0 (misconfiguration) | `trivy fs --scanners misconfig --skip-dirs node_modules .`                       | **0 misconfigurations** in `infra/docker/api.Dockerfile` and `infra/docker/web.Dockerfile` |
+| Trivy 0.77.0 (vulnerabilities)  | `trivy fs --scanners vuln --severity HIGH,CRITICAL pnpm-lock.yaml`               | **0 HIGH, 0 CRITICAL**                                                                     |
+| pnpm audit                      | `pnpm audit --audit-level=high`                                                  | **No known vulnerabilities found**                                                         |
+
+Scanning the full git history matters more than scanning the working tree: a credential deleted in a
+later commit is still recoverable from history, which is why `--log-opts "--all"` is used. Trivy's
+Dockerfile check is an independent second opinion on the image hardening rules that
+`tests/runtime/images.test.ts` asserts (non-root `USER`, pinned base image, no credentials copied).
+
+The scanners are intentionally **not** vendored into the repository: they are large binaries, they
+change often, and CI pins its own versions. Reproduce a run by installing the tool and executing the
+command above; nothing in the repository is required beyond `.gitleaks.toml`.
+
 ## Known gaps deferred to later phases
 
 | Gap                                         | Current state in this repository                                                                                                                                                                                                                                                     | Deferred to                                                                                      |

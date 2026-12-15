@@ -1,4 +1,4 @@
-# Automation platform — SaaS foundation
+﻿# Automation platform — SaaS foundation
 
 Multi-tenant automation SaaS control plane. The workflow engine will be **Activepieces**, which runs as
 a **separate system** with its own repository, database, credentials, and release cycle. This
@@ -122,6 +122,7 @@ tests/
 | Environments                                      | [`docs/architecture/environment-matrix.md`](docs/architecture/environment-matrix.md)                                                                         |
 | Data boundaries                                   | [`docs/architecture/data-boundaries.md`](docs/architecture/data-boundaries.md)                                                                               |
 | Diagrams (boundary, request path, local topology) | [`docs/architecture/diagrams/system-boundary.md`](docs/architecture/diagrams/system-boundary.md)                                                             |
+| Edge, DNS, TLS, and network plan                  | [docs/architecture/edge-and-network.md](docs/architecture/edge-and-network.md)                                                                               |
 | Decisions                                         | [`docs/adr/`](docs/adr) (0001–0006)                                                                                                                          |
 | Local setup                                       | [`docs/development/local-setup.md`](docs/development/local-setup.md)                                                                                         |
 | Environment variables                             | [`docs/development/environment-variables.md`](docs/development/environment-variables.md)                                                                     |
