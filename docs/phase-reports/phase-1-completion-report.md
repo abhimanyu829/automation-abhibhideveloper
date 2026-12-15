@@ -1,4 +1,4 @@
-# Phase 1 Completion Report
+﻿# Phase 1 Completion Report
 
 **Project:** multi-tenant automation SaaS platform (Activepieces runs as a separate system)
 **Phase:** 1 of 12 — Foundation, repository, development platform, and base infrastructure
@@ -13,9 +13,10 @@
   that can run without a container engine is green. Three verification items are **blocked** by a
   paused Docker Desktop on this machine, and staging is blocked by unselected provider access.
 - **Completion date:** 2026-12-15 (local), with the container-dependent evidence pending.
-- **Commit / release reference:** `2188fbb` — _"feat: Phase 1 foundation for the multi-tenant
-  automation SaaS"_, 161 files, working tree clean. It is a **local** commit: no remote exists, so
-  nothing has been pushed and no CI run has occurred. There are no release tags and no published images.
+- **Commit / release reference:** `2188fbb` → `c385195` (3 local commits: the foundation, the two new
+  runbooks, and the migration-CLI guard tests); 164 tracked files, working tree clean. They are **local**
+  commits only: no remote exists, so nothing has been pushed and no CI run has occurred. There are no
+  release tags and no published images.
 - **Environment tested:** Windows 11, PowerShell 5.1, Node 24.22.0, pnpm 11.7.0, PostgreSQL client
   absent, Docker Desktop **Paused (manual)**.
 
@@ -291,7 +292,7 @@ health responses were inspected. Those results are reported as _observed earlier
 | Issue                                                              | Severity | Impact                                                                                  | Recommended action                                                                 |
 | ------------------------------------------------------------------ | -------- | --------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------- |
 | Container-dependent evidence not collected (Docker paused)         | High     | Integration/runtime/image/restore claims are unverified in this snapshot                | Unpause Docker, run the four commands, attach output; then flip those rows to PASS |
-| No remote repository, so CI has never run                          | High     | No PR checks, no green badge, no release artifact; a local commit is not a review trail | Add the remote, push `2188fbb`, confirm the pipeline runs green                    |
+| No remote repository, so CI has never run                          | High     | No PR checks, no green badge, no release artifact; a local commit is not a review trail | Add the remote, push the commits, confirm the pipeline runs green                  |
 | No rate limiting implemented (extension point only)                | Medium   | Public endpoints are unbounded until an edge or middleware limit is added               | Implement per-route limits when the edge provider is chosen (Phase 2+)             |
 | No WAF/DDoS layer                                                  | Medium   | Edge abuse protection depends on a provider not yet selected                            | Add at the chosen edge (Cloudflare/ALB/etc.)                                       |
 | Trusted-proxy list defaults to none                                | Low      | Behind a proxy, client IPs are not trusted until configured                             | Set the proxy CIDRs per environment when the topology is known                     |
@@ -419,7 +420,7 @@ master prompt exists as an executable case, and 243 cases ran green in this sess
 It is **not** complete in three specific ways, and these are the only things standing between this
 snapshot and a full Phase 1 acceptance: (1) the 64 integration cases, the 20 runtime cases, both image
 builds, and the live backup→restore proof have not been executed because Docker Desktop is paused;
-(2) the single commit `2188fbb` is local — there is no remote, so CI has never run and there is no
+(2) the commits are local — there is no remote, so CI has never run and there is no
 independently verified pipeline result; (3) staging remains undeployed because no provider, registry,
 domain, TLS, or secret store has been selected. No Phase 2 work has been started, and no product feature
 is claimed.
@@ -455,7 +456,7 @@ about four minutes; `pnpm build` produces all three workspaces; `pnpm test:integ
 
 **What is still needed from you.** (1) Unpause Docker Desktop, then run
 `pnpm infra:up; pnpm db:migrate; pnpm test:integration; pnpm test:runtime; pnpm images:build` so the last
-84 cases and the restore proof can be recorded. (2) Add a remote and push commit `2188fbb` so the CI
+84 cases and the restore proof can be recorded. (2) Add a remote and push the commits so the CI
 pipeline runs for the first time. (3) Decide the provider/region/domain/registry/TLS/secret-store bundle
 (ADR-0004, D2) and the Activepieces edition/licensing question (D1). Until then staging stays preregistered and
 fail-closed.
