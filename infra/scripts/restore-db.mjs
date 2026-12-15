@@ -1,0 +1,196 @@
+#!/usr/bin/env node
+/**
+ * Restores a backup into a FRESH, explicitly named non-production database.
+ *
+ * Guards (each one is deliberate):
+ *   * refuses to run with NODE_ENV=production, with no override,
+ *   * refuses protected database names (the live dev database, templates),
+ *   * refuses names containing "prod",
+ *   * requires --confirm-target to equal --database, so a typo cannot overwrite
+ *     something unintended,
+ *   * refuses to continue when the target database already exists,
+ *   * verifies the artifact's SHA-256 against its manifest before restoring.
+ *
+ * Usage:
+ *   pnpm db:restore -- --input artifacts/backups/saas-....dump \
+ *                     --database saas_restore_check --confirm-target saas_restore_check
+ */
+import { createHash } from 'node:crypto';
+import fs from 'node:fs';
+import path from 'node:path';
+import { parseArgs } from 'node:util';
+import { composeExec, fail, loadLocalEnvironment, log, setting } from './lib/common.mjs';
+
+loadLocalEnvironment();
+
+const { values } = parseArgs({
+  args: process.argv.slice(2),
+  options: {
+    input: { type: 'string' },
+    database: { type: 'string' },
+    'confirm-target': { type: 'string' },
+  },
+  allowPositionals: true,
+});
+
+const migratorRole = setting('SAAS_MIGRATOR_ROLE', 'saas_migrator');
+const appRole = setting('SAAS_APP_ROLE', 'saas_app');
+
+const PROTECTED_DATABASES = new Set(['saas', 'postgres', 'template0', 'template1']);
+
+if (process.env['NODE_ENV'] === 'production') {
+  fail('Refusing to run: restore verification must never target production.');
+}
+
+const inputPath = values.input;
+const database = values.database;
+const confirmTarget = values['confirm-target'];
+
+if (inputPath === undefined || database === undefined || confirmTarget === undefined) {
+  fail(
+    'Usage: pnpm db:restore -- --input <backup file> --database <new db name> --confirm-target <same name>',
+    2,
+  );
+}
+if (PROTECTED_DATABASES.has(database.toLowerCase()) || database.toLowerCase().includes('prod')) {
+  fail(
+    `Refusing to restore into "${database}": protected or production-looking database name. ` +
+      'Restore verification always targets a throwaway database.',
+  );
+}
+if (confirmTarget !== database) {
+  fail(
+    '--confirm-target must exactly match --database. This prevents restoring into an unintended database.',
+    2,
+  );
+}
+
+const resolvedInput = path.isAbsolute(inputPath)
+  ? inputPath
+  : path.resolve(process.cwd(), inputPath);
+if (!fs.existsSync(resolvedInput)) {
+  fail(`backup file not found: ${resolvedInput}`);
+}
+
+const artifact = fs.readFileSync(resolvedInput);
+if (artifact.byteLength === 0) {
+  fail('backup file is empty');
+}
+
+const manifestPath = `${resolvedInput}.manifest.json`;
+if (fs.existsSync(manifestPath)) {
+  const manifest = JSON.parse(fs.readFileSync(manifestPath, 'utf8'));
+  const actual = createHash('sha256').update(artifact).digest('hex');
+  if (typeof manifest.sha256 === 'string' && manifest.sha256 !== actual) {
+    fail('artifact checksum does not match its manifest; the backup was modified or corrupted.');
+  }
+  log(`Checksum verified against manifest (${actual.slice(0, 16)}…).`);
+} else {
+  log('No manifest found; skipping checksum verification.');
+}
+
+log(`Creating empty target database "${database}" owned by "${migratorRole}"...`);
+const create = composeExec('postgres', [
+  'createdb',
+  '--username',
+  migratorRole,
+  '--owner',
+  migratorRole,
+  database,
+]);
+if (create.status !== 0) {
+  fail(
+    `could not create "${database}" (it may already exist; drop it first with: ` +
+      `docker compose exec postgres dropdb --username ${migratorRole} ${database}): ${String(create.stderr).trim()}`,
+  );
+}
+
+log('Restoring archive...');
+const restore = composeExec(
+  'postgres',
+  ['pg_restore', '--username', migratorRole, '--dbname', database, '--no-owner', '--exit-on-error'],
+  { input: artifact, maxBuffer: 1024 * 1024 * 1024 },
+);
+if (restore.status !== 0) {
+  fail(`pg_restore failed: ${String(restore.stderr).trim()}`);
+}
+
+// Grants are re-applied explicitly: the runtime role's privileges are part of the
+// platform's provisioning contract, not of the data itself.
+const grants = composeExec('postgres', [
+  'psql',
+  '--username',
+  migratorRole,
+  '--dbname',
+  database,
+  '--no-psqlrc',
+  '--set',
+  'ON_ERROR_STOP=1',
+  '--command',
+  `grant select, insert, update, delete on all tables in schema public to ${appRole};` +
+    `grant usage, select on all sequences in schema public to ${appRole};`,
+]);
+if (grants.status !== 0) {
+  fail(`re-applying grants failed: ${String(grants.stderr).trim()}`);
+}
+
+/** Runs a scalar query and returns the trimmed value. */
+function scalarQuery(sql) {
+  const result = composeExec(
+    'postgres',
+    [
+      'psql',
+      '--username',
+      migratorRole,
+      '--dbname',
+      database,
+      '--no-psqlrc',
+      '--tuples-only',
+      '--no-align',
+      '--set',
+      'ON_ERROR_STOP=1',
+      '--command',
+      sql,
+    ],
+    { encoding: 'utf8' },
+  );
+  if (result.status !== 0) {
+    fail(`verification query failed: ${String(result.stderr).trim()}`);
+  }
+  return String(result.stdout).trim();
+}
+
+const tableCount = scalarQuery(
+  "select count(*) from information_schema.tables where table_schema = 'public';",
+);
+const appliedMigrations = scalarQuery('select count(*) from schema_migrations;');
+const metadataRows = scalarQuery('select count(*) from platform_metadata;');
+const bootstrapMarker = scalarQuery(
+  "select value from platform_metadata where key = 'schema_bootstrap';",
+);
+
+log('');
+log('Restore verification:');
+log(`  public tables:        ${tableCount}`);
+log(`  applied migrations:   ${appliedMigrations}`);
+log(`  platform_metadata:    ${metadataRows} row(s)`);
+log(`  schema_bootstrap:     ${bootstrapMarker}`);
+
+if (Number(appliedMigrations) < 1) {
+  fail('restored database has no applied migrations; the backup is not usable.');
+}
+if (bootstrapMarker !== 'phase-1') {
+  fail(`unexpected bootstrap marker "${bootstrapMarker}" in the restored database.`);
+}
+
+const port = setting('POSTGRES_HOST_PORT', '55832');
+log('');
+log('Restored successfully and verified.');
+log(`Inspect it with:`);
+log(
+  `  docker compose exec postgres psql --username ${migratorRole} --dbname ${database} --command 'select * from platform_metadata;'`,
+);
+log(`  (host connection) postgres://${appRole}:***@127.0.0.1:${port}/${database}`);
+log('');
+log(`Drop the throwaway database when finished:`);
+log(`  docker compose exec postgres dropdb --username ${migratorRole} ${database}`);

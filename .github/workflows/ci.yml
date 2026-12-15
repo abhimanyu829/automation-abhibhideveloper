@@ -1,0 +1,242 @@
+# ─────────────────────────────────────────────────────────────────────────────
+# Continuous integration — every gate is mandatory.
+#
+# Rules enforced here:
+#   * dependencies are installed deterministically from the committed lockfile,
+#   * formatting, lint, type checks, unit tests, repository checks, and both
+#     builds must pass before integration tests are allowed to run,
+#   * integration tests run against a real PostgreSQL, Redis, and private
+#     S3-compatible service started with Docker Compose (no mocks),
+#   * container images are built, verified to run as non-root, and scanned,
+#   * dependency vulnerabilities, secrets, and filesystem misconfiguration are
+#     scanned on every run.
+#
+# Every gate here is mandatory: a step that fails fails the job, and a failed job
+# fails the pipeline. Do not add a per-step setting that lets a required check
+# fail without failing the build, and never swallow a failure with a shell
+# fallback such as an unconditional success suffix.
+# ─────────────────────────────────────────────────────────────────────────────
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+env:
+  NODE_VERSION: '24.22.0'
+  PNPM_VERSION: '11.7.0'
+  CI: 'true'
+
+jobs:
+  quality:
+    name: Format, lint, typecheck, tests, builds
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - name: Check out the repository
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Install pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          version: ${{ env.PNPM_VERSION }}
+          run_install: false
+
+      - name: Install Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: pnpm
+
+      - name: Install dependencies from the lockfile
+        run: pnpm install --frozen-lockfile
+
+      - name: Check formatting
+        run: pnpm format:check
+
+      - name: Lint
+        run: pnpm lint
+
+      - name: Type check
+        run: pnpm typecheck
+
+      - name: Unit tests (API and web)
+        run: pnpm test
+
+      - name: Repository configuration checks
+        run: pnpm test:repo
+
+      - name: Build API and web
+        run: pnpm build
+
+  integration:
+    name: Integration tests against real services
+    needs: quality
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    steps:
+      - name: Check out the repository
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Install pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          version: ${{ env.PNPM_VERSION }}
+          run_install: false
+
+      - name: Install Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: pnpm
+
+      - name: Install dependencies from the lockfile
+        run: pnpm install --frozen-lockfile
+
+      # CI gets its own disposable local configuration with disposable
+      # credentials generated from .env.example. No production value is reused.
+      - name: Create the CI environment file
+        run: pnpm setup:env
+
+      - name: Start PostgreSQL, Redis, and private object storage
+        run: pnpm infra:up
+
+      - name: Show local stack status
+        run: pnpm infra:status
+
+      - name: Apply database migrations
+        run: pnpm db:migrate
+
+      - name: Verify migration status is clean
+        run: pnpm db:status
+
+      - name: API integration tests
+        run: pnpm test:integration
+
+      - name: Runtime, recovery, and container tests
+        run: pnpm test:runtime
+
+      - name: Dump service logs on failure
+        if: failure()
+        run: pnpm infra:logs
+
+      - name: Stop local services
+        if: always()
+        run: pnpm infra:down
+
+  containers:
+    name: Container build, non-root check, image scan
+    needs: quality
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - name: Check out the repository
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Build the API image
+        run: docker build -f infra/docker/api.Dockerfile -t saas-api:${{ github.sha }} .
+
+      - name: Build the web image
+        run: >
+          docker build -f infra/docker/web.Dockerfile
+          --build-arg NEXT_PUBLIC_API_BASE_URL=https://staging.invalid
+          --build-arg NEXT_PUBLIC_APP_ENV=staging
+          -t saas-web:${{ github.sha }} .
+
+      - name: Assert both images run as a non-root user
+        run: |
+          set -euo pipefail
+          api_uid="$(docker run --rm --entrypoint id saas-api:${{ github.sha }} -u)"
+          web_uid="$(docker run --rm --entrypoint id saas-web:${{ github.sha }} -u)"
+          echo "api uid: ${api_uid}"
+          echo "web uid: ${web_uid}"
+          test "${api_uid}" != "0"
+          test "${web_uid}" != "0"
+
+      - name: Assert no secrets were copied into the API image
+        run: |
+          set -euo pipefail
+          if docker run --rm --entrypoint sh saas-api:${{ github.sha }} -c 'ls -a /app | grep -E "^\.env$|^\.env\.local$"'; then
+            echo "A populated environment file was found in the image." >&2
+            exit 1
+          fi
+
+      - name: Scan the API image for vulnerabilities
+        uses: aquasecurity/trivy-action@0.28.0
+        with:
+          image-ref: saas-api:${{ github.sha }}
+          format: table
+          severity: CRITICAL,HIGH
+          exit-code: '1'
+          ignore-unfixed: 'true'
+
+      - name: Scan the web image for vulnerabilities
+        uses: aquasecurity/trivy-action@0.28.0
+        with:
+          image-ref: saas-web:${{ github.sha }}
+          format: table
+          severity: CRITICAL,HIGH
+          exit-code: '1'
+          ignore-unfixed: 'true'
+
+  security:
+    name: Dependency, secret, and configuration scan
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - name: Check out the repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Install pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          version: ${{ env.PNPM_VERSION }}
+          run_install: false
+
+      - name: Install Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: pnpm
+
+      - name: Install dependencies from the lockfile
+        run: pnpm install --frozen-lockfile
+
+      - name: Audit dependencies for known vulnerabilities
+        run: pnpm audit --audit-level=high
+
+      - name: Scan the working tree for secrets (gitleaks)
+        run: |
+          set -euo pipefail
+          GITLEAKS_VERSION=8.28.0
+          curl -sSfL "https://github.com/gitleaks/gitleaks/releases/download/v${GITLEAKS_VERSION}/gitleaks_${GITLEAKS_VERSION}_linux_x64.tar.gz" \
+            | tar -xz -C /usr/local/bin gitleaks
+          gitleaks detect --no-banner --redact --verbose --config .gitleaks.toml --source .
+
+      - name: Scan the repository for misconfiguration
+        uses: aquasecurity/trivy-action@0.28.0
+        with:
+          scan-type: fs
+          scan-ref: .
+          scanners: misconfig,secret
+          format: table
+          severity: CRITICAL,HIGH
+          exit-code: '1'

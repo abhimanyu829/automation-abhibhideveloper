@@ -1,0 +1,7 @@
+node_modules
+dist
+.next
+coverage
+artifacts
+pnpm-lock.yaml
+*.min.js

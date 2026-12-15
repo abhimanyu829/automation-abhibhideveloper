@@ -1,0 +1,47 @@
+# --- dependencies & build output ---
+node_modules/
+.pnpm-store/
+dist/
+build/
+.next/
+out/
+*.tsbuildinfo
+
+# --- environment files & secrets (never commit) ---
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.p12
+*.pfx
+secrets/
+.secrets/
+
+# --- test & coverage artifacts ---
+coverage/
+.vitest/
+test-results/
+playwright-report/
+
+# --- local runtime artifacts (backups, dumps, logs) ---
+artifacts/**
+!artifacts/.gitkeep
+*.log
+logs/
+tmp/
+temp/
+
+# --- container/local infrastructure data ---
+docker-data/
+pgdata/
+.local-data/
+
+# --- editor / OS noise ---
+.DS_Store
+Thumbs.db
+desktop.ini
+.idea/
+.vscode/*
+!.vscode/extensions.json
+!.vscode/settings.json

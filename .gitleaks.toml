@@ -1,0 +1,36 @@
+# gitleaks configuration for this repository.
+#
+# The allowlist is intentionally narrow and documented. Every entry below is a
+# disposable LOCAL DEVELOPMENT value that is published in `.env.example` on
+# purpose, so a developer can run `pnpm setup:env` without manual steps. None of
+# them grants access to anything beyond a container on the developer's own
+# machine, and staging/production never use them.
+#
+# Never add a real credential to this allowlist. Rotate the credential instead.
+
+title = "saas-platform secret scanning"
+minVersion = "8.0.0"
+
+[extend]
+useDefault = true
+
+[allowlist]
+description = "Documented, disposable local-development values and generated files"
+paths = [
+  '''pnpm-lock\.yaml''',
+  '''^\.env\.example$''',
+  '''^apps/web/\.env\.example$''',
+  '''^docs/development/environment-variables\.md$''',
+  '''^tests/''',
+  '''^apps/api/test/''',
+  '''^apps/web/test/''',
+]
+regexes = [
+  # Local development passwords published in .env.example, listed here so a
+  # reviewer can see exactly which values are exempt.
+  '''saas_app_local_dev_pw''',
+  '''saas_migrator_local_dev_pw''',
+  '''saas_redis_local_dev_pw''',
+  '''saas_local_secret_dev_only''',
+  '''postgres_local_dev_only''',
+]

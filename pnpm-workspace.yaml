@@ -1,0 +1,19 @@
+packages:
+  - 'apps/*'
+  - 'packages/*'
+
+# ─────────────────────────────────────────────────────────────────────────────
+# Supply-chain controls (see docs/security/phase-1-security-baseline.md)
+#
+# Install scripts are deny-by-default. Exactly one dependency needs one:
+# esbuild downloads its platform binary at install time. Analytics/telemetry
+# postinstall scripts are explicitly denied so a transitive dependency cannot
+# exfiltrate build metadata.
+# ─────────────────────────────────────────────────────────────────────────────
+allowBuilds:
+  esbuild: true
+  '@scarf/scarf': false
+
+# Every dependency is pinned to an exact version in package.json (save-exact) and
+# the lockfile is committed, so the publish-age quarantine is intentionally off.
+minimumReleaseAge: 0

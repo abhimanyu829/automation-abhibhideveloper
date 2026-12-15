@@ -1,0 +1,26 @@
+# Normalise every text file to LF in the repository and in the working tree.
+#
+# Without this, a Windows checkout converts line endings to CRLF while
+# `.editorconfig` and Prettier both require LF, so `pnpm format:check` fails on a
+# fresh clone for a reason unrelated to the code. Shell scripts are stored and
+# checked out as LF because they run inside Linux containers.
+* text=auto eol=lf
+
+*.sh text eol=lf
+*.mjs text eol=lf
+*.ts text eol=lf
+*.tsx text eol=lf
+*.yml text eol=lf
+*.yaml text eol=lf
+*.json text eol=lf
+*.md text eol=lf
+*.sql text eol=lf
+
+*.png binary
+*.jpg binary
+*.jpeg binary
+*.gif binary
+*.webp binary
+*.ico binary
+*.woff binary
+*.woff2 binary

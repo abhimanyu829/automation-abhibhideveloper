@@ -1,0 +1,254 @@
+# ─────────────────────────────────────────────────────────────────────────────
+# Production deployment — protected.
+#
+# STATUS: preregistered, not executable. Production has not been provisioned, no
+# owner approval to deploy exists, and the rollout step fails closed because the
+# provider is not selected. See docs/adr/0004-deployment-provider-and-
+# environments.md and section 12 of docs/phase-reports/phase-1-completion-report.md.
+#
+# Controls:
+#   * manual dispatch only, with an explicit, already-published release tag,
+#   * the `production` GitHub environment must have required reviewers and a wait
+#     timer configured; no job starts without that approval,
+#   * nothing is rebuilt: the pipeline deploys an artifact that already exists,
+#   * a verified logical backup is taken and uploaded before any schema change,
+#   * migrations run once, before the application rollout, under a lock, with the
+#     explicit production flag,
+#   * the release is verified by a readiness probe, and the rollback procedure is
+#     documented in docs/operations/rollback.md.
+# ─────────────────────────────────────────────────────────────────────────────
+name: Deploy production
+
+on:
+  workflow_dispatch:
+    inputs:
+      image_tag:
+        description: Immutable image tag to deploy (required; must already exist in the registry)
+        required: true
+        type: string
+      confirm:
+        description: Type DEPLOY to confirm a production release
+        required: true
+        type: string
+
+concurrency:
+  group: deploy-production
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+  packages: read
+  id-token: write
+
+env:
+  NODE_VERSION: '24.22.0'
+  PNPM_VERSION: '11.7.0'
+  POSTGRES_CLIENT_MAJOR: '18'
+
+jobs:
+  guard:
+    name: Confirm intent and prerequisites
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    environment: production
+    steps:
+      - name: Check out the repository
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Require an explicit confirmation string
+        env:
+          CONFIRMATION: ${{ inputs.confirm }}
+        run: |
+          set -euo pipefail
+          if [ "${CONFIRMATION}" != "DEPLOY" ]; then
+            echo "::error::Production deployment requires the confirmation string 'DEPLOY'."
+            exit 1
+          fi
+          echo "Confirmation accepted."
+
+      - name: Assert the production target is configured
+        env:
+          REGISTRY: ${{ vars.PRODUCTION_REGISTRY }}
+          APP_HOSTNAME: ${{ vars.PRODUCTION_APP_HOSTNAME }}
+          API_HOSTNAME: ${{ vars.PRODUCTION_API_HOSTNAME }}
+          REGISTRY_USERNAME: ${{ secrets.PRODUCTION_REGISTRY_USERNAME }}
+          REGISTRY_PASSWORD: ${{ secrets.PRODUCTION_REGISTRY_PASSWORD }}
+          DATABASE_URL: ${{ secrets.PRODUCTION_DATABASE_URL }}
+          MIGRATION_DATABASE_URL: ${{ secrets.PRODUCTION_MIGRATION_DATABASE_URL }}
+          REDIS_URL: ${{ secrets.PRODUCTION_REDIS_URL }}
+          STORAGE_ACCESS_KEY_ID: ${{ secrets.PRODUCTION_STORAGE_ACCESS_KEY_ID }}
+          STORAGE_SECRET_ACCESS_KEY: ${{ secrets.PRODUCTION_STORAGE_SECRET_ACCESS_KEY }}
+          API_PUBLIC_BASE_URL: ${{ secrets.PRODUCTION_API_PUBLIC_BASE_URL }}
+        run: |
+          set -uo pipefail
+          missing=()
+          for name in REGISTRY APP_HOSTNAME API_HOSTNAME REGISTRY_USERNAME REGISTRY_PASSWORD \
+                      DATABASE_URL MIGRATION_DATABASE_URL REDIS_URL \
+                      STORAGE_ACCESS_KEY_ID STORAGE_SECRET_ACCESS_KEY API_PUBLIC_BASE_URL; do
+            if [ -z "${!name:-}" ]; then missing+=("$name"); fi
+          done
+          if [ "${#missing[@]}" -gt 0 ]; then
+            echo "::error::Production deployment is not configured. Missing: ${missing[*]}"
+            echo "Required repository configuration (Settings -> Environments -> production):"
+            echo "  vars:    PRODUCTION_REGISTRY, PRODUCTION_APP_HOSTNAME, PRODUCTION_API_HOSTNAME"
+            echo "  secrets: PRODUCTION_REGISTRY_USERNAME, PRODUCTION_REGISTRY_PASSWORD,"
+            echo "           PRODUCTION_DATABASE_URL, PRODUCTION_MIGRATION_DATABASE_URL,"
+            echo "           PRODUCTION_REDIS_URL, PRODUCTION_STORAGE_ACCESS_KEY_ID,"
+            echo "           PRODUCTION_STORAGE_SECRET_ACCESS_KEY, PRODUCTION_API_PUBLIC_BASE_URL"
+            echo "See docs/architecture/environment-matrix.md for the environment contract."
+            exit 1
+          fi
+          echo "Production deployment configuration is present."
+
+  pre-migration-backup:
+    name: Backup production database before migration
+    needs: guard
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    environment: production
+    steps:
+      - name: Check out the repository
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - uses: pnpm/action-setup@v4
+        with:
+          version: ${{ env.PNPM_VERSION }}
+          run_install: false
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: pnpm
+
+      - name: Install the PostgreSQL client
+        run: |
+          set -euo pipefail
+          sudo install -d /usr/share/postgresql-common/pgdg
+          curl --fail --silent --show-error --location \
+            https://www.postgresql.org/media/keys/ACCC4CF8.asc \
+            | sudo gpg --dearmor --yes -o /usr/share/postgresql-common/pgdg/apt.postgresql.org.gpg
+          echo "deb [signed-by=/usr/share/postgresql-common/pgdg/apt.postgresql.org.gpg] https://apt.postgresql.org/pub/repos/apt $(lsb_release -cs)-pgdg main" \
+            | sudo tee /etc/apt/sources.list.d/pgdg.list > /dev/null
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends "postgresql-client-${POSTGRES_CLIENT_MAJOR}"
+          pg_dump --version
+
+      - name: Install dependencies from the lockfile
+        run: pnpm install --frozen-lockfile
+
+      - name: Back up and verify the production database
+        env:
+          NODE_ENV: production
+          BACKUP_DATABASE_URL: ${{ secrets.PRODUCTION_MIGRATION_DATABASE_URL }}
+          BACKUP_DIR: ./artifacts/backups
+          BACKUP_LABEL: production
+        run: pnpm exec node infra/scripts/backup-db-url.mjs --allow-production
+
+      - name: Upload the verified backup
+        uses: actions/upload-artifact@v4
+        with:
+          name: production-pre-migration-backup
+          path: artifacts/backups
+          retention-days: 90
+
+  migrate:
+    name: Apply migrations once
+    needs: pre-migration-backup
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    environment: production
+    concurrency:
+      group: production-database-migrations
+    steps:
+      - name: Check out the repository
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - uses: pnpm/action-setup@v4
+        with:
+          version: ${{ env.PNPM_VERSION }}
+          run_install: false
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: pnpm
+
+      - name: Install dependencies from the lockfile
+        run: pnpm install --frozen-lockfile
+
+      - name: Report migration status
+        env:
+          MIGRATION_DATABASE_URL: ${{ secrets.PRODUCTION_MIGRATION_DATABASE_URL }}
+        run: pnpm db:status
+
+      # The CLI only permits a schema change against production when the caller
+      # both sets NODE_ENV=production and passes --allow-production. A lone
+      # environment variable is not accepted, so this step cannot run by accident.
+      - name: Apply pending migrations under the production guard
+        env:
+          NODE_ENV: production
+          MIGRATION_DATABASE_URL: ${{ secrets.PRODUCTION_MIGRATION_DATABASE_URL }}
+        run: pnpm db:migrate:production
+
+  deploy:
+    name: Roll out the release
+    needs: [guard, migrate]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    environment:
+      name: production
+      url: https://${{ vars.PRODUCTION_APP_HOSTNAME }}
+    steps:
+      - name: Check out the repository
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Assert the release artifact already exists
+        env:
+          REGISTRY: ${{ vars.PRODUCTION_REGISTRY }}
+          REGISTRY_USERNAME: ${{ secrets.PRODUCTION_REGISTRY_USERNAME }}
+          REGISTRY_PASSWORD: ${{ secrets.PRODUCTION_REGISTRY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          echo "${REGISTRY_PASSWORD}" | docker login "${REGISTRY}" --username "${REGISTRY_USERNAME}" --password-stdin
+          for component in saas-api saas-web; do
+            image="${REGISTRY}/${component}:${{ inputs.image_tag }}"
+            if ! docker manifest inspect "${image}" > /dev/null; then
+              echo "::error::${image} does not exist. Production deploys a tested artifact; it never builds one."
+              exit 1
+            fi
+            echo "Found ${image}"
+          done
+
+      - name: Apply the production release manifest
+        env:
+          REGISTRY: ${{ vars.PRODUCTION_REGISTRY }}
+          IMAGE_TAG: ${{ inputs.image_tag }}
+        run: |
+          set -euo pipefail
+          echo "Rolling out ${REGISTRY}/saas-api:${IMAGE_TAG} and ${REGISTRY}/saas-web:${IMAGE_TAG}"
+          echo "::error::No deployment provider is selected, so there is no rollout command to run."
+          echo "Choose a provider (docs/adr/0004-deployment-provider-and-environments.md), then replace this"
+          echo "step with its rollout command. See docs/operations/rollback.md."
+          exit 1
+
+  verify:
+    name: Verify production readiness
+    needs: [deploy]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    environment: production
+    steps:
+      - name: Probe readiness over HTTPS
+        env:
+          API_HOSTNAME: ${{ vars.PRODUCTION_API_HOSTNAME }}
+        run: |
+          set -euo pipefail
+          curl --fail --silent --show-error --max-time 10 "https://${API_HOSTNAME}/api/v1/health/ready"

@@ -1,0 +1,689 @@
+/**
+ * Typed configuration parsing and validation.
+ *
+ * Design notes (see docs/adr/0005-configuration-and-migration-tooling.md):
+ *  - Validation is hand-rolled and dependency-free so that every message can be
+ *    written to name the offending VARIABLE without ever echoing its VALUE.
+ *    Configuration values routinely contain credentials; a validator that prints
+ *    "invalid value for DATABASE_URL: postgres://user:pw@host" leaks secrets
+ *    into logs and crash reports.
+ *  - Parsing is a pure function of an environment record, so it is unit
+ *    testable without touching `process.env`.
+ *  - Every value is validated eagerly and ALL problems are reported at once.
+ *    Failing fast on the first missing variable wastes engineer time.
+ */
+
+import { RUNTIME_ENVIRONMENTS, type RuntimeEnvironment } from '@saas/contracts';
+
+export type EnvSource = Readonly<Record<string, string | undefined>>;
+
+export const LOG_LEVELS = ['fatal', 'error', 'warn', 'info', 'debug', 'trace', 'silent'] as const;
+export type LogLevel = (typeof LOG_LEVELS)[number];
+
+export interface ConfigIssue {
+  readonly variable: string;
+  readonly message: string;
+}
+
+export interface AppConfig {
+  readonly environment: RuntimeEnvironment;
+  readonly serviceName: string;
+  readonly version: string;
+  readonly logLevel: LogLevel;
+  readonly enableDiagnostics: boolean;
+  readonly enableApiDocs: boolean;
+  readonly api: {
+    readonly port: number;
+    readonly publicBaseUrl: string | null;
+    readonly allowedOrigins: readonly string[];
+  };
+  readonly database: {
+    readonly url: string;
+    readonly poolMax: number;
+    readonly connectTimeoutMs: number;
+    readonly statementTimeoutMs: number;
+    readonly ssl: boolean;
+  };
+  readonly redis: {
+    readonly url: string;
+    readonly keyPrefix: string;
+    readonly connectTimeoutMs: number;
+    readonly maxRetries: number;
+  };
+  readonly storage: {
+    readonly endpoint: string;
+    readonly region: string;
+    readonly bucket: string;
+    readonly accessKeyId: string;
+    readonly secretAccessKey: string;
+    readonly forcePathStyle: boolean;
+    readonly maxObjectBytes: number;
+    readonly signedUrlTtlSeconds: number;
+    readonly autoCreateBucket: boolean;
+  };
+  readonly http: {
+    readonly bodyLimit: string;
+    readonly bodyLimitBytes: number;
+    readonly requestTimeoutMs: number;
+    readonly trustProxy: boolean;
+  };
+  readonly observability: {
+    readonly otelEnabled: boolean;
+    readonly otlpEndpoint: string | null;
+    readonly traceSampleRatio: number;
+  };
+}
+
+export class ConfigurationError extends Error {
+  readonly issues: readonly ConfigIssue[];
+
+  constructor(issues: readonly ConfigIssue[]) {
+    super(formatConfigurationIssues(issues));
+    this.name = 'ConfigurationError';
+    this.issues = issues;
+  }
+}
+
+/** Renders issues as a safe, actionable message. Never includes values. */
+export function formatConfigurationIssues(issues: readonly ConfigIssue[]): string {
+  const header = `Invalid configuration (${issues.length} problem${issues.length === 1 ? '' : 's'}):`;
+  const body = issues.map((issue) => `  - ${issue.variable}: ${issue.message}`);
+  const footer = 'Reference: .env.example and docs/development/environment-variables.md';
+  return [header, ...body, footer].join('\n');
+}
+
+const BYTE_MULTIPLIERS: Record<string, number> = { b: 1, kb: 1024, mb: 1024 * 1024 };
+const MAX_BODY_BYTES = 100 * 1024 * 1024;
+const S3_BUCKET_PATTERN = /^[a-z0-9][a-z0-9.-]{1,61}[a-z0-9]$/;
+const IPV4_LIKE_PATTERN = /^(\d{1,3}\.){3}\d{1,3}$/;
+const KEY_PREFIX_PATTERN = /^[A-Za-z0-9][A-Za-z0-9_.:-]{0,30}:$/;
+const SERVICE_NAME_PATTERN = /^[a-z0-9][a-z0-9-]{1,62}$/;
+const VERSION_PATTERN = /^[0-9A-Za-z.+_-]{1,63}$/;
+const REGION_PATTERN = /^[a-z0-9][a-z0-9-]{1,31}$/;
+const RESERVED_ADMIN_DB_ROLES = ['postgres', 'admin', 'root', 'superuser', 'rdsadmin'];
+
+class IssueCollector {
+  private readonly collected: ConfigIssue[] = [];
+
+  add(variable: string, message: string): void {
+    this.collected.push({ variable, message });
+  }
+
+  get issues(): readonly ConfigIssue[] {
+    return this.collected;
+  }
+
+  get isEmpty(): boolean {
+    return this.collected.length === 0;
+  }
+}
+
+function rawValue(env: EnvSource, variable: string): string | undefined {
+  const value = env[variable];
+  if (typeof value !== 'string') {
+    return undefined;
+  }
+  const trimmed = value.trim();
+  return trimmed === '' ? undefined : trimmed;
+}
+
+interface StringOptions {
+  readonly required?: boolean;
+  readonly defaultValue?: string;
+  readonly minLength?: number;
+  readonly maxLength?: number;
+  readonly pattern?: RegExp;
+  readonly patternHint?: string;
+  readonly allowedValues?: readonly string[];
+}
+
+function readString(
+  env: EnvSource,
+  collector: IssueCollector,
+  variable: string,
+  options: StringOptions = {},
+): string | undefined {
+  const value = rawValue(env, variable);
+  if (value === undefined) {
+    if (options.required === true) {
+      collector.add(variable, 'is required but was not provided');
+      return undefined;
+    }
+    return options.defaultValue;
+  }
+  if (options.minLength !== undefined && value.length < options.minLength) {
+    collector.add(variable, `must be at least ${options.minLength} characters long`);
+    return undefined;
+  }
+  if (options.maxLength !== undefined && value.length > options.maxLength) {
+    collector.add(variable, `must be at most ${options.maxLength} characters long`);
+    return undefined;
+  }
+  if (options.allowedValues !== undefined && !options.allowedValues.includes(value)) {
+    collector.add(variable, `must be one of: ${options.allowedValues.join(', ')}`);
+    return undefined;
+  }
+  if (options.pattern !== undefined && !options.pattern.test(value)) {
+    collector.add(variable, `must match ${options.patternHint ?? options.pattern.source}`);
+    return undefined;
+  }
+  return value;
+}
+
+interface IntegerOptions {
+  readonly required?: boolean;
+  readonly defaultValue?: number;
+  readonly min?: number;
+  readonly max?: number;
+}
+
+function readInteger(
+  env: EnvSource,
+  collector: IssueCollector,
+  variable: string,
+  options: IntegerOptions = {},
+): number | undefined {
+  const value = rawValue(env, variable);
+  if (value === undefined) {
+    if (options.required === true) {
+      collector.add(variable, 'is required but was not provided');
+      return undefined;
+    }
+    return options.defaultValue;
+  }
+  if (!/^-?\d+$/.test(value)) {
+    collector.add(variable, 'must be a whole number (an integer)');
+    return undefined;
+  }
+  const parsed = Number.parseInt(value, 10);
+  if (!Number.isSafeInteger(parsed)) {
+    collector.add(variable, 'must be a whole number within the safe integer range');
+    return undefined;
+  }
+  if (options.min !== undefined && parsed < options.min) {
+    collector.add(variable, `must be greater than or equal to ${options.min}`);
+    return undefined;
+  }
+  if (options.max !== undefined && parsed > options.max) {
+    collector.add(variable, `must be less than or equal to ${options.max}`);
+    return undefined;
+  }
+  return parsed;
+}
+
+function readNumber(
+  env: EnvSource,
+  collector: IssueCollector,
+  variable: string,
+  options: { readonly defaultValue: number; readonly min: number; readonly max: number },
+): number {
+  const value = rawValue(env, variable);
+  if (value === undefined) {
+    return options.defaultValue;
+  }
+  const parsed = Number.parseFloat(value);
+  if (!Number.isFinite(parsed)) {
+    collector.add(variable, 'must be a number');
+    return options.defaultValue;
+  }
+  if (parsed < options.min || parsed > options.max) {
+    collector.add(variable, `must be between ${options.min} and ${options.max}`);
+    return options.defaultValue;
+  }
+  return parsed;
+}
+
+const TRUE_VALUES = new Set(['true', '1', 'yes', 'on']);
+const FALSE_VALUES = new Set(['false', '0', 'no', 'off']);
+
+function readBoolean(
+  env: EnvSource,
+  collector: IssueCollector,
+  variable: string,
+  options: { readonly defaultValue: boolean },
+): boolean {
+  const value = rawValue(env, variable);
+  if (value === undefined) {
+    return options.defaultValue;
+  }
+  const normalized = value.toLowerCase();
+  if (TRUE_VALUES.has(normalized)) {
+    return true;
+  }
+  if (FALSE_VALUES.has(normalized)) {
+    return false;
+  }
+  collector.add(variable, 'must be a boolean (true or false)');
+  return options.defaultValue;
+}
+
+interface UrlOptions {
+  readonly required?: boolean;
+  readonly defaultValue?: string;
+  readonly allowedProtocols?: readonly string[];
+  readonly allowCredentials?: boolean;
+}
+
+function readUrl(
+  env: EnvSource,
+  collector: IssueCollector,
+  variable: string,
+  options: UrlOptions = {},
+): string | undefined {
+  const value = rawValue(env, variable);
+  if (value === undefined) {
+    if (options.required === true) {
+      collector.add(variable, 'is required but was not provided');
+      return undefined;
+    }
+    return options.defaultValue;
+  }
+  let parsed: URL;
+  try {
+    parsed = new URL(value);
+  } catch {
+    collector.add(variable, 'must be an absolute URL including a scheme');
+    return undefined;
+  }
+  const protocol = parsed.protocol.replace(/:$/, '');
+  if (options.allowedProtocols !== undefined && !options.allowedProtocols.includes(protocol)) {
+    collector.add(variable, `must use one of the schemes: ${options.allowedProtocols.join(', ')}`);
+    return undefined;
+  }
+  if (options.allowCredentials !== true && (parsed.username !== '' || parsed.password !== '')) {
+    collector.add(variable, 'must not embed credentials in the URL');
+    return undefined;
+  }
+  return value;
+}
+
+interface OriginListOptions {
+  readonly required?: boolean;
+  readonly defaultValue?: readonly string[];
+  readonly allowWildcard?: boolean;
+}
+
+function readOriginList(
+  env: EnvSource,
+  collector: IssueCollector,
+  variable: string,
+  options: OriginListOptions = {},
+): readonly string[] | undefined {
+  const value = rawValue(env, variable);
+  if (value === undefined) {
+    if (options.required === true) {
+      collector.add(variable, 'is required but was not provided');
+      return undefined;
+    }
+    return options.defaultValue ?? [];
+  }
+
+  const origins: string[] = [];
+  for (const part of value.split(',')) {
+    const candidate = part.trim();
+    if (candidate === '') {
+      continue;
+    }
+    if (candidate === '*') {
+      if (options.allowWildcard !== true) {
+        collector.add(variable, 'must not contain a wildcard origin in this environment');
+        return undefined;
+      }
+      origins.push('*');
+      continue;
+    }
+    let parsed: URL;
+    try {
+      parsed = new URL(candidate);
+    } catch {
+      collector.add(variable, 'must contain absolute origins such as https://app.example.com');
+      return undefined;
+    }
+    if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') {
+      collector.add(variable, 'must contain http or https origins');
+      return undefined;
+    }
+    if (parsed.pathname !== '/' || parsed.search !== '' || parsed.hash !== '') {
+      collector.add(variable, 'must contain origins only (no path, query, or fragment)');
+      return undefined;
+    }
+    if (parsed.username !== '' || parsed.password !== '') {
+      collector.add(variable, 'must not contain credentials');
+      return undefined;
+    }
+    origins.push(parsed.origin);
+  }
+
+  if (origins.length === 0) {
+    collector.add(variable, 'must list at least one allowed origin');
+    return undefined;
+  }
+  return origins;
+}
+
+function readByteSize(
+  env: EnvSource,
+  collector: IssueCollector,
+  variable: string,
+  defaultValue: string,
+): { readonly text: string; readonly bytes: number } {
+  const value = rawValue(env, variable) ?? defaultValue;
+  const match = /^(\d{1,9})(b|kb|mb)$/i.exec(value);
+  if (match === null) {
+    collector.add(variable, 'must be a size such as 256kb or 1mb');
+    return { text: defaultValue, bytes: BYTE_MULTIPLIERS['mb'] ?? 0 };
+  }
+  const amount = Number.parseInt(match[1] ?? '0', 10);
+  const unit = (match[2] ?? 'b').toLowerCase();
+  const multiplier = BYTE_MULTIPLIERS[unit] ?? 1;
+  const bytes = amount * multiplier;
+  if (bytes < 1 || bytes > MAX_BODY_BYTES) {
+    collector.add(variable, `must be between 1 byte and ${MAX_BODY_BYTES} bytes`);
+    return { text: defaultValue, bytes: BYTE_MULTIPLIERS['mb'] ?? 0 };
+  }
+  return { text: value, bytes };
+}
+
+function readBucketName(
+  env: EnvSource,
+  collector: IssueCollector,
+  variable: string,
+  required: boolean,
+): string | undefined {
+  const value = rawValue(env, variable);
+  if (value === undefined) {
+    if (required) {
+      collector.add(variable, 'is required but was not provided');
+    }
+    return undefined;
+  }
+  if (!S3_BUCKET_PATTERN.test(value)) {
+    collector.add(variable, 'must be a valid S3 bucket name (3-63 characters, lowercase)');
+    return undefined;
+  }
+  if (value.includes('..') || IPV4_LIKE_PATTERN.test(value)) {
+    collector.add(
+      variable,
+      'must be a valid S3 bucket name (no consecutive dots, not an IP address)',
+    );
+    return undefined;
+  }
+  return value;
+}
+
+/** Throws a non-secret internal error when a validated value is unexpectedly absent. */
+function requireValue<T>(value: T | undefined | null, variable: string): T {
+  if (value === undefined || value === null) {
+    // Unreachable in practice: an absent or invalid variable records an issue and
+    // the collector throws before this point. This guard exists so a future edit
+    // that forgets to record an issue fails loudly instead of putting `undefined`
+    // into the configuration object.
+    throw new Error(`Internal error: ${variable} was neither provided nor reported as invalid`);
+  }
+  return value;
+}
+
+/**
+ * Parses and validates the complete application configuration.
+ *
+ * @throws {ConfigurationError} when one or more variables are missing or invalid.
+ */
+export function parseEnvironment(env: EnvSource): AppConfig {
+  const collector = new IssueCollector();
+
+  const environmentValue = readString(env, collector, 'NODE_ENV', {
+    defaultValue: 'development',
+    allowedValues: RUNTIME_ENVIRONMENTS,
+  });
+  const environment = (environmentValue ?? 'development') as RuntimeEnvironment;
+  const isProductionLike = environment === 'staging' || environment === 'production';
+
+  // Values are read WITHOUT throwing so that every problem is collected and
+  // reported in a single, actionable message. Absent/invalid values are only
+  // asserted when the configuration object is assembled, after the collector has
+  // had a chance to raise all of its issues.
+  const serviceName = readString(env, collector, 'SERVICE_NAME', {
+    defaultValue: 'saas-api',
+    pattern: SERVICE_NAME_PATTERN,
+    patternHint: 'a lowercase slug such as saas-api',
+  });
+
+  const version = readString(env, collector, 'APP_VERSION', {
+    defaultValue: '0.1.0',
+    pattern: VERSION_PATTERN,
+    patternHint: 'a version string such as 0.1.0',
+  });
+
+  const logLevel = readString(env, collector, 'LOG_LEVEL', {
+    defaultValue: 'info',
+    allowedValues: LOG_LEVELS,
+  }) as LogLevel | undefined;
+
+  const apiPort = readInteger(env, collector, 'API_PORT', {
+    defaultValue: 3001,
+    min: 1,
+    max: 65535,
+  });
+
+  const apiPublicBaseUrl =
+    readUrl(env, collector, 'API_PUBLIC_BASE_URL', {
+      required: isProductionLike,
+      allowedProtocols: ['http', 'https'],
+    }) ?? null;
+
+  const allowedOrigins = readOriginList(env, collector, 'WEB_ALLOWED_ORIGINS', {
+    required: isProductionLike,
+    defaultValue: ['http://127.0.0.1:3000', 'http://localhost:3000'],
+    allowWildcard: !isProductionLike,
+  });
+
+  const enableDiagnostics = readBoolean(env, collector, 'ENABLE_DIAGNOSTICS', {
+    defaultValue: false,
+  });
+  if (environment === 'production' && enableDiagnostics) {
+    collector.add('ENABLE_DIAGNOSTICS', 'must be false in production');
+  }
+
+  const enableApiDocs = readBoolean(env, collector, 'ENABLE_API_DOCS', {
+    defaultValue: !isProductionLike,
+  });
+  if (isProductionLike && enableApiDocs) {
+    collector.add('ENABLE_API_DOCS', 'must be false outside development and test');
+  }
+
+  // ── SaaS PostgreSQL ────────────────────────────────────────────────────────
+  const databaseUrl = readUrl(env, collector, 'DATABASE_URL', {
+    required: true,
+    allowedProtocols: ['postgres', 'postgresql'],
+    allowCredentials: true,
+  });
+
+  const databasePoolMax = readInteger(env, collector, 'DATABASE_POOL_MAX', {
+    defaultValue: 10,
+    min: 1,
+    max: 100,
+  });
+  const databaseConnectTimeoutMs = readInteger(env, collector, 'DATABASE_CONNECT_TIMEOUT_MS', {
+    defaultValue: 5000,
+    min: 500,
+    max: 120000,
+  });
+  const databaseStatementTimeoutMs = readInteger(env, collector, 'DATABASE_STATEMENT_TIMEOUT_MS', {
+    defaultValue: 5000,
+    min: 100,
+    max: 300000,
+  });
+  const databaseSsl = readBoolean(env, collector, 'DATABASE_SSL', {
+    defaultValue: isProductionLike,
+  });
+  if (isProductionLike && !databaseSsl) {
+    collector.add('DATABASE_SSL', 'must be true outside development and test');
+  }
+  if (databaseUrl !== undefined) {
+    try {
+      const parsed = new URL(databaseUrl);
+      const roleName = decodeURIComponent(parsed.username).toLowerCase();
+      if (isProductionLike && RESERVED_ADMIN_DB_ROLES.includes(roleName)) {
+        collector.add('DATABASE_URL', 'must not use a database administrative or superuser role');
+      }
+      if (parsed.pathname === '' || parsed.pathname === '/') {
+        collector.add('DATABASE_URL', 'must include a database name in the path');
+      }
+    } catch {
+      collector.add('DATABASE_URL', 'must be a valid connection URL');
+    }
+  }
+
+  // ── SaaS Redis ─────────────────────────────────────────────────────────────
+  const redisUrl = readUrl(env, collector, 'REDIS_URL', {
+    required: true,
+    allowedProtocols: ['redis', 'rediss'],
+    allowCredentials: true,
+  });
+  if (redisUrl !== undefined) {
+    const usesTls = redisUrl.startsWith('rediss://');
+    if (isProductionLike && !usesTls) {
+      collector.add('REDIS_URL', 'must use TLS (rediss://) outside development and test');
+    }
+  }
+  const redisKeyPrefix = readString(env, collector, 'REDIS_KEY_PREFIX', {
+    defaultValue: 'saas:',
+    pattern: KEY_PREFIX_PATTERN,
+    patternHint: 'a namespace ending in a colon, such as saas:',
+  });
+  const redisConnectTimeoutMs = readInteger(env, collector, 'REDIS_CONNECT_TIMEOUT_MS', {
+    defaultValue: 3000,
+    min: 500,
+    max: 60000,
+  });
+  const redisMaxRetries = readInteger(env, collector, 'REDIS_MAX_RETRIES', {
+    defaultValue: 3,
+    min: 0,
+    max: 10,
+  });
+
+  // ── Private object storage ─────────────────────────────────────────────────
+  const storageEndpoint = readUrl(env, collector, 'STORAGE_ENDPOINT', {
+    required: true,
+    allowedProtocols: ['http', 'https'],
+  });
+  const storageBucket = readBucketName(env, collector, 'STORAGE_BUCKET', true);
+  const storageRegion = readString(env, collector, 'STORAGE_REGION', {
+    defaultValue: 'us-east-1',
+    pattern: REGION_PATTERN,
+    patternHint: 'a region slug such as us-east-1',
+  });
+  const storageAccessKeyId = readString(env, collector, 'STORAGE_ACCESS_KEY_ID', {
+    required: true,
+    minLength: 3,
+    maxLength: 256,
+  });
+  const storageSecretAccessKey = readString(env, collector, 'STORAGE_SECRET_ACCESS_KEY', {
+    required: true,
+    minLength: 8,
+    maxLength: 512,
+  });
+  const storageForcePathStyle = readBoolean(env, collector, 'STORAGE_FORCE_PATH_STYLE', {
+    defaultValue: true,
+  });
+  if (isProductionLike && storageForcePathStyle) {
+    collector.add(
+      'STORAGE_FORCE_PATH_STYLE',
+      'must be false outside development and test (cloud object storage uses virtual-host style)',
+    );
+  }
+  const storageMaxObjectBytes = readInteger(env, collector, 'STORAGE_MAX_OBJECT_BYTES', {
+    defaultValue: 5 * 1024 * 1024,
+    min: 1024,
+    max: MAX_BODY_BYTES,
+  });
+  const storageSignedUrlTtlSeconds = readInteger(env, collector, 'STORAGE_SIGNED_URL_TTL_SECONDS', {
+    defaultValue: 60,
+    min: 15,
+    max: 3600,
+  });
+  const storageAutoCreateBucket = readBoolean(env, collector, 'STORAGE_AUTO_CREATE_BUCKET', {
+    defaultValue: false,
+  });
+  if (isProductionLike && storageAutoCreateBucket) {
+    collector.add('STORAGE_AUTO_CREATE_BUCKET', 'must be false outside development and test');
+  }
+
+  // ── HTTP limits ────────────────────────────────────────────────────────────
+  const bodyLimit = readByteSize(env, collector, 'HTTP_BODY_LIMIT', '1mb');
+  const requestTimeoutMs = readInteger(env, collector, 'HTTP_REQUEST_TIMEOUT_MS', {
+    defaultValue: 15000,
+    min: 1000,
+    max: 120000,
+  });
+  const trustProxy = readBoolean(env, collector, 'TRUST_PROXY', { defaultValue: false });
+
+  // ── Observability ──────────────────────────────────────────────────────────
+  const otelEnabled = readBoolean(env, collector, 'OTEL_ENABLED', { defaultValue: false });
+  const otlpEndpoint =
+    readUrl(env, collector, 'OTEL_EXPORTER_OTLP_ENDPOINT', {
+      required: otelEnabled,
+      allowedProtocols: ['http', 'https'],
+    }) ?? null;
+  const traceSampleRatio = readNumber(env, collector, 'OTEL_TRACE_SAMPLE_RATIO', {
+    defaultValue: 0.1,
+    min: 0,
+    max: 1,
+  });
+
+  if (!collector.isEmpty) {
+    throw new ConfigurationError(collector.issues);
+  }
+
+  return {
+    environment,
+    serviceName: requireValue(serviceName, 'SERVICE_NAME'),
+    version: requireValue(version, 'APP_VERSION'),
+    logLevel: requireValue(logLevel, 'LOG_LEVEL'),
+    enableDiagnostics,
+    enableApiDocs,
+    api: {
+      port: requireValue(apiPort, 'API_PORT'),
+      publicBaseUrl: apiPublicBaseUrl,
+      allowedOrigins: requireValue(allowedOrigins, 'WEB_ALLOWED_ORIGINS'),
+    },
+    database: {
+      url: requireValue(databaseUrl, 'DATABASE_URL'),
+      poolMax: requireValue(databasePoolMax, 'DATABASE_POOL_MAX'),
+      connectTimeoutMs: requireValue(databaseConnectTimeoutMs, 'DATABASE_CONNECT_TIMEOUT_MS'),
+      statementTimeoutMs: requireValue(databaseStatementTimeoutMs, 'DATABASE_STATEMENT_TIMEOUT_MS'),
+      ssl: databaseSsl,
+    },
+    redis: {
+      url: requireValue(redisUrl, 'REDIS_URL'),
+      keyPrefix: requireValue(redisKeyPrefix, 'REDIS_KEY_PREFIX'),
+      connectTimeoutMs: requireValue(redisConnectTimeoutMs, 'REDIS_CONNECT_TIMEOUT_MS'),
+      maxRetries: requireValue(redisMaxRetries, 'REDIS_MAX_RETRIES'),
+    },
+    storage: {
+      endpoint: requireValue(storageEndpoint, 'STORAGE_ENDPOINT'),
+      region: requireValue(storageRegion, 'STORAGE_REGION'),
+      bucket: requireValue(storageBucket, 'STORAGE_BUCKET'),
+      accessKeyId: requireValue(storageAccessKeyId, 'STORAGE_ACCESS_KEY_ID'),
+      secretAccessKey: requireValue(storageSecretAccessKey, 'STORAGE_SECRET_ACCESS_KEY'),
+      forcePathStyle: storageForcePathStyle,
+      maxObjectBytes: requireValue(storageMaxObjectBytes, 'STORAGE_MAX_OBJECT_BYTES'),
+      signedUrlTtlSeconds: requireValue(
+        storageSignedUrlTtlSeconds,
+        'STORAGE_SIGNED_URL_TTL_SECONDS',
+      ),
+      autoCreateBucket: storageAutoCreateBucket,
+    },
+    http: {
+      bodyLimit: bodyLimit.text,
+      bodyLimitBytes: bodyLimit.bytes,
+      requestTimeoutMs: requireValue(requestTimeoutMs, 'HTTP_REQUEST_TIMEOUT_MS'),
+      trustProxy,
+    },
+    observability: {
+      otelEnabled,
+      otlpEndpoint,
+      traceSampleRatio,
+    },
+  };
+}

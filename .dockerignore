@@ -1,0 +1,26 @@
+# Build context must never contain secrets, VCS history, or local artifacts.
+# Any path listed here is invisible to every COPY instruction.
+.git
+.gitignore
+.env
+.env.*
+*.pem
+*.key
+secrets
+.secrets
+node_modules
+**/node_modules
+**/dist
+**/.next
+**/coverage
+**/test-results
+**/*.tsbuildinfo
+artifacts
+docs
+tests
+infra/terraform
+*.log
+.DS_Store
+Thumbs.db
+.vscode
+.idea
