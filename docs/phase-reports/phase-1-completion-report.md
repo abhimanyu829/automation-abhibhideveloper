@@ -24,7 +24,7 @@
 | `pnpm format:check`              | **pass**                                                                   |
 | `pnpm lint`                      | **pass** (0 errors, 0 warnings)                                            |
 | `pnpm typecheck`                 | **pass** (contracts, API, web)                                             |
-| `pnpm test` (unit)               | **pass** — API 128 tests / 8 files; web 38 tests / 5 files                 |
+| `pnpm test` (unit)               | **pass** — API 133 tests / 9 files; web 38 tests / 5 files                 |
 | `pnpm test:repo`                 | **pass** — 72 cases / 8 files (includes a real clean-clone install)        |
 | `pnpm build`                     | **pass** — contracts, API (`tsc`), web (`next build`, 3 routes)            |
 | `pnpm audit --audit-level=high`  | **pass** — `No known vulnerabilities found` (measured, not assumed)        |
@@ -152,7 +152,7 @@ Commands were run in this working tree on 2026-12-15. Totals are what the runner
 
 | Suite                             | Exact command                       | Environment         | Total | Passed | Failed | Skipped | Result                                                                                         |
 | --------------------------------- | ----------------------------------- | ------------------- | ----- | ------ | ------ | ------- | ---------------------------------------------------------------------------------------------- |
-| API unit                          | `pnpm --filter @saas/api test:unit` | host, no containers | 128   | 128    | 0      | 0       | **pass** (8 files)                                                                             |
+| API unit                          | `pnpm --filter @saas/api test:unit` | host, no containers | 133   | 133    | 0      | 0       | **pass** (9 files)                                                                             |
 | Web unit/component                | `pnpm --filter @saas/web test`      | host, jsdom         | 38    | 38     | 0      | 0       | **pass** (5 files)                                                                             |
 | Repository checks                 | `pnpm test:repo`                    | host, no containers | 72    | 72     | 0      | 0       | **pass** (8 files)                                                                             |
 | API integration                   | `pnpm test:integration`             | needs Compose stack | 64    | —      | —      | —       | **not executed — Docker paused** (the suite fails rather than skips when a service is missing) |
@@ -180,6 +180,13 @@ engine.
 **Skipped cases:** exactly one, `P1-REC-013` (release-path backup over a connection URL), and only
 because `pg_dump` is not installed on this machine. The skip message names that reason and the fix.
 A skip is never counted as a pass.
+
+**What the API unit suite added beyond pure functions:** `apps/api/test/unit/migrate-cli-guards.test.ts`
+spawns the real migration CLI as a child process and proves the production guard is a _gate_, not a
+warning: with `NODE_ENV=production` and no flag it exits 2 and never prints a connection target, an
+unknown command is refused, a missing URL fails instead of inventing a default, the printed target is
+masked (host, port, database only), and the silent fallback to `DATABASE_URL` is announced on stderr. No
+credential appears in any stream. These five cases need no database, so they ran here.
 
 **Why the container suites are not run in this session.** `docker desktop status` reports
 `Status: Paused (manual)`; a paused engine accepts TCP connections and then never answers, so failures
@@ -407,7 +414,7 @@ reproducible monorepo, a validated backend and frontend, three private pinned in
 configuration, a checksummed migration system with least-privilege roles, structured logging with
 correlation, hardened error handling, a CI pipeline that cannot hide a failure, a security baseline, and a
 documented backup/restore procedure with guardrails. Every one of the 128 required test IDs from the
-master prompt exists as an executable case, and 238 cases ran green in this session.
+master prompt exists as an executable case, and 243 cases ran green in this session.
 
 It is **not** complete in three specific ways, and these are the only things standing between this
 snapshot and a full Phase 1 acceptance: (1) the 64 integration cases, the 20 runtime cases, both image
