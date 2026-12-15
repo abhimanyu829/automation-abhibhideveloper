@@ -14,7 +14,7 @@ export default defineConfig({
   test: {
     name: 'activepieces',
     environment: 'node',
-    include: ['tests/activepieces/**/*.test.ts'],
+    include: ['tests/activepieces/**/*.test.ts', 'tests/phase3/**/*.test.ts'],
     testTimeout: 300_000,
     hookTimeout: 300_000,
     // The suites share one deployment: parallel files would restart containers

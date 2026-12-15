@@ -26,6 +26,7 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { verifyWorkerToken } from './lib/worker-token.mjs';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const DEFAULT_FILE = join(HERE, '..', '.env');
@@ -151,6 +152,23 @@ hexSecret('AP_ENCRYPTION_KEY', [32]);
 // 32 bytes: the vendor generates it with `openssl rand -hex 32`.
 hexSecret('AP_JWT_SECRET', [64]);
 bool('AP_TELEMETRY_ENABLED', false);
+
+// ── Worker identity ─────────────────────────────────────────────────────────
+// The worker authenticates with a pre-signed WORKER token rather than with the
+// JWT signing secret, so the token is a required, independently validated
+// credential. Verify it exactly as the app will (HS256 signature against
+// AP_JWT_SECRET plus the claims it reads), so that a token left over from an
+// earlier secret — or minted from the wrong one — fails here instead of showing
+// up as a worker that starts, reports healthy, and never accepts a job.
+{
+  const workerToken = required('AP_WORKER_TOKEN');
+  const jwtSecret = get('AP_JWT_SECRET');
+  if (workerToken !== undefined && jwtSecret !== undefined) {
+    for (const problem of verifyWorkerToken(workerToken, jwtSecret)) {
+      fail('AP_WORKER_TOKEN', problem);
+    }
+  }
+}
 
 // ── Database ────────────────────────────────────────────────────────────────
 oneOf('AP_DB_TYPE', ['POSTGRES']);

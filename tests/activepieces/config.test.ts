@@ -4,6 +4,7 @@ import path from 'node:path';
 import { afterAll, describe, expect, it } from 'vitest';
 
 import { apEnv, AP_ENV_FILE, envValue } from './support/deployment';
+import { mintWorkerToken } from '../../infra/activepieces/scripts/lib/worker-token.mjs';
 import { repoPath, repoRoot, run } from '../repo/helpers';
 
 /**
@@ -26,6 +27,10 @@ function baseConfig(): Map<string, string> {
     ['AP_FRONTEND_URL', 'http://127.0.0.1:8080'],
     ['AP_ENCRYPTION_KEY', HEX32],
     ['AP_JWT_SECRET', HEX64],
+    // Phase 3: the worker presents a pre-signed WORKER token, so the fixture
+    // must carry one that is actually signed by the fixture's JWT secret —
+    // otherwise the validator's signature check (correctly) rejects it.
+    ['AP_WORKER_TOKEN', mintWorkerToken(HEX64)],
     ['AP_ENGINE_EXECUTABLE_PATH', 'dist/packages/engine/main.js'],
     ['AP_TELEMETRY_ENABLED', 'false'],
     ['AP_DB_TYPE', 'POSTGRES'],

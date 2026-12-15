@@ -51,7 +51,9 @@
     "ap:test": "vitest run --config tests/vitest.activepieces.config.ts",
     "images:build": "docker build -f infra/docker/api.Dockerfile -t saas-api:local . && docker build -f infra/docker/web.Dockerfile --build-arg NEXT_PUBLIC_API_BASE_URL=http://127.0.0.1:3001 -t saas-web:local .",
     "check": "pnpm format:check && pnpm lint && pnpm typecheck && pnpm test && pnpm test:repo",
-    "verify": "pnpm build && pnpm test:integration && pnpm test:runtime"
+    "verify": "pnpm build && pnpm test:integration && pnpm test:runtime",
+    "ap:worker:scale": "node infra/activepieces/scripts/worker-scale.mjs",
+    "ap:worker:token": "node infra/activepieces/scripts/worker-token.mjs"
   },
   "devDependencies": {
     "@eslint/js": "9.39.5",

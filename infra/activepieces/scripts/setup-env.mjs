@@ -19,6 +19,7 @@
  */
 import { randomBytes } from 'node:crypto';
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
+import { mintWorkerToken } from './lib/worker-token.mjs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -32,25 +33,35 @@ const force = args.has('--force');
 const check = args.has('--check');
 
 /**
- * Placeholder -> generator. Lengths follow the vendor's own documented commands:
+ * Placeholder -> value. Produced exactly once per run, in this order, because
+ * CHANGE_ME_WORKER_TOKEN must be signed by the very AP_JWT_SECRET that is
+ * written to the file in the same run (see lib/worker-token.mjs).
+ *
+ * Lengths follow the vendor's own documented commands:
  *   AP_ENCRYPTION_KEY  = openssl rand -hex 16  -> 32 hex chars (16 bytes)
  *   AP_JWT_SECRET      = openssl rand -hex 32  -> 64 hex chars (32 bytes)
  *   AP_POSTGRES_PASSWORD, AP_REDIS_PASSWORD    -> openssl rand -hex 32
  */
-const GENERATORS = {
-  CHANGE_ME_ENCRYPTION_KEY: () => randomBytes(16).toString('hex'),
-  CHANGE_ME_JWT_SECRET: () => randomBytes(32).toString('hex'),
-  CHANGE_ME_POSTGRES_PASSWORD: () => randomBytes(32).toString('hex'),
-  CHANGE_ME_POSTGRES_SUPERUSER_PASSWORD: () => randomBytes(32).toString('hex'),
-  CHANGE_ME_REDIS_PASSWORD: () => randomBytes(32).toString('hex'),
-  CHANGE_ME_S3_SECRET_ACCESS_KEY: () => randomBytes(32).toString('hex'),
-  // Access key IDs are identifiers, not secrets; a stable readable value makes
-  // local debugging of 403s far easier. The paired secret above is generated.
-  CHANGE_ME_S3_ACCESS_KEY_ID: () => 'ap_local_access',
-  // The bootstrap platform operator for the local stack. Generated here so that
-  // no working credential is ever written into the repository or the docs.
-  CHANGE_ME_OPERATOR_PASSWORD: () => randomBytes(24).toString('hex'),
-};
+const GENERATED_VALUES = (() => {
+  const values = {
+    CHANGE_ME_ENCRYPTION_KEY: randomBytes(16).toString('hex'),
+    CHANGE_ME_JWT_SECRET: randomBytes(32).toString('hex'),
+    CHANGE_ME_POSTGRES_PASSWORD: randomBytes(32).toString('hex'),
+    CHANGE_ME_POSTGRES_SUPERUSER_PASSWORD: randomBytes(32).toString('hex'),
+    CHANGE_ME_REDIS_PASSWORD: randomBytes(32).toString('hex'),
+    CHANGE_ME_S3_SECRET_ACCESS_KEY: randomBytes(32).toString('hex'),
+    // Access key IDs are identifiers, not secrets; a stable readable value makes
+    // local debugging of 403s far easier. The paired secret above is generated.
+    CHANGE_ME_S3_ACCESS_KEY_ID: 'ap_local_access',
+    // The bootstrap platform operator for the local stack. Generated here so that
+    // no working credential is ever written into the repository or the docs.
+    CHANGE_ME_OPERATOR_PASSWORD: randomBytes(24).toString('hex'),
+  };
+  // A pre-signed WORKER principal token, so the worker never needs the JWT
+  // signing secret itself. Re-mint with "pnpm ap:worker-token".
+  values.CHANGE_ME_WORKER_TOKEN = mintWorkerToken(values.CHANGE_ME_JWT_SECRET);
+  return values;
+})();
 
 function parseEnvFile(text) {
   const entries = new Map();
@@ -75,6 +86,7 @@ function reportMissing(entries) {
     'AP_S3_ACCESS_KEY_ID',
     'AP_S3_SECRET_ACCESS_KEY',
     'AP_OPERATOR_PASSWORD',
+    'AP_WORKER_TOKEN',
   ]) {
     const value = entries.get(key);
     if (value === undefined) problems.push(`${key} is missing`);
@@ -94,6 +106,7 @@ const PLACEHOLDER_TO_VARIABLE = {
   CHANGE_ME_S3_SECRET_ACCESS_KEY: 'AP_S3_SECRET_ACCESS_KEY',
   CHANGE_ME_S3_ACCESS_KEY_ID: 'AP_S3_ACCESS_KEY_ID',
   CHANGE_ME_OPERATOR_PASSWORD: 'AP_OPERATOR_PASSWORD',
+  CHANGE_ME_WORKER_TOKEN: 'AP_WORKER_TOKEN',
 };
 
 /** Lengths only — never the values — so an empty or truncated secret is visible. */
@@ -134,9 +147,8 @@ if (existsSync(TARGET) && !force) {
 
 let text = readFileSync(EXAMPLE, 'utf8');
 const generated = new Map();
-for (const [placeholder, generate] of Object.entries(GENERATORS)) {
+for (const [placeholder, value] of Object.entries(GENERATED_VALUES)) {
   if (!text.includes(placeholder)) continue;
-  const value = generate();
   text = text.split(placeholder).join(value);
   generated.set(placeholder, value);
 }

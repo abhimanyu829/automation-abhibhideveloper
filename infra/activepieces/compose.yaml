@@ -33,7 +33,23 @@
 # docs/phase-2/known-issues-and-deferred-items.md). Pinning the addresses lets
 # AP_SSRF_ALLOW_LIST name exactly one host instead of a whole private range.
 #
-# See docs/phase-2/README.md and docs/phase-2/deployment-runbook.md.
+# ── Phase 3 changes ──────────────────────────────────────────────────────────
+# Established by reading the pinned image's own source, not by copying the
+# documentation of a later release (docs/phase-3/architecture-decisions/):
+#   * The worker gets its OWN, minimal environment (x-worker-env). In 0.95.0
+#     nothing under packages/server/worker reads PostgreSQL, Redis, S3, the
+#     encryption key or the JWT secret; it receives an explicit AP_WORKER_TOKEN
+#     and talks to the app over an authenticated websocket. A compromised worker
+#     can therefore no longer decrypt every stored connection or forge a user
+#     session. ADR-007.
+#   * Only the app keeps a static address, because only the app is an
+#     allow-list and callback target. The worker is deliberately address-free so
+#     `docker compose up --scale worker=N` works. ADR-007/ADR-008.
+#   * Every container now has an explicit memory, CPU and PID limit. Phase 2
+#     left them unbounded. ADR-010.
+#
+# See docs/phase-2/README.md, docs/phase-2/deployment-runbook.md and
+# docs/phase-3/deployment-runbook.md.
 # ─────────────────────────────────────────────────────────────────────────────
 name: activepieces
 
@@ -98,6 +114,44 @@ x-activepieces-env: &activepieces-env # ── Core ──
   AP_PIECES_SYNC_MODE: ${AP_PIECES_SYNC_MODE}
   AP_TRIGGER_DEFAULT_POLL_INTERVAL: ${AP_TRIGGER_DEFAULT_POLL_INTERVAL}
 
+# The worker's complete environment — deliberately much smaller than the app's.
+#
+# The list is derived from `WorkerSystemProp` in
+# packages/server/worker/src/lib/config/configs.ts plus the two non-secret
+# settings the engine process reads. It contains NO database credential, NO
+# Redis credential, NO object-storage secret, NO AP_ENCRYPTION_KEY and NO
+# AP_JWT_SECRET.
+#
+# Two consequences, both intended:
+#   * A worker cannot decrypt stored connection secrets, because decryption
+#     happens in the app (packages/server/api/src/app/helper/encryption.ts is the
+#     only reader of AP_ENCRYPTION_KEY in the whole image).
+#   * A worker cannot mint a user session, because it does not hold the JWT
+#     signing key — only a pre-signed WORKER-type token, which the app verifies
+#     with accessTokenManager.verifyPrincipal.
+#
+# Anything added here must be justified against that source file. See
+# docs/phase-3/architecture-decisions/ADR-007-worker-topology.md.
+x-worker-env: &worker-env
+  AP_CONTAINER_TYPE: WORKER
+  # The worker must reach the app over the compose network, not the public URL:
+  # http://localhost:8080 inside the worker container is the worker itself, which
+  # leaves the Workers page empty. Required by the official Docker guide and
+  # verified in P2-APP-008/P2-APP-009.
+  AP_FRONTEND_URL: http://app
+  AP_WORKER_TOKEN: ${AP_WORKER_TOKEN:?set AP_WORKER_TOKEN in infra/activepieces/.env - run "pnpm ap:setup-env"}
+  AP_ENVIRONMENT: ${AP_ENVIRONMENT}
+  AP_EDITION: ${AP_EDITION}
+  AP_ENGINE_EXECUTABLE_PATH: ${AP_ENGINE_EXECUTABLE_PATH}
+  AP_TELEMETRY_ENABLED: ${AP_TELEMETRY_ENABLED}
+  # ── Execution, sandboxing & egress ──
+  AP_WORKER_CONCURRENCY: ${AP_WORKER_CONCURRENCY}
+  AP_EXECUTION_MODE: ${AP_EXECUTION_MODE}
+  AP_REUSE_SANDBOX: ${AP_REUSE_SANDBOX}
+  AP_SANDBOX_MEMORY_LIMIT: ${AP_SANDBOX_MEMORY_LIMIT}
+  AP_NETWORK_MODE: ${AP_NETWORK_MODE}
+  AP_SSRF_ALLOW_LIST: ${AP_SSRF_ALLOW_LIST}
+
 services:
   postgres:
     # The vendor's supported image for this release: PostgreSQL plus the
@@ -106,6 +160,11 @@ services:
     image: pgvector/pgvector:0.8.0-pg14
     container_name: ap-postgres
     restart: unless-stopped
+    # Measured idle use ~365 MiB; 1g leaves room for the 95-table schema, a
+    # restore and connection bursts without letting PostgreSQL eat the host.
+    mem_limit: 1g
+    cpus: 1.0
+    pids_limit: 512
     environment:
       # Bootstrap superuser. Used only to create the application role, the
       # pgvector extension, and to run restores. Activepieces never sees it.
@@ -139,6 +198,13 @@ services:
     image: redis:7.0.7
     container_name: ap-redis
     restart: unless-stopped
+    # maxmemory is 256mb and the eviction policy is noeviction, so the container
+    # cap only needs headroom for the AOF rewrite copy plus server overhead. If
+    # the queue outgrows 256mb Redis refuses writes — loudly — instead of
+    # dropping queued work.
+    mem_limit: 384m
+    cpus: 0.5
+    pids_limit: 256
     environment:
       AP_REDIS_PASSWORD: ${AP_REDIS_PASSWORD:?set AP_REDIS_PASSWORD in infra/activepieces/.env - run "pnpm ap:setup-env"}
     # Redis carries the BullMQ job queue, so it holds work that has not run yet.
@@ -186,6 +252,9 @@ services:
     image: versity/versitygw:v1.12.0
     container_name: ap-object-storage
     restart: unless-stopped
+    mem_limit: 256m
+    cpus: 0.5
+    pids_limit: 256
     environment:
       ROOT_ACCESS_KEY: ${AP_S3_ACCESS_KEY_ID:?set AP_S3_ACCESS_KEY_ID in infra/activepieces/.env - run "pnpm ap:setup-env"}
       ROOT_SECRET_KEY: ${AP_S3_SECRET_ACCESS_KEY:?set AP_S3_SECRET_ACCESS_KEY in infra/activepieces/.env - run "pnpm ap:setup-env"}
@@ -214,6 +283,16 @@ services:
     image: ghcr.io/activepieces/activepieces:0.95.0
     container_name: ap-app
     restart: unless-stopped
+    # Measured idle use ~983 MiB (a large Node server plus the piece catalog).
+    # 2g covers the S3/DB clients and the API's own buffers; the app is the only
+    # tier that must stay up for workers to be useful, so it has the most room.
+    mem_limit: 2g
+    cpus: 2.0
+    pids_limit: 4096
+    ulimits:
+      nofile:
+        soft: 65536
+        hard: 65536
     depends_on:
       postgres:
         condition: service_healthy
@@ -256,24 +335,45 @@ services:
       app:
         condition: service_healthy
     environment:
-      <<: *activepieces-env
-      AP_CONTAINER_TYPE: WORKER
-      # The worker must reach the app over the compose network, not the public
-      # URL: http://localhost:8080 inside the worker container is the worker
-      # itself, which leaves the Workers page empty. Required by the official
-      # Docker guide, and verified in P2-APP-008/P2-APP-009.
-      AP_FRONTEND_URL: http://app
+      <<: *worker-env
     # A stopping worker finishes its running flows first:
     # AP_FLOW_TIMEOUT_SECONDS (600) + 105 s of overhead.
     stop_grace_period: 705s
     volumes:
       - ap-cache:/usr/src/app/cache
+    # No container_name and no static address: both would block
+    # `docker compose up --scale worker=N`. The app dials nothing here on
+    # purpose — the worker only ever originates connections.
+    mem_limit: 2g
+    cpus: 1.0
+    pids_limit: 1024
+    ulimits:
+      nofile:
+        soft: 65536
+        hard: 65536
+    healthcheck:
+      # AP_CONTAINER_TYPE=WORKER makes the worker serve its own HTTP health
+      # endpoint (main.ts: withHealthServer) on AP_PORT, which the entrypoint
+      # defaults to 80. Measured response: GET /api/v1/health -> {"status":"ok"}.
+      # This proves the worker process is alive and its HTTP server is up; it
+      # does NOT prove the socket to the app is authenticated — worker readiness
+      # is measured separately by scripts/worker-health.mjs (ADR-007).
+      test:
+        [
+          'CMD',
+          'node',
+          '-e',
+          "fetch('http://127.0.0.1:80/api/v1/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))",
+        ]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 90s
     security_opt:
       - no-new-privileges:true
     logging: *default-logging
     networks:
-      activepieces-backend:
-        ipv4_address: 10.213.248.14
+      - activepieces-backend
 
 volumes:
   ap-postgres-data:
