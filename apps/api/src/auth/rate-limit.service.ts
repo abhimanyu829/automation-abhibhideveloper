@@ -23,7 +23,14 @@ import { hashSecret, normaliseEmail } from './secret';
  * without guessing, and so a test can assert the difference.
  */
 
-/** Namespace for every key this module writes. */
+/**
+ * Namespace for every key this module writes.
+ *
+ * The shared cache client additionally applies `REDIS_KEY_PREFIX` — ioredis prefixes the
+ * KEYS of an `eval` call as well — so the stored key is `<REDIS_KEY_PREFIX>saas:rl:...`.
+ * That is left alone: the bucket key is the single identity this module uses for consume,
+ * peek and reset, and inheriting the deployment namespace is the client's job.
+ */
 const KEY_NAMESPACE = 'saas:rl:';
 
 /**
