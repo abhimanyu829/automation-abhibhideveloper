@@ -82,6 +82,45 @@ values from an approved secret store — see `docs/architecture/environment-matr
 | `OTEL_EXPORTER_OTLP_ENDPOINT` | when `OTEL_ENABLED=true` | —       | Collector endpoint. Must be an approved internal endpoint; telemetry is never sent to an unapproved service.                                   |
 | `OTEL_TRACE_SAMPLE_RATIO`     | no                       | `0.1`   | Sampling ratio in `[0,1]`.                                                                                                                     |
 
+## Identity and sessions (Phase 4)
+
+The session cookie carries an opaque 256-bit secret; the database stores only a SHA-256 of
+it, so a database dump cannot be replayed as a live session. Settings below tune that
+mechanism and the protection around it.
+
+| Variable                                   | Required            | Default                                       | Description                                                                                                                                                           |
+| ------------------------------------------ | ------------------- | --------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `AUTH_SESSION_COOKIE_NAME`                 | no                  | `saas_session`                                | Name of the session cookie. `HttpOnly`, `SameSite=Lax`, and `Secure` where the API is served over https.                                                              |
+| `AUTH_CSRF_COOKIE_NAME`                    | no                  | `saas_csrf`                                   | Name of the double-submit CSRF cookie. It is readable by script by design; it is not a credential on its own.                                                         |
+| `AUTH_SESSION_COOKIE_SECURE`               | no                  | `true` in staging/production, `false` locally | Marks the cookie `Secure`. The parser refuses the mismatched combination of `true` with a plain-`http` `API_PUBLIC_BASE_URL`, which would break every login silently. |
+| `AUTH_SESSION_IDLE_TIMEOUT_MINUTES`        | no                  | `60`                                          | Idle timeout. Each authenticated request slides this window forward, up to the absolute limit.                                                                        |
+| `AUTH_SESSION_ABSOLUTE_TIMEOUT_HOURS`      | no                  | `720` (30 days)                               | Hard ceiling on a session's life, regardless of activity.                                                                                                             |
+| `AUTH_MFA_ENCRYPTION_KEY`                  | **yes, everywhere** | none                                          | Exactly 64 hex characters (a 32-byte AES-256-GCM key) protecting TOTP seeds at rest. There is no default: a built-in key would be indistinguishable from a real one.  |
+| `AUTH_MFA_ENCRYPTION_KEY_ID`               | no                  | `v1`                                          | Identifier stored beside each sealed seed, so a rotation can decrypt old rows while writing new ones.                                                                 |
+| `AUTH_TOTP_ISSUER`                         | no                  | `SERVICE_NAME`                                | Issuer shown in the authenticator app.                                                                                                                                |
+| `AUTH_EMAIL_LINK_BASE_URL`                 | in staging/prod     | first `WEB_ALLOWED_ORIGINS` entry             | Base URL for verification, reset and invitation links. Must point at the browser application, never at the API.                                                       |
+| `AUTH_LOGIN_RATE_LIMIT_ATTEMPTS`           | no                  | `10`                                          | Failed logins allowed per email+IP inside the window before the attempt is refused. Distributed through Redis.                                                        |
+| `AUTH_LOGIN_RATE_LIMIT_WINDOW_SECONDS`     | no                  | `300`                                         | Window for the login limit.                                                                                                                                           |
+| `AUTH_SENSITIVE_RATE_LIMIT_ATTEMPTS`       | no                  | `5`                                           | Limit for token-bearing and step-up operations: verification resend, password reset, MFA verification, invitation acceptance.                                         |
+| `AUTH_SENSITIVE_RATE_LIMIT_WINDOW_SECONDS` | no                  | `900`                                         | Window for the sensitive-operation limit.                                                                                                                             |
+
+## Mail delivery (Phase 4)
+
+Email verification, password reset and invitations are the only things this platform mails.
+If delivery is not configured, the API reports `MAIL_UNAVAILABLE` and does **not** claim a
+message was sent � the caller sees a safe operational error instead of a false success.
+
+| Variable             | Required        | Default            | Description                                                                                                                                                                                        |
+| -------------------- | --------------- | ------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `MAIL_DRIVER`        | in staging/prod | `disabled`         | `disabled` sends nothing and reports failure; `capture` writes messages to `MAIL_CAPTURE_DIR` for inspection (development only); `smtp` delivers for real. Staging and production must use `smtp`. |
+| `MAIL_FROM_ADDRESS`  | with `smtp`     | none               | Envelope sender. Must be an address the SMTP relay is authorised to send for.                                                                                                                      |
+| `MAIL_CAPTURE_DIR`   | no              | `./artifacts/mail` | Directory the `capture` driver writes one file per message into. Local, gitignored, and never enabled in staging or production.                                                                    |
+| `MAIL_SMTP_HOST`     | with `smtp`     | none               | SMTP relay hostname.                                                                                                                                                                               |
+| `MAIL_SMTP_PORT`     | no              | `587`              | Relay port.                                                                                                                                                                                        |
+| `MAIL_SMTP_SECURE`   | no              | `false`            | Implicit TLS (port 465 style). Leave `false` for STARTTLS on 587.                                                                                                                                  |
+| `MAIL_SMTP_USER`     | with `smtp`     | none               | Relay username. When set, `MAIL_SMTP_PASSWORD` becomes required.                                                                                                                                   |
+| `MAIL_SMTP_PASSWORD` | with `smtp`     | none               | Relay password. Supply from a secret manager; never commit it.                                                                                                                                     |
+
 ## Backup and restore
 
 | Variable     | Required | Default               | Description                                                            |
