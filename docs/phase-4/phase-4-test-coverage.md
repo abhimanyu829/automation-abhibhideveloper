@@ -6,28 +6,28 @@ the pass/fail evidence for a given run is in `phase-4-test-results.md`, which re
 command and its output for that run.
 
 - Catalogue size: 240 scenarios
-- Referenced by at least one test: 91
-- Not referenced: 149
+- Referenced by at least one test: 179
+- Not referenced: 61
 
 ## Summary by category
 
 | Category | Covered | Total | Uncovered IDs |
 | --- | --- | --- | --- |
-| Registration and identity | 3 | 15 | REG-004, REG-005, REG-006, REG-007, REG-008, REG-009, REG-010, REG-011, REG-012, REG-013, REG-014, REG-015 |
-| Login and credential abuse | 4 | 20 | LOG-020, LOG-021, LOG-022, LOG-023, LOG-024, LOG-025, LOG-026, LOG-027, LOG-028, LOG-029, LOG-030, LOG-031, LOG-032, LOG-033, LOG-034, LOG-035 |
+| Registration and identity | 15 | 15 | — |
+| Login and credential abuse | 20 | 20 | — |
 | Session security | 15 | 15 | — |
-| Email verification | 5 | 10 | VER-056, VER-057, VER-058, VER-059, VER-060 |
-| Password reset and change | 6 | 15 | PWD-067, PWD-068, PWD-069, PWD-070, PWD-071, PWD-072, PWD-073, PWD-074, PWD-075 |
+| Email verification | 10 | 10 | — |
+| Password reset and change | 15 | 15 | — |
 | MFA and recovery | 15 | 15 | — |
-| Tenant lifecycle and boundaries | 0 | 20 | TEN-091, TEN-092, TEN-093, TEN-094, TEN-095, TEN-096, TEN-097, TEN-098, TEN-099, TEN-100, TEN-101, TEN-102, TEN-103, TEN-104, TEN-105, TEN-106, TEN-107, TEN-108, TEN-109, TEN-110 |
-| Workspace lifecycle and boundaries | 0 | 20 | WSP-111, WSP-112, WSP-113, WSP-114, WSP-115, WSP-116, WSP-117, WSP-118, WSP-119, WSP-120, WSP-121, WSP-122, WSP-123, WSP-124, WSP-125, WSP-126, WSP-127, WSP-128, WSP-129, WSP-130 |
+| Tenant lifecycle and boundaries | 20 | 20 | — |
+| Workspace lifecycle and boundaries | 20 | 20 | — |
 | Invitations and memberships | 0 | 20 | INV-131, INV-132, INV-133, INV-134, INV-135, INV-136, INV-137, INV-138, INV-139, INV-140, INV-141, INV-142, INV-143, INV-144, INV-145, INV-146, INV-147, INV-148, INV-149, INV-150 |
 | RBAC and authorization | 20 | 20 | — |
 | Tenant context and RLS | 14 | 20 | RLS-175, RLS-183, RLS-184, RLS-187, RLS-188, RLS-189 |
 | Audit and platform staff separation | 9 | 10 | AUD-200 |
-| Application and API security | 0 | 20 | SEC-201, SEC-202, SEC-203, SEC-204, SEC-205, SEC-206, SEC-207, SEC-208, SEC-209, SEC-210, SEC-211, SEC-212, SEC-213, SEC-214, SEC-215, SEC-216, SEC-217, SEC-218, SEC-219, SEC-220 |
+| Application and API security | 3 | 20 | SEC-201, SEC-202, SEC-203, SEC-204, SEC-205, SEC-208, SEC-209, SEC-210, SEC-211, SEC-212, SEC-214, SEC-215, SEC-216, SEC-217, SEC-218, SEC-219, SEC-220 |
 | Resilience, concurrency, migration | 0 | 10 | OPS-221, OPS-222, OPS-223, OPS-224, OPS-225, OPS-226, OPS-227, OPS-228, OPS-229, OPS-230 |
-| Activepieces boundary and licensing guard | 0 | 10 | APB-231, APB-232, APB-233, APB-234, APB-235, APB-236, APB-237, APB-238, APB-239, APB-240 |
+| Activepieces boundary and licensing guard | 3 | 10 | APB-231, APB-232, APB-233, APB-234, APB-235, APB-239, APB-240 |
 
 ## Per-ID evidence
 
@@ -38,18 +38,18 @@ command and its output for that run.
 | REG-001 | REG-001 a new registration is accepted, sends one link and mints no session (apps/api/test/integration/auth.test.ts) |
 | REG-002 | REG-002 a duplicate registration is byte-for-byte the same answer and sends no mail (apps/api/test/integration/auth.test.ts) |
 | REG-003 | REG-003 a registration carrying an unexpected field is rejected outright (apps/api/test/integration/auth.test.ts) |
-| REG-004 | **NOT COVERED** |
-| REG-005 | **NOT COVERED** |
-| REG-006 | **NOT COVERED** |
-| REG-007 | **NOT COVERED** |
-| REG-008 | **NOT COVERED** |
-| REG-009 | **NOT COVERED** |
-| REG-010 | **NOT COVERED** |
-| REG-011 | **NOT COVERED** |
-| REG-012 | **NOT COVERED** |
-| REG-013 | **NOT COVERED** |
-| REG-014 | **NOT COVERED** |
-| REG-015 | **NOT COVERED** |
+| REG-004 | REG-004 registering a normalised duplicate creates no second user and leaks nothing (apps/api/test/integration/auth-abuse.test.ts) |
+| REG-005 | REG-005 any casing or surrounding whitespace resolves to the one stored identity (apps/api/test/integration/auth-abuse.test.ts) |
+| REG-006 | REG-006 a malformed address is refused by the contract and creates nothing (apps/api/test/integration/auth-abuse.test.ts) |
+| REG-007 | REG-007 a password outside the documented length is refused and creates nothing (apps/api/test/integration/auth-abuse.test.ts) |
+| REG-008 | REG-008 the stored credential is a PHC argon2id string with the documented parameters (apps/api/test/integration/auth-abuse.test.ts) |
+| REG-009 | REG-009 no column of the identity tables holds the plaintext password (apps/api/test/integration/auth-abuse.test.ts) |
+| REG-010 | REG-010 privileged fields cannot be assigned through registration (apps/api/test/integration/auth-abuse.test.ts) |
+| REG-011 | REG-011 SQL payloads in every registration field are stored as data, never executed (apps/api/test/integration/auth-abuse.test.ts) |
+| REG-012 | REG-012 registration is throttled through the real Redis bucket (apps/api/test/integration/auth-abuse.test.ts) |
+| REG-013 | REG-013 the registration budget is shared by two independent app instances (apps/api/test/integration/auth-abuse.test.ts) |
+| REG-014 | REG-014 a failed dependent insert leaves no partial registration row (apps/api/test/integration/auth-abuse.test.ts) |
+| REG-015 | REG-015 the registration flow logs no password, token or hash (apps/api/test/integration/auth-abuse.test.ts) |
 
 ### Login and credential abuse
 
@@ -59,22 +59,22 @@ command and its output for that run.
 | LOG-017 | LOG-017 an unverified account cannot sign in and gets no session (apps/api/test/integration/auth.test.ts) |
 | LOG-018 | LOG-018 a verified account signs in with a hashed server-side session (apps/api/test/integration/auth.test.ts) |
 | LOG-019 | LOG-019 a suspended account cannot sign in, and its live session stops working (apps/api/test/integration/auth.test.ts) |
-| LOG-020 | **NOT COVERED** |
-| LOG-021 | **NOT COVERED** |
-| LOG-022 | **NOT COVERED** |
-| LOG-023 | **NOT COVERED** |
-| LOG-024 | **NOT COVERED** |
-| LOG-025 | **NOT COVERED** |
-| LOG-026 | **NOT COVERED** |
-| LOG-027 | **NOT COVERED** |
-| LOG-028 | **NOT COVERED** |
-| LOG-029 | **NOT COVERED** |
-| LOG-030 | **NOT COVERED** |
-| LOG-031 | **NOT COVERED** |
-| LOG-032 | **NOT COVERED** |
-| LOG-033 | **NOT COVERED** |
-| LOG-034 | **NOT COVERED** |
-| LOG-035 | **NOT COVERED** |
+| LOG-020 | LOG-020 a malformed sign-in body is refused before any credential work (apps/api/test/integration/auth-abuse.test.ts) |
+| LOG-021 | LOG-021 account state is revealed only after the password verifies (apps/api/test/integration/auth-abuse.test.ts) |
+| LOG-022 | LOG-022 many failed attempts throttle without a permanent lockout (apps/api/test/integration/auth-abuse.test.ts) |
+| LOG-023 | LOG-023 concurrent failures are counted atomically in one Redis counter (apps/api/test/integration/auth-abuse.test.ts) |
+| LOG-024 | LOG-024 the throttle is per operation: spending one budget leaves the others (apps/api/test/integration/auth-abuse.test.ts) |
+| LOG-025 | LOG-025 the login budget is shared by two independent app instances (apps/api/test/integration/auth-abuse.test.ts) |
+| LOG-026 | LOG-026 a refused sign-in is recorded against the account with no credential (apps/api/test/integration/auth-abuse.test.ts) |
+| LOG-027 | LOG-027 a failed sign-in does not revoke the session the caller already holds (apps/api/test/integration/auth-abuse.test.ts) |
+| LOG-028 | LOG-028 sign-in cannot be mass-assigned into a higher authentication level (apps/api/test/integration/auth-abuse.test.ts) |
+| LOG-029 | LOG-029 with the rate-limit store unreachable, authentication fails closed (apps/api/test/integration/auth-abuse.test.ts) |
+| LOG-030 | LOG-030 a failed dependent insert leaves no partial session behind (apps/api/test/integration/auth-abuse.test.ts) |
+| LOG-031 | LOG-031 an unknown address and a wrong password answer alike and take alike (apps/api/test/integration/auth-abuse.test.ts) |
+| LOG-032 | LOG-032 an active account with a suspended membership can sign in but cannot use the tenant (apps/api/test/integration/auth-abuse.test.ts) |
+| LOG-033 | LOG-033 an account with no local credential answers generically (apps/api/test/integration/auth-abuse.test.ts) |
+| LOG-034 | LOG-034 the sign-in flow logs no password, session secret or CSRF secret (apps/api/test/integration/auth-abuse.test.ts) |
+| LOG-035 | LOG-035 the session secret appears in no body and in no script-readable cookie (apps/api/test/integration/auth-abuse.test.ts) |
 
 ### Session security
 
@@ -105,31 +105,31 @@ command and its output for that run.
 | VER-053 | VER-053 an expired verification link is refused (apps/api/test/integration/auth.test.ts) |
 | VER-054 | VER-054 requesting verification for an unknown address answers generically (apps/api/test/integration/auth.test.ts) |
 | VER-055 | VER-055 confirming an address does not lift a suspension (apps/api/test/integration/auth.test.ts) |
-| VER-056 | **NOT COVERED** |
-| VER-057 | **NOT COVERED** |
-| VER-058 | **NOT COVERED** |
-| VER-059 | **NOT COVERED** |
-| VER-060 | **NOT COVERED** |
+| VER-056 | VER-056 a request for an already-verified address answers generically and mints nothing (apps/api/test/integration/auth-abuse.test.ts) |
+| VER-057 | VER-057 two concurrent confirmations of one link let exactly one win (apps/api/test/integration/auth-abuse.test.ts) |
+| VER-058 | VER-058 every unusable link produces the same refusal envelope (apps/api/test/integration/auth-abuse.test.ts)<br>VER-058 reports a mail configuration failure as MAIL_UNAVAILABLE, not a bare 503 (apps/api/test/unit/exception-mapper-codes.test.ts)<br>VER-058 distinguishes an unconfigured mail provider from an unconfigured dependency (apps/api/test/unit/exception-mapper-codes.test.ts) |
+| VER-059 | VER-059 the verification token is stored only as a digest (apps/api/test/integration/auth-abuse.test.ts) |
+| VER-060 | VER-060 single-use verification holds across two independent app instances (apps/api/test/integration/auth-abuse.test.ts) |
 
 ### Password reset and change
 
 | ID | Test location |
 | --- | --- |
-| PWD-061 | PWD-061 a reset changes the password and revokes every session (apps/api/test/integration/auth.test.ts) |
-| PWD-062 | PWD-062 a successful reset invalidates every other outstanding reset token (apps/api/test/integration/auth.test.ts) |
+| PWD-061 | PWD-061/PWD-067 a reset changes the password and revokes every session (apps/api/test/integration/auth.test.ts) |
+| PWD-062 | PWD-062/PWD-068 a successful reset invalidates every other outstanding reset token (apps/api/test/integration/auth.test.ts) |
 | PWD-063 | PWD-063 a replayed reset token is refused (apps/api/test/integration/auth.test.ts) |
 | PWD-064 | PWD-064 an expired reset token is refused (apps/api/test/integration/auth.test.ts) |
 | PWD-065 | PWD-065 changing the password rotates the caller and revokes the other sessions (apps/api/test/integration/auth.test.ts) |
 | PWD-066 | PWD-066 a wrong current password cannot change the password (apps/api/test/integration/auth.test.ts) |
-| PWD-067 | **NOT COVERED** |
-| PWD-068 | **NOT COVERED** |
-| PWD-069 | **NOT COVERED** |
-| PWD-070 | **NOT COVERED** |
-| PWD-071 | **NOT COVERED** |
-| PWD-072 | **NOT COVERED** |
-| PWD-073 | **NOT COVERED** |
-| PWD-074 | **NOT COVERED** |
-| PWD-075 | **NOT COVERED** |
+| PWD-067 | PWD-061/PWD-067 a reset changes the password and revokes every session (apps/api/test/integration/auth.test.ts) |
+| PWD-068 | PWD-062/PWD-068 a successful reset invalidates every other outstanding reset token (apps/api/test/integration/auth.test.ts) |
+| PWD-069 | PWD-069 the forgot-password flow is throttled and a refused attempt sends no mail (apps/api/test/integration/auth-abuse.test.ts) |
+| PWD-070 | PWD-070 two concurrent resets with one token let exactly one win (apps/api/test/integration/auth-abuse.test.ts) |
+| PWD-071 | PWD-071 a completed reset does not lift a suspension (apps/api/test/integration/auth-abuse.test.ts) |
+| PWD-072 | PWD-072 changing the password needs a stepped-up session and refuses mass assignment (apps/api/test/integration/auth-abuse.test.ts) |
+| PWD-073 | PWD-073 a password change stores a fresh hash and records when it happened (apps/api/test/integration/auth-abuse.test.ts) |
+| PWD-074 | PWD-074 a reset request for an unknown address is indistinguishable from a known one (apps/api/test/integration/auth-abuse.test.ts) |
+| PWD-075 | PWD-075 the reset and change flows log no password, token or hash (apps/api/test/integration/auth-abuse.test.ts) |
 
 ### MFA and recovery
 
@@ -155,51 +155,51 @@ command and its output for that run.
 
 | ID | Test location |
 | --- | --- |
-| TEN-091 | **NOT COVERED** |
-| TEN-092 | **NOT COVERED** |
-| TEN-093 | **NOT COVERED** |
-| TEN-094 | **NOT COVERED** |
-| TEN-095 | **NOT COVERED** |
-| TEN-096 | **NOT COVERED** |
-| TEN-097 | **NOT COVERED** |
-| TEN-098 | **NOT COVERED** |
-| TEN-099 | **NOT COVERED** |
-| TEN-100 | **NOT COVERED** |
-| TEN-101 | **NOT COVERED** |
-| TEN-102 | **NOT COVERED** |
-| TEN-103 | **NOT COVERED** |
-| TEN-104 | **NOT COVERED** |
-| TEN-105 | **NOT COVERED** |
-| TEN-106 | **NOT COVERED** |
-| TEN-107 | **NOT COVERED** |
-| TEN-108 | **NOT COVERED** |
-| TEN-109 | **NOT COVERED** |
-| TEN-110 | **NOT COVERED** |
+| TEN-091 | TEN-091 creating a tenant yields exactly one owner, one default workspace and an unprovisioned binding (apps/api/test/integration/tenancy.test.ts)<br>TEN-091 a tenant can only be created from a name (apps/api/test/unit/tenancy.test.ts) |
+| TEN-092 | TEN-092 two tenants with the same name both succeed with distinct handles and neither is orphaned (apps/api/test/integration/tenancy.test.ts) |
+| TEN-093 | TEN-093 the handle derived from a decorated name is a valid slug (apps/api/test/integration/tenancy.test.ts)<br>TEN-093 a failure while the default workspace is created leaves no tenant committed (apps/api/test/integration/tenancy.test.ts)<br>TEN-093 a derived handle is lowercase, dash-separated and within the database shape rule (apps/api/test/unit/tenancy.test.ts)<br>TEN-093 diacritics fold to ASCII and an unusable name falls back to a valid handle (apps/api/test/unit/tenancy.test.ts) |
+| TEN-094 | TEN-094 onboarding refuses an anonymous caller and a body that names an owner or a status (apps/api/test/integration/tenancy.test.ts) |
+| TEN-095 | TEN-095 the tenant list contains only the caller’s own active memberships (apps/api/test/integration/tenancy.test.ts) |
+| TEN-096 | TEN-096 a substituted tenant id is refused rather than resolved (apps/api/test/integration/tenancy.test.ts) |
+| TEN-097 | TEN-097 the profile update changes the name and the handle, and does not rederive the handle from the name (apps/api/test/integration/tenancy.test.ts) |
+| TEN-098 | TEN-098 a profile update carrying status, owner or tenant id is rejected as mass assignment (apps/api/test/integration/tenancy.test.ts)<br>TEN-098 a tenant profile update cannot carry status, owner, or a tenant id (apps/api/test/unit/tenancy.test.ts) |
+| TEN-099 | TEN-099 an explicit handle that another tenant already holds is refused as a conflict (apps/api/test/integration/tenancy.test.ts) |
+| TEN-100 | TEN-100 suspending a tenant stops every context for it immediately (apps/api/test/integration/tenancy.test.ts)<br>TEN-100 suspends and reactivates, and a closed tenant never comes back (apps/api/test/unit/tenancy.test.ts) |
+| TEN-101 | TEN-101 only an owner may reactivate a suspended tenant (apps/api/test/integration/tenancy.test.ts)<br>TEN-101 tenant recovery is an owner act, matching the permission that could close it (apps/api/test/unit/tenancy.test.ts) |
+| TEN-102 | TEN-102 reactivation restores access, and reactivating an active tenant is refused (apps/api/test/integration/tenancy.test.ts) |
+| TEN-103 | TEN-103 the member list is paginated, accurate and free of credential material (apps/api/test/integration/tenancy.test.ts) |
+| TEN-104 | TEN-104 pagination bounds and the offset window are enforced (apps/api/test/integration/tenancy.test.ts)<br>TEN-104 a second membership for the same person is refused by the unique constraint (apps/api/test/integration/tenancy.test.ts)<br>TEN-104 member pagination is coerced from the query string and bounded (apps/api/test/unit/tenancy.test.ts) |
+| TEN-105 | TEN-105 removing a member ends their access on the next request from an existing session (apps/api/test/integration/tenancy.test.ts) |
+| TEN-106 | TEN-106 the final active owner cannot be removed (apps/api/test/integration/tenancy.test.ts)<br>TEN-106 only an active owner can be the last owner (apps/api/test/unit/tenancy.test.ts)<br>TEN-106 removing the final active owner is refused, and only then (apps/api/test/unit/tenancy.test.ts) |
+| TEN-107 | TEN-107 the final active owner cannot be demoted, and ownership cannot be assigned here (apps/api/test/integration/tenancy.test.ts)<br>TEN-107 ownership transfer is not expressible through the member role route (apps/api/test/unit/tenancy.test.ts) |
+| TEN-108 | TEN-108 a plain member cannot change roles, remove or suspend anybody (apps/api/test/integration/tenancy.test.ts) |
+| TEN-109 | TEN-109 two concurrent owner removals cannot both succeed (apps/api/test/integration/tenancy.test.ts)<br>TEN-109 the predicate answers from the locked owner count, so concurrency decides it (apps/api/test/unit/tenancy.test.ts) |
+| TEN-110 | TEN-110 suspending and reinstating a member works, and a removed membership is terminal (apps/api/test/integration/tenancy.test.ts)<br>TEN-110 suspends, reinstates and removes, and a removed membership is terminal here (apps/api/test/unit/tenancy.test.ts) |
 
 ### Workspace lifecycle and boundaries
 
 | ID | Test location |
 | --- | --- |
-| WSP-111 | **NOT COVERED** |
-| WSP-112 | **NOT COVERED** |
-| WSP-113 | **NOT COVERED** |
-| WSP-114 | **NOT COVERED** |
-| WSP-115 | **NOT COVERED** |
-| WSP-116 | **NOT COVERED** |
-| WSP-117 | **NOT COVERED** |
-| WSP-118 | **NOT COVERED** |
-| WSP-119 | **NOT COVERED** |
-| WSP-120 | **NOT COVERED** |
-| WSP-121 | **NOT COVERED** |
-| WSP-122 | **NOT COVERED** |
-| WSP-123 | **NOT COVERED** |
-| WSP-124 | **NOT COVERED** |
-| WSP-125 | **NOT COVERED** |
-| WSP-126 | **NOT COVERED** |
-| WSP-127 | **NOT COVERED** |
-| WSP-128 | **NOT COVERED** |
-| WSP-129 | **NOT COVERED** |
-| WSP-130 | **NOT COVERED** |
+| WSP-111 | WSP-111 a new workspace is created with an unprovisioned automation binding (apps/api/test/integration/tenancy.test.ts)<br>WSP-111 workspace.create is held by exactly the roles that hold tenant.update (apps/api/test/unit/tenancy.test.ts) |
+| WSP-112 | WSP-112 a workspace belongs to the tenant in the path, and a body naming another tenant is rejected (apps/api/test/integration/tenancy.test.ts)<br>WSP-112 a workspace cannot be created inside another tenant from the body (apps/api/test/unit/tenancy.test.ts) |
+| WSP-113 | WSP-113 duplicate workspace names inside one tenant get distinct handles (apps/api/test/integration/tenancy.test.ts) |
+| WSP-114 | WSP-114 the workspace list is filtered to what the caller may enter (apps/api/test/integration/tenancy.test.ts) |
+| WSP-115 | WSP-115 a workspace id from another tenant is reported as absent (apps/api/test/integration/tenancy.test.ts) |
+| WSP-116 | WSP-116 an administrator can rename a workspace without changing its handle (apps/api/test/integration/tenancy.test.ts) |
+| WSP-117 | WSP-117 a workspace update carrying tenantId is rejected, and a cross-tenant write is refused (apps/api/test/integration/tenancy.test.ts)<br>WSP-117 a workspace update cannot carry a tenant id (apps/api/test/unit/tenancy.test.ts) |
+| WSP-118 | WSP-118 a workspace’s stored tenant_id cannot be changed, even by direct SQL (apps/api/test/integration/tenancy.test.ts) |
+| WSP-119 | WSP-119 archiving keeps the workspace, its rows and its memberships (apps/api/test/integration/tenancy.test.ts)<br>WSP-119 archives and restores, and an operator suspension is unreachable from the tenant API (apps/api/test/unit/tenancy.test.ts) |
+| WSP-120 | WSP-120 an archived workspace refuses profile writes (apps/api/test/integration/tenancy.test.ts) |
+| WSP-121 | WSP-121 an archived workspace refuses member changes (apps/api/test/integration/tenancy.test.ts) |
+| WSP-122 | WSP-122 restoring returns the workspace to active and writes work again (apps/api/test/integration/tenancy.test.ts)<br>WSP-122 restoring is the only move an archived workspace allows (apps/api/test/unit/tenancy.test.ts) |
+| WSP-123 | WSP-123 the member list requires a workspace membership or tenant administration (apps/api/test/integration/tenancy.test.ts) |
+| WSP-124 | WSP-124 an active tenant member can be added to a workspace (apps/api/test/integration/tenancy.test.ts) |
+| WSP-125 | WSP-125 somebody who is not an active tenant member cannot be added (apps/api/test/integration/tenancy.test.ts) |
+| WSP-126 | WSP-126 a duplicate workspace membership is prevented by the unique constraint (apps/api/test/integration/tenancy.test.ts) |
+| WSP-127 | WSP-127 a member’s role can be changed by an administrator and by nobody else (apps/api/test/integration/tenancy.test.ts) |
+| WSP-128 | WSP-128 removing a member ends the workspace membership only (apps/api/test/integration/tenancy.test.ts) |
+| WSP-129 | WSP-129 a removed tenant membership kills workspace access immediately (apps/api/test/integration/tenancy.test.ts) |
+| WSP-130 | WSP-130 a suspended tenant membership kills workspace access immediately (apps/api/test/integration/tenancy.test.ts) |
 
 ### Invitations and memberships
 
@@ -300,14 +300,14 @@ command and its output for that run.
 | SEC-203 | **NOT COVERED** |
 | SEC-204 | **NOT COVERED** |
 | SEC-205 | **NOT COVERED** |
-| SEC-206 | **NOT COVERED** |
-| SEC-207 | **NOT COVERED** |
+| SEC-206 | SEC-206 allows the CSRF header a trusted origin must send on a state-changing request (apps/api/test/integration/cors.test.ts) |
+| SEC-207 | SEC-207 allows the tenant and workspace selector headers a trusted origin must send (apps/api/test/integration/cors.test.ts)<br>SEC-207 grants no credentialed access to an untrusted origin (apps/api/test/integration/cors.test.ts)<br>SEC-207 never reflects an arbitrary origin back as an allowlist entry (apps/api/test/integration/cors.test.ts) |
 | SEC-208 | **NOT COVERED** |
 | SEC-209 | **NOT COVERED** |
 | SEC-210 | **NOT COVERED** |
 | SEC-211 | **NOT COVERED** |
 | SEC-212 | **NOT COVERED** |
-| SEC-213 | **NOT COVERED** |
+| SEC-213 | SEC-213 refuses to emit a code that is not in the public catalogue (apps/api/test/unit/exception-mapper-codes.test.ts)<br>SEC-213 still collapses an unstructured 5xx to INTERNAL_ERROR (apps/api/test/unit/exception-mapper-codes.test.ts)<br>SEC-213 does not let a structured 4xx code drift outside the catalogue (apps/api/test/unit/exception-mapper-codes.test.ts) |
 | SEC-214 | **NOT COVERED** |
 | SEC-215 | **NOT COVERED** |
 | SEC-216 | **NOT COVERED** |
@@ -340,8 +340,8 @@ command and its output for that run.
 | APB-233 | **NOT COVERED** |
 | APB-234 | **NOT COVERED** |
 | APB-235 | **NOT COVERED** |
-| APB-236 | **NOT COVERED** |
-| APB-237 | **NOT COVERED** |
-| APB-238 | **NOT COVERED** |
+| APB-236 | APB-236 a workspace is born with an `unassigned` binding and no project reference (apps/api/test/integration/tenancy.test.ts) |
+| APB-237 | APB-237 the database refuses a project reference and any provisioned state (apps/api/test/integration/tenancy.test.ts) |
+| APB-238 | APB-238 the API never reports a provisioned environment (apps/api/test/integration/tenancy.test.ts)<br>APB-238 accepts only the two unprovisioned states and a null project reference (apps/api/test/unit/tenancy.test.ts) |
 | APB-239 | **NOT COVERED** |
 | APB-240 | **NOT COVERED** |

@@ -522,7 +522,9 @@ describe('sessions', () => {
 });
 
 describe('password reset and change', () => {
-  it('PWD-061 a reset changes the password and revokes every session', async () => {
+  // PWD-067 is the same scenario as PWD-061: the catalogue's "a reset invalidates existing
+  // sessions" is proved by this test, so both IDs are named here rather than duplicated.
+  it('PWD-061/PWD-067 a reset changes the password and revokes every session', async () => {
     const client = harness.client();
     const email = await registerVerified(client, 'pwd061');
     await signIn(client, email);
@@ -551,7 +553,9 @@ describe('password reset and change', () => {
     expect((await fresh.get('/me')).status).toBe(200);
   });
 
-  it('PWD-062 a successful reset invalidates every other outstanding reset token', async () => {
+  // PWD-068 is the same scenario as PWD-062: "a reset invalidates other outstanding reset
+  // tokens" is what this test proves, so both IDs are named here rather than duplicated.
+  it('PWD-062/PWD-068 a successful reset invalidates every other outstanding reset token', async () => {
     const client = harness.client();
     const email = await registerVerified(client, 'pwd062');
 

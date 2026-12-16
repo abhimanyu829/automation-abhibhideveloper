@@ -54,6 +54,17 @@ export const API_ERROR_CODES = [
   'CONFLICT',
   // Phase 4 — a dependency that must not be faked (mail delivery today).
   'MAIL_UNAVAILABLE',
+  // Phase 4 — tenant and workspace lifecycle refusals a client must branch on.
+  // `CONFLICT` would cover all three, but a client that has to explain *why* a change was
+  // refused (the last owner, an archived workspace, a state that cannot move that way) cannot
+  // do that from one code without reading `details[].message`, which is a refusal token and
+  // not a stable public vocabulary.
+  'LAST_OWNER_REQUIRED',
+  'WORKSPACE_ARCHIVED',
+  'INVALID_STATUS_TRANSITION',
+  // Phase 4 — the automation binding contract (ADR-012 §6): a project reference cannot be set
+  // before the Phase 5 adapter provisions one, so the attempt is a documented refusal.
+  'AUTOMATION_BINDING_LOCKED',
 ] as const;
 
 export type ApiErrorCode = (typeof API_ERROR_CODES)[number];
@@ -394,3 +405,303 @@ export type RegistrationAcceptedResponse = z.infer<typeof registrationAcceptedRe
 export const emailVerifiedResponseSchema = z.object({ status: z.literal('verified') });
 
 export type EmailVerifiedResponse = z.infer<typeof emailVerifiedResponseSchema>;
+
+// ─────────────────────────────────────────────────────────────────────────────
+// Phase 4 — tenancy contracts (tenants, workspaces, memberships)
+//
+// The identity block's rule holds here too, and here it is load-bearing: no request
+// schema below accepts `tenantId`/`tenant_id`, `role`, `status`, `owner_id`, `slug`
+// where the server owns that value, or `externalProjectRef` at all. `.strict()` turns
+// a mass-assignment attempt into a visible 400 instead of a silently ignored field,
+// which is the difference between a rejected request and an unreviewed escalator.
+//
+// These value sets mirror the check constraints in `0002_identity_and_tenancy.sql`
+// (`tenants_status_valid`, `workspaces_status_valid`, the three membership status
+// constraints, and both role catalogues). The API mirrors them so a client can render
+// state without guessing; migration `0003_access_catalogue.sql` remains the runtime
+// source of truth for what a role may *do*.
+// ─────────────────────────────────────────────────────────────────────────────
+
+/** `tenants.status` (0002 `tenants_status_valid`). `closed` is terminal (ADR-012 §1). */
+export const TENANT_STATUSES = ['active', 'suspended', 'closed'] as const;
+
+export type TenantStatus = (typeof TENANT_STATUSES)[number];
+
+/** `workspaces.status` (0002 `workspaces_status_valid`). `suspended` is an operator state. */
+export const WORKSPACE_STATUSES = ['active', 'archived', 'suspended'] as const;
+
+export type WorkspaceStatus = (typeof WORKSPACE_STATUSES)[number];
+
+/** Membership status for both membership tables. A row is ended by status, never deleted. */
+export const MEMBERSHIP_STATUSES = ['active', 'suspended', 'removed'] as const;
+
+export type MembershipStatus = (typeof MEMBERSHIP_STATUSES)[number];
+
+/** Roles that live in `tenant_memberships.role_id` (mirrors 0003). */
+export const TENANT_ROLE_IDS = ['tenant_owner', 'tenant_admin', 'tenant_member'] as const;
+
+export type TenantRoleId = (typeof TENANT_ROLE_IDS)[number];
+
+/** Roles that live in `workspace_memberships.role_id` (mirrors 0003). */
+export const WORKSPACE_ROLE_IDS = [
+  'workspace_admin',
+  'workspace_editor',
+  'workspace_operator',
+  'workspace_viewer',
+] as const;
+
+export type WorkspaceRoleId = (typeof WORKSPACE_ROLE_IDS)[number];
+
+/**
+ * The tenant roles a member-management route may assign.
+ *
+ * `tenant_owner` is deliberately absent. Making somebody an owner is ownership transfer,
+ * which is its own audited, stepped-up operation (ADR-012 §4); leaving it out of this
+ * schema means the attempt fails validation before any handler runs.
+ */
+export const ASSIGNABLE_TENANT_ROLES = ['tenant_admin', 'tenant_member'] as const;
+
+export type AssignableTenantRole = (typeof ASSIGNABLE_TENANT_ROLES)[number];
+
+/** Bounds on names and slugs. The slug shape mirrors `tenants_slug_shape`/`workspaces_slug_shape`. */
+export const TENANT_NAME_MAX_LENGTH = 120 as const;
+export const SLUG_MIN_LENGTH = 2 as const;
+export const SLUG_MAX_LENGTH = 63 as const;
+
+/** Exactly the database's slug shape: `^[a-z0-9][a-z0-9-]{1,62}$`. */
+export const SLUG_PATTERN = /^[a-z0-9][a-z0-9-]{1,62}$/u;
+
+/** A slug the API will store. Lower-cased and trimmed before the shape is checked. */
+export const slugSchema = z
+  .string()
+  .trim()
+  .toLowerCase()
+  .min(SLUG_MIN_LENGTH)
+  .max(SLUG_MAX_LENGTH)
+  .regex(SLUG_PATTERN, 'Use lowercase letters, digits and dashes only');
+
+/** A human-facing name. Never an identifier, so it is bounded but not pattern-constrained. */
+export const tenantNameSchema = z
+  .string()
+  .trim()
+  .min(1, 'Give the tenant a name')
+  .max(TENANT_NAME_MAX_LENGTH);
+
+export const workspaceNameSchema = z
+  .string()
+  .trim()
+  .min(1, 'Give the workspace a name')
+  .max(TENANT_NAME_MAX_LENGTH);
+
+/** Member-list pagination bounds. The cap keeps one request from reading a whole tenant. */
+export const MEMBER_PAGE_DEFAULT_LIMIT = 20 as const;
+export const MEMBER_PAGE_MAX_LIMIT = 100 as const;
+export const MEMBER_PAGE_MAX_OFFSET = 100_000 as const;
+
+/** Offset pagination envelope, present on every paginated response. */
+export const pageInfoSchema = z.object({
+  limit: z.number().int().positive(),
+  offset: z.number().int().nonnegative(),
+  total: z.number().int().nonnegative(),
+});
+
+export type PageInfo = z.infer<typeof pageInfoSchema>;
+
+/** Query-string pagination. Values arrive as strings, so they are coerced and bounded. */
+export const memberPageQuerySchema = z
+  .object({
+    limit: z.coerce
+      .number()
+      .int()
+      .min(1)
+      .max(MEMBER_PAGE_MAX_LIMIT)
+      .default(MEMBER_PAGE_DEFAULT_LIMIT),
+    offset: z.coerce.number().int().min(0).max(MEMBER_PAGE_MAX_OFFSET).default(0),
+  })
+  .strict();
+
+export type MemberPageQuery = z.infer<typeof memberPageQuerySchema>;
+
+/**
+ * Create a tenant. The slug is derived server-side from the name.
+ *
+ * There is no `slug`, `status` or `owner_id` field to send: the creator becomes the owner
+ * as part of the same transaction, and the tenant starts `active`. Onboarding is one
+ * transaction — tenant, owner membership and default workspace — so a failure cannot leave
+ * a tenant nobody owns.
+ */
+export const createTenantRequestSchema = z.object({ name: tenantNameSchema }).strict();
+
+export type CreateTenantRequest = z.infer<typeof createTenantRequestSchema>;
+
+/** Update a tenant profile. Name and slug only: never `status` (that is suspend/close). */
+export const updateTenantRequestSchema = z
+  .object({
+    name: tenantNameSchema.optional(),
+    slug: slugSchema.optional(),
+  })
+  .strict()
+  .refine((value) => value.name !== undefined || value.slug !== undefined, {
+    message: 'Provide a name or a slug',
+    path: ['name'],
+  });
+
+export type UpdateTenantRequest = z.infer<typeof updateTenantRequestSchema>;
+
+export const tenantSummarySchema = z.object({
+  id: z.string().uuid(),
+  name: z.string().min(1).max(TENANT_NAME_MAX_LENGTH),
+  slug: z.string().regex(SLUG_PATTERN),
+  status: z.enum(TENANT_STATUSES),
+  createdAt: z.string().datetime(),
+  updatedAt: z.string().datetime(),
+});
+
+export type TenantSummary = z.infer<typeof tenantSummarySchema>;
+
+/** One of the caller's own memberships, as the tenant switcher needs it. */
+export const tenantMembershipEntrySchema = z.object({
+  tenantId: z.string().uuid(),
+  tenantName: z.string().min(1).max(TENANT_NAME_MAX_LENGTH),
+  tenantSlug: z.string().regex(SLUG_PATTERN),
+  tenantStatus: z.enum(TENANT_STATUSES),
+  role: z.enum(TENANT_ROLE_IDS),
+  status: z.enum(MEMBERSHIP_STATUSES),
+  joinedAt: z.string().datetime(),
+});
+
+export type TenantMembershipEntry = z.infer<typeof tenantMembershipEntrySchema>;
+
+export const tenantListResponseSchema = z.object({
+  tenants: z.array(tenantMembershipEntrySchema).max(100),
+});
+
+export type TenantListResponse = z.infer<typeof tenantListResponseSchema>;
+
+/**
+ * A tenant member, as a member-administration screen sees it.
+ *
+ * `email` is null rather than absent when the caller may not read contact details, so the
+ * response shape does not depend on the caller's authority: a client cannot infer anything
+ * from a missing key, and a projection that dropped the field would silently change its type.
+ */
+export const tenantMemberSchema = z.object({
+  userId: z.string().uuid(),
+  role: z.enum(TENANT_ROLE_IDS),
+  status: z.enum(MEMBERSHIP_STATUSES),
+  displayName: z.string().max(TENANT_NAME_MAX_LENGTH).nullable(),
+  email: z.string().max(EMAIL_MAX_LENGTH).nullable(),
+  joinedAt: z.string().datetime(),
+});
+
+export type TenantMember = z.infer<typeof tenantMemberSchema>;
+
+export const tenantMembersResponseSchema = z.object({
+  members: z.array(tenantMemberSchema).max(MEMBER_PAGE_MAX_LIMIT),
+  page: pageInfoSchema,
+});
+
+export type TenantMembersResponse = z.infer<typeof tenantMembersResponseSchema>;
+
+/** Change a tenant member's role. `tenant_owner` is not assignable here (see above). */
+export const updateTenantMemberRequestSchema = z
+  .object({ role: z.enum(ASSIGNABLE_TENANT_ROLES) })
+  .strict();
+
+export type UpdateTenantMemberRequest = z.infer<typeof updateTenantMemberRequestSchema>;
+
+/** Create a workspace. `tenantId` comes from the path and the context, never from the body. */
+export const createWorkspaceRequestSchema = z.object({ name: workspaceNameSchema }).strict();
+
+export type CreateWorkspaceRequest = z.infer<typeof createWorkspaceRequestSchema>;
+
+/**
+ * Update a workspace profile.
+ *
+ * No `tenantId`: a workspace cannot move between tenants (ADR-012 §2), so the field does
+ * not exist to be sent. `.strict()` refuses it rather than ignoring it.
+ */
+export const updateWorkspaceRequestSchema = z
+  .object({
+    name: workspaceNameSchema.optional(),
+    slug: slugSchema.optional(),
+  })
+  .strict()
+  .refine((value) => value.name !== undefined || value.slug !== undefined, {
+    message: 'Provide a name or a slug',
+    path: ['name'],
+  });
+
+export type UpdateWorkspaceRequest = z.infer<typeof updateWorkspaceRequestSchema>;
+
+export const workspaceSummarySchema = z.object({
+  id: z.string().uuid(),
+  name: z.string().min(1).max(TENANT_NAME_MAX_LENGTH),
+  slug: z.string().regex(SLUG_PATTERN),
+  status: z.enum(WORKSPACE_STATUSES),
+  createdAt: z.string().datetime(),
+  updatedAt: z.string().datetime(),
+});
+
+export type WorkspaceSummary = z.infer<typeof workspaceSummarySchema>;
+
+/**
+ * The automation environment binding (ADR-012 §6).
+ *
+ * `externalProjectRef` is `z.null()`, not `z.string().nullable()`, and the state set is the
+ * two unprovisioned values. That is the phase boundary written into the contract: this API
+ * cannot express a provisioned environment, so no client can come to depend on one.
+ */
+export const automationBindingSchema = z.object({
+  provider: z.string().min(1).max(32),
+  state: z.enum(['unassigned', 'not_provisioned']),
+  externalProjectRef: z.null(),
+});
+
+export type AutomationBinding = z.infer<typeof automationBindingSchema>;
+
+export const workspaceDetailResponseSchema = z.object({
+  workspace: workspaceSummarySchema,
+  automationBinding: automationBindingSchema,
+});
+
+export type WorkspaceDetailResponse = z.infer<typeof workspaceDetailResponseSchema>;
+
+export const workspaceListResponseSchema = z.object({
+  workspaces: z.array(workspaceSummarySchema).max(200),
+});
+
+export type WorkspaceListResponse = z.infer<typeof workspaceListResponseSchema>;
+
+/** A workspace member. Only members whose tenant membership is active are listed at all. */
+export const workspaceMemberSchema = z.object({
+  userId: z.string().uuid(),
+  role: z.enum(WORKSPACE_ROLE_IDS),
+  status: z.enum(MEMBERSHIP_STATUSES),
+  displayName: z.string().max(TENANT_NAME_MAX_LENGTH).nullable(),
+  joinedAt: z.string().datetime(),
+});
+
+export type WorkspaceMember = z.infer<typeof workspaceMemberSchema>;
+
+export const workspaceMembersResponseSchema = z.object({
+  members: z.array(workspaceMemberSchema).max(200),
+});
+
+export type WorkspaceMembersResponse = z.infer<typeof workspaceMembersResponseSchema>;
+
+/** Add an existing tenant member to a workspace. Invitations are a separate flow. */
+export const addWorkspaceMemberRequestSchema = z
+  .object({
+    userId: z.string().uuid(),
+    role: z.enum(WORKSPACE_ROLE_IDS),
+  })
+  .strict();
+
+export type AddWorkspaceMemberRequest = z.infer<typeof addWorkspaceMemberRequestSchema>;
+
+export const updateWorkspaceMemberRequestSchema = z
+  .object({ role: z.enum(WORKSPACE_ROLE_IDS) })
+  .strict();
+
+export type UpdateWorkspaceMemberRequest = z.infer<typeof updateWorkspaceMemberRequestSchema>;
