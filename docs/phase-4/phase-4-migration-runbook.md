@@ -1,4 +1,4 @@
-# Phase 4 — Migration runbook
+﻿# Phase 4 â€” Migration runbook
 
 - **Phase:** 4
 - **Audience:** whoever applies schema changes to staging or production
@@ -20,11 +20,11 @@
 | File                                 | Creates                                                                          | Notes                                                                                                                    |
 | ------------------------------------ | -------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------ |
 | `0002_identity_and_tenancy.sql`      | Identity, tenancy, sessions, tokens, catalogue tables, audit, automation binding | Reference data only for the catalogue; no tenants                                                                        |
-| `0003_access_catalogue.sql`          | 28 permissions, 10 roles, role→permission grants                                 | **Idempotent by design**: upserts, then deletes and re-inserts the grant set for those roles, so re-running cannot drift |
+| `0003_access_catalogue.sql`          | 28 permissions, 10 roles, roleâ†’permission grants                               | **Idempotent by design**: upserts, then deletes and re-inserts the grant set for those roles, so re-running cannot drift |
 | `0004_row_level_security.sql`        | Accessor functions, policies, append-only triggers, write revocations            | `ENABLE` + `FORCE` on seven tables                                                                                       |
 | `0005_audit_platform_visibility.sql` | `app_is_platform_staff()`, one SELECT policy                                     | Lets platform staff read tenant-less events                                                                              |
 
-`0002`–`0004` were applied in one run: "Applied 0002 (239ms), 0003 (24ms), 0004 (89ms)". `0005` in a later run: "Applied 0005_audit_platform_visibility.sql (85ms)".
+`0002`â€“`0004` were applied in one run: "Applied 0002 (239ms), 0003 (24ms), 0004 (89ms)". `0005` in a later run: "Applied 0005_audit_platform_visibility.sql (85ms)".
 
 ## 3. Apply procedure
 
@@ -33,7 +33,7 @@
 pnpm db:status
 
 # 2. Take a backup before any schema change to a database that holds data.
-pnpm backup:db
+pnpm db:backup
 
 # 3. Apply.
 pnpm db:migrate
@@ -42,7 +42,7 @@ pnpm db:migrate
 pnpm db:status
 ```
 
-Expected output of step 4: every file listed with a matching checksum and no "pending" entries. A checksum mismatch means someone edited an applied file — stop and investigate; do not "fix" the ledger row.
+Expected output of step 4: every file listed with a matching checksum and no "pending" entries. A checksum mismatch means someone edited an applied file â€” stop and investigate; do not "fix" the ledger row.
 
 **Verify the isolation floor after applying** (must all pass):
 
@@ -67,7 +67,7 @@ select count(*) from roles;         -- expected: 10
 
 `OPS-222` requires an apply over a copy of the current schema, not only a clean database:
 
-1. Restore the latest backup into a throwaway database (`pnpm restore:db` into a scratch name; the restore proof already exercises this path).
+1. Restore the latest backup into a throwaway database (`pnpm db:restore` into a scratch name; the restore proof already exercises this path).
 2. Point `MIGRATION_DATABASE_URL` at the scratch database.
 3. Apply, then run the verification queries above against it.
 4. Compare row counts of pre-existing tables before and after. Phase 4 migrations are additive: no existing row is modified.
