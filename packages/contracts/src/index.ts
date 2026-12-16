@@ -39,6 +39,21 @@ export const API_ERROR_CODES = [
   'INTERNAL_ERROR',
   'DEPENDENCY_UNAVAILABLE',
   'SERVICE_UNAVAILABLE',
+  // Phase 4 — authentication and account state.
+  'UNAUTHENTICATED',
+  'INVALID_CREDENTIALS',
+  'EMAIL_UNVERIFIED',
+  'ACCOUNT_SUSPENDED',
+  'SESSION_EXPIRED',
+  'MFA_REQUIRED',
+  'MFA_INVALID',
+  // Phase 4 — authorization and tenancy.
+  'FORBIDDEN',
+  'MEMBERSHIP_REQUIRED',
+  'INVITATION_INVALID',
+  'CONFLICT',
+  // Phase 4 — a dependency that must not be faked (mail delivery today).
+  'MAIL_UNAVAILABLE',
 ] as const;
 
 export type ApiErrorCode = (typeof API_ERROR_CODES)[number];
@@ -164,3 +179,170 @@ export const platformStatusSchema = z.object({
 });
 
 export type PlatformStatus = z.infer<typeof platformStatusSchema>;
+
+// ─────────────────────────────────────────────────────────────────────────────
+// Phase 4 — identity contracts
+//
+// Shared request/response shapes, so the browser and the API cannot drift on what
+// a valid registration or login payload is. Rules that hold throughout:
+//   * no field here overrides identity or authority (no `role`, `status`,
+//     `tenantId`, `verified` on an input schema — mass assignment is impossible by
+//     construction rather than by a filter);
+//   * passwords are bounded, never echoed back, and never part of a response;
+//   * error responses use the envelope above.
+// ─────────────────────────────────────────────────────────────────────────────
+
+/** Minimum and maximum accepted password length. Argon2id cost is fixed server-side. */
+export const PASSWORD_MIN_LENGTH = 12 as const;
+export const PASSWORD_MAX_LENGTH = 256 as const;
+
+/** Maximum accepted length of any email field. */
+export const EMAIL_MAX_LENGTH = 254 as const;
+
+/**
+ * A password the platform will accept.
+ *
+ * Length is the primary defence (NIST); character-class rules are deliberately not
+ * imposed because they push people toward predictable substitutions. The upper bound
+ * exists so an oversized body cannot be turned into CPU exhaustion.
+ */
+export const passwordSchema = z
+  .string()
+  .min(PASSWORD_MIN_LENGTH, `Password must be at least ${PASSWORD_MIN_LENGTH} characters`)
+  .max(PASSWORD_MAX_LENGTH, `Password must be at most ${PASSWORD_MAX_LENGTH} characters`);
+
+/** An email address the platform will accept. Normalisation happens server-side. */
+export const emailSchema = z
+  .string()
+  .max(EMAIL_MAX_LENGTH)
+  .trim()
+  .toLowerCase()
+  .regex(/^[^@\s]+@[^@\s]+\.[^@\s]+$/, 'Enter a valid email address');
+
+/** A human-facing display name. Never used as an identifier. */
+export const displayNameSchema = z.string().trim().min(1).max(120);
+
+export const registerRequestSchema = z
+  .object({
+    email: emailSchema,
+    password: passwordSchema,
+    displayName: displayNameSchema.optional(),
+  })
+  .strict();
+
+export type RegisterRequest = z.infer<typeof registerRequestSchema>;
+
+export const loginRequestSchema = z
+  .object({
+    email: emailSchema,
+    password: passwordSchema,
+  })
+  .strict();
+
+export type LoginRequest = z.infer<typeof loginRequestSchema>;
+
+/**
+ * Login outcome.
+ *
+ * `mfa_required` means the session exists but is not yet authorized for protected
+ * routes; the client must not treat it as a completed login.
+ */
+export const loginResponseSchema = z.object({
+  status: z.enum(['authenticated', 'mfa_required']),
+  user: z.object({
+    id: z.string().uuid(),
+    email: z.string().max(EMAIL_MAX_LENGTH),
+    displayName: z.string().max(120).nullable(),
+    emailVerified: z.boolean(),
+    mfaEnabled: z.boolean(),
+  }),
+});
+
+export type LoginResponse = z.infer<typeof loginResponseSchema>;
+
+/** The authenticated caller. `permissions` covers account-scope permissions only. */
+export const currentUserResponseSchema = z.object({
+  user: z.object({
+    id: z.string().uuid(),
+    email: z.string().max(EMAIL_MAX_LENGTH),
+    displayName: z.string().max(120).nullable(),
+    emailVerified: z.boolean(),
+    status: z.enum(['pending_verification', 'active', 'suspended', 'deletion_pending']),
+    mfaEnabled: z.boolean(),
+    createdAt: z.string().datetime(),
+  }),
+  /** Tenants this user may enter, and staff scope when it applies. */
+  memberships: z.array(
+    z.object({
+      tenantId: z.string().uuid(),
+      tenantName: z.string().max(120),
+      tenantSlug: z.string().max(64),
+      roleId: z.string().max(64),
+      status: z.enum(['active', 'suspended']),
+    }),
+  ),
+  platformRole: z.string().max(64).nullable(),
+});
+
+export type CurrentUserResponse = z.infer<typeof currentUserResponseSchema>;
+
+/** A session as shown in the security settings list. Never contains a secret. */
+export const sessionSummarySchema = z.object({
+  id: z.string().uuid(),
+  createdAt: z.string().datetime(),
+  lastSeenAt: z.string().datetime(),
+  current: z.boolean(),
+  clientLabel: z.string().max(120).nullable(),
+});
+
+export type SessionSummary = z.infer<typeof sessionSummarySchema>;
+
+export const sessionListResponseSchema = z.object({
+  sessions: z.array(sessionSummarySchema).max(200),
+});
+
+export type SessionListResponse = z.infer<typeof sessionListResponseSchema>;
+
+/** Requesting an email verification message. Always answers generically. */
+export const emailVerificationRequestSchema = z.object({ email: emailSchema }).strict();
+
+export const emailVerificationConfirmSchema = z
+  .object({ token: z.string().min(20).max(256) })
+  .strict();
+
+/** Forgot/reset password. The request half must not reveal whether an account exists. */
+export const passwordForgotRequestSchema = z.object({ email: emailSchema }).strict();
+
+export const passwordResetRequestSchema = z
+  .object({ token: z.string().min(20).max(256), password: passwordSchema })
+  .strict();
+
+export const passwordChangeRequestSchema = z
+  .object({
+    currentPassword: passwordSchema,
+    newPassword: passwordSchema,
+  })
+  .strict();
+
+/** MFA enrolment challenge and confirmation. The seed is never sent back to a client. */
+export const mfaConfirmRequestSchema = z.object({ code: z.string().regex(/^\d{6}$/u) }).strict();
+
+export const mfaDisableRequestSchema = z
+  .object({
+    password: passwordSchema,
+    code: z
+      .string()
+      .regex(/^\d{6}$/u)
+      .optional(),
+  })
+  .strict();
+
+export const mfaVerifyRequestSchema = z.object({ code: z.string().min(6).max(32) }).strict();
+
+export const mfaEnrollmentResponseSchema = z.object({
+  /** `otpauth://` URI for the authenticator app. Contains the seed, so it is returned once. */
+  otpauthUri: z.string().max(512),
+  /** Base32 seed for manual entry. Returned once, never persisted in plaintext. */
+  manualEntryKey: z.string().max(128),
+  recoveryCodes: z.array(z.string().max(32)).max(20),
+});

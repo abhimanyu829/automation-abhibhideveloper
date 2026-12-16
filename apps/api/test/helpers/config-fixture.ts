@@ -14,14 +14,17 @@ export const MINIMAL_ENV: Readonly<Record<string, string>> = {
   STORAGE_BUCKET: 'saas-test-private',
   STORAGE_ACCESS_KEY_ID: 'placeholder-access',
   STORAGE_SECRET_ACCESS_KEY: 'placeholder-secret-value',
+  // Phase 4: the seed-encryption key is genuinely required — a default would be
+  // indistinguishable from a real key and would end up protecting real seeds.
+  AUTH_MFA_ENCRYPTION_KEY: '0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef',
 };
 
 /**
  * Environment that satisfies every production guard.
  *
  * Deliberately includes each hardening rule (TLS everywhere, no superuser role,
- * virtual-host style, explicit origins, no docs, no diagnostics) so the test also
- * documents what production is expected to look like.
+ * virtual-host style, explicit origins, no docs, no diagnostics, real mail
+ * delivery) so the test also documents what production is expected to look like.
  */
 export const PRODUCTION_ENV: Readonly<Record<string, string>> = {
   NODE_ENV: 'production',
@@ -35,6 +38,11 @@ export const PRODUCTION_ENV: Readonly<Record<string, string>> = {
   STORAGE_FORCE_PATH_STYLE: 'false',
   API_PUBLIC_BASE_URL: 'https://api.example.com',
   WEB_ALLOWED_ORIGINS: 'https://app.example.com',
+  AUTH_MFA_ENCRYPTION_KEY: '0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef',
+  AUTH_EMAIL_LINK_BASE_URL: 'https://app.example.com',
+  MAIL_DRIVER: 'smtp',
+  MAIL_FROM_ADDRESS: 'no-reply@example.com',
+  MAIL_SMTP_HOST: 'smtp.example.com',
 };
 
 /** Builds an env source from a base fixture plus overrides; `undefined` deletes a key. */

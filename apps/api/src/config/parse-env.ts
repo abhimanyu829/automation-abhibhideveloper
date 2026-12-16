@@ -67,6 +67,44 @@ export interface AppConfig {
     readonly requestTimeoutMs: number;
     readonly trustProxy: boolean;
   };
+  /**
+   * Phase 4 identity settings.
+   *
+   * `mfaEncryptionKey` protects TOTP seeds at rest with AES-256-GCM. It is required
+   * everywhere, development included: a built-in default would be indistinguishable
+   * from a real key and would end up protecting production seeds after a copy-paste.
+   */
+  readonly auth: {
+    readonly sessionCookieName: string;
+    readonly csrfCookieName: string;
+    readonly sessionCookieSecure: boolean;
+    readonly sessionIdleTimeoutMinutes: number;
+    readonly sessionAbsoluteTimeoutHours: number;
+    readonly mfaEncryptionKey: string;
+    readonly mfaEncryptionKeyId: string;
+    readonly totpIssuer: string;
+    readonly emailLinkBaseUrl: string;
+    readonly loginRateLimit: { readonly maxAttempts: number; readonly windowSeconds: number };
+    readonly sensitiveRateLimit: { readonly maxAttempts: number; readonly windowSeconds: number };
+  };
+  /**
+   * Phase 4 mail delivery.
+   *
+   * `disabled` is an honest state: the API reports that it could not send a message
+   * instead of pretending one went out. Production-like environments must use `smtp`.
+   */
+  readonly mail: {
+    readonly driver: 'disabled' | 'capture' | 'smtp';
+    readonly fromAddress: string | null;
+    readonly captureDir: string;
+    readonly smtp: {
+      readonly host: string | null;
+      readonly port: number;
+      readonly secure: boolean;
+      readonly user: string | null;
+      readonly password: string | null;
+    };
+  };
   readonly observability: {
     readonly otelEnabled: boolean;
     readonly otlpEndpoint: string | null;
@@ -631,6 +669,139 @@ export function parseEnvironment(env: EnvSource): AppConfig {
     max: 1,
   });
 
+  // ── Phase 4: identity ──────────────────────────────────────────────────────────
+  //
+  // Session and MFA settings are read here rather than hard-coded in the services so
+  // an operator can tighten them per environment. The MFA key is required: a missing
+  // key must stop the process, not silently disable seed encryption.
+  const sessionCookieName = readString(env, collector, 'AUTH_SESSION_COOKIE_NAME', {
+    defaultValue: 'saas_session',
+    pattern: /^[A-Za-z][A-Za-z0-9_-]{2,63}$/u,
+    patternHint: 'a cookie name such as saas_session',
+  });
+  const csrfCookieName = readString(env, collector, 'AUTH_CSRF_COOKIE_NAME', {
+    defaultValue: 'saas_csrf',
+    pattern: /^[A-Za-z][A-Za-z0-9_-]{2,63}$/u,
+    patternHint: 'a cookie name such as saas_csrf',
+  });
+  const sessionCookieSecure = readBoolean(env, collector, 'AUTH_SESSION_COOKIE_SECURE', {
+    defaultValue: isProductionLike,
+  });
+  const sessionIdleTimeoutMinutes = readInteger(
+    env,
+    collector,
+    'AUTH_SESSION_IDLE_TIMEOUT_MINUTES',
+    {
+      defaultValue: 60,
+      min: 5,
+      max: 1440,
+    },
+  );
+  const sessionAbsoluteTimeoutHours = readInteger(
+    env,
+    collector,
+    'AUTH_SESSION_ABSOLUTE_TIMEOUT_HOURS',
+    { defaultValue: 720, min: 1, max: 8760 },
+  );
+  const mfaEncryptionKey = readString(env, collector, 'AUTH_MFA_ENCRYPTION_KEY', {
+    required: true,
+    minLength: 64,
+    maxLength: 64,
+    pattern: /^[0-9a-f]{64}$/u,
+    patternHint: '64 lowercase hex characters (a 32-byte AES-256 key)',
+  });
+  const mfaEncryptionKeyId = readString(env, collector, 'AUTH_MFA_ENCRYPTION_KEY_ID', {
+    defaultValue: 'v1',
+    pattern: /^[A-Za-z0-9._-]{1,32}$/u,
+    patternHint: 'a short key identifier such as v1',
+  });
+  const totpIssuer = readString(env, collector, 'AUTH_TOTP_ISSUER', {
+    defaultValue: serviceName ?? 'SaaS Platform',
+    maxLength: 64,
+  });
+  const emailLinkBaseUrl = readUrl(env, collector, 'AUTH_EMAIL_LINK_BASE_URL', {
+    required: isProductionLike,
+    allowedProtocols: ['http', 'https'],
+    allowCredentials: false,
+  });
+  const loginRateLimitMaxAttempts = readInteger(env, collector, 'AUTH_LOGIN_RATE_LIMIT_ATTEMPTS', {
+    defaultValue: 10,
+    min: 3,
+    max: 100,
+  });
+  const loginRateLimitWindowSeconds = readInteger(
+    env,
+    collector,
+    'AUTH_LOGIN_RATE_LIMIT_WINDOW_SECONDS',
+    { defaultValue: 300, min: 30, max: 3600 },
+  );
+  const sensitiveRateLimitMaxAttempts = readInteger(
+    env,
+    collector,
+    'AUTH_SENSITIVE_RATE_LIMIT_ATTEMPTS',
+    { defaultValue: 5, min: 2, max: 50 },
+  );
+  const sensitiveRateLimitWindowSeconds = readInteger(
+    env,
+    collector,
+    'AUTH_SENSITIVE_RATE_LIMIT_WINDOW_SECONDS',
+    { defaultValue: 900, min: 60, max: 86400 },
+  );
+
+  // A secure cookie over plain http simply never comes back, so a mismatch is a
+  // configuration error rather than a silent authentication failure.
+  if (sessionCookieSecure && apiPublicBaseUrl !== null && apiPublicBaseUrl.startsWith('http://')) {
+    collector.add(
+      'AUTH_SESSION_COOKIE_SECURE',
+      'is true while API_PUBLIC_BASE_URL is plain http, so the session cookie would never be returned',
+    );
+  }
+
+  // ── Phase 4: mail ──────────────────────────────────────────────────────────────
+  const mailDriverValue = readString(env, collector, 'MAIL_DRIVER', {
+    defaultValue: 'disabled',
+    allowedValues: ['disabled', 'capture', 'smtp'],
+  });
+  const mailDriver = (mailDriverValue ?? 'disabled') as 'disabled' | 'capture' | 'smtp';
+  const mailFromAddress = readString(env, collector, 'MAIL_FROM_ADDRESS', {
+    required: mailDriver === 'smtp' || isProductionLike,
+    maxLength: 254,
+    pattern: /^[^@\s]+@[^@\s]+\.[^@\s]+$/u,
+    patternHint: 'an email address such as no-reply@example.com',
+  });
+  const mailCaptureDir = readString(env, collector, 'MAIL_CAPTURE_DIR', {
+    defaultValue: './artifacts/mail',
+    maxLength: 512,
+  });
+  const smtpHost = readString(env, collector, 'MAIL_SMTP_HOST', {
+    required: mailDriver === 'smtp',
+    maxLength: 255,
+  });
+  const smtpPort = readInteger(env, collector, 'MAIL_SMTP_PORT', {
+    defaultValue: 587,
+    min: 1,
+    max: 65535,
+  });
+  const smtpSecure = readBoolean(env, collector, 'MAIL_SMTP_SECURE', { defaultValue: false });
+  const smtpUser = readString(env, collector, 'MAIL_SMTP_USER', { maxLength: 255 });
+  const smtpPassword = readString(env, collector, 'MAIL_SMTP_PASSWORD', { maxLength: 512 });
+
+  if (mailDriver === 'capture' && isProductionLike) {
+    collector.add(
+      'MAIL_DRIVER',
+      'must be smtp in staging and production; a capture sink is a development-only sink',
+    );
+  }
+  if (mailDriver === 'disabled' && isProductionLike) {
+    collector.add(
+      'MAIL_DRIVER',
+      'must be smtp in staging and production; verification and invitation mail cannot be disabled there',
+    );
+  }
+  if (smtpUser !== undefined && smtpPassword === undefined) {
+    collector.add('MAIL_SMTP_PASSWORD', 'is required when MAIL_SMTP_USER is set');
+  }
+
   if (!collector.isEmpty) {
     throw new ConfigurationError(collector.issues);
   }
@@ -679,6 +850,57 @@ export function parseEnvironment(env: EnvSource): AppConfig {
       bodyLimitBytes: bodyLimit.bytes,
       requestTimeoutMs: requireValue(requestTimeoutMs, 'HTTP_REQUEST_TIMEOUT_MS'),
       trustProxy,
+    },
+    auth: {
+      sessionCookieName: requireValue(sessionCookieName, 'AUTH_SESSION_COOKIE_NAME'),
+      csrfCookieName: requireValue(csrfCookieName, 'AUTH_CSRF_COOKIE_NAME'),
+      sessionCookieSecure,
+      sessionIdleTimeoutMinutes: requireValue(
+        sessionIdleTimeoutMinutes,
+        'AUTH_SESSION_IDLE_TIMEOUT_MINUTES',
+      ),
+      sessionAbsoluteTimeoutHours: requireValue(
+        sessionAbsoluteTimeoutHours,
+        'AUTH_SESSION_ABSOLUTE_TIMEOUT_HOURS',
+      ),
+      mfaEncryptionKey: requireValue(mfaEncryptionKey, 'AUTH_MFA_ENCRYPTION_KEY'),
+      mfaEncryptionKeyId: requireValue(mfaEncryptionKeyId, 'AUTH_MFA_ENCRYPTION_KEY_ID'),
+      totpIssuer: requireValue(totpIssuer, 'AUTH_TOTP_ISSUER'),
+      // Falling back to the first trusted browser origin keeps local links usable
+      // without inventing a second source of truth for where the UI lives.
+      emailLinkBaseUrl: requireValue(
+        emailLinkBaseUrl ?? requireValue(allowedOrigins, 'WEB_ALLOWED_ORIGINS')[0],
+        'AUTH_EMAIL_LINK_BASE_URL',
+      ),
+      loginRateLimit: {
+        maxAttempts: requireValue(loginRateLimitMaxAttempts, 'AUTH_LOGIN_RATE_LIMIT_ATTEMPTS'),
+        windowSeconds: requireValue(
+          loginRateLimitWindowSeconds,
+          'AUTH_LOGIN_RATE_LIMIT_WINDOW_SECONDS',
+        ),
+      },
+      sensitiveRateLimit: {
+        maxAttempts: requireValue(
+          sensitiveRateLimitMaxAttempts,
+          'AUTH_SENSITIVE_RATE_LIMIT_ATTEMPTS',
+        ),
+        windowSeconds: requireValue(
+          sensitiveRateLimitWindowSeconds,
+          'AUTH_SENSITIVE_RATE_LIMIT_WINDOW_SECONDS',
+        ),
+      },
+    },
+    mail: {
+      driver: mailDriver,
+      fromAddress: mailFromAddress ?? null,
+      captureDir: requireValue(mailCaptureDir, 'MAIL_CAPTURE_DIR'),
+      smtp: {
+        host: smtpHost ?? null,
+        port: requireValue(smtpPort, 'MAIL_SMTP_PORT'),
+        secure: smtpSecure,
+        user: smtpUser ?? null,
+        password: smtpPassword ?? null,
+      },
     },
     observability: {
       otelEnabled,

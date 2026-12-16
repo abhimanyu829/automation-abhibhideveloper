@@ -156,13 +156,39 @@ describe('migration state (P1-DB)', () => {
 });
 
 describe('seed hygiene (P1-DB)', () => {
-  it('P1-DB-004 the initial migration creates only infrastructure metadata', async () => {
+  it('P1-DB-004 the schema holds only tables an approved phase has created', async () => {
     const tables = await database.queryRows<{ table_name: string }>(
       "select table_name from information_schema.tables where table_schema = 'public' order by table_name",
     );
 
     const names = tables.map((row) => row.table_name);
-    // Only the migration ledger and the infrastructure metadata table exist.
-    expect(names).toEqual(['platform_metadata', 'schema_migrations']);
+    // This test began as "migration 0001 creates only infrastructure metadata"; its value
+    // is drift detection, so the expected inventory is maintained here explicitly.
+    //
+    //   Phase 1 — platform_metadata, and the migration ledger itself.
+    //   Phase 4 — identity, tenancy, authorization and audit (migrations 0002-0004).
+    //
+    // No Activepieces table is ever listed: that system owns its own database (APB-231).
+    expect(names).toEqual([
+      'audit_events',
+      'auth_sessions',
+      'automation_environment_bindings',
+      'email_verification_tokens',
+      'invitations',
+      'mfa_recovery_codes',
+      'password_reset_tokens',
+      'permissions',
+      'platform_metadata',
+      'platform_staff_memberships',
+      'role_permissions',
+      'roles',
+      'schema_migrations',
+      'tenant_memberships',
+      'tenants',
+      'user_security',
+      'users',
+      'workspace_memberships',
+      'workspaces',
+    ]);
   });
 });
