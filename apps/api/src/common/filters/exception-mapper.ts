@@ -1,5 +1,14 @@
-import type { ApiErrorCode, ApiErrorDetail } from '@saas/contracts';
+import { API_ERROR_CODES, type ApiErrorCode, type ApiErrorDetail } from '@saas/contracts';
 import { ValidationFailedError } from '../errors/validation-failed.error';
+
+/**
+ * The closed set of codes a response may carry.
+ *
+ * `readStructuredBody` reads an exception body that application code controls, so a
+ * string there is not proof of membership: the catalogue must be consulted before the
+ * value is treated as an `ApiErrorCode` and handed to a client.
+ */
+const KNOWN_ERROR_CODES: ReadonlySet<string> = new Set<string>(API_ERROR_CODES);
 
 /** A fully resolved, client-safe error description. */
 export interface MappedError {
@@ -95,7 +104,7 @@ function readStructuredBody(body: unknown): {
   if (typeof record.message === 'string' && record.message.length <= 512) {
     result.message = record.message;
   }
-  if (typeof record.code === 'string') {
+  if (typeof record.code === 'string' && KNOWN_ERROR_CODES.has(record.code)) {
     result.code = record.code as ApiErrorCode;
   }
   if (Array.isArray(record.details)) {
@@ -132,9 +141,14 @@ export function mapExceptionToError(exception: unknown): MappedError {
     const structured = readStructuredBody(body);
 
     if (status >= 500) {
+      // The *message* is collapsed for every server-side failure, because it may carry
+      // exception text, SQL, or driver output. The *code* is not: it is a member of the
+      // public catalogue, chosen by our own code, and several operational outcomes are
+      // only distinguishable by it — a mail provider that is not configured must reach
+      // the client as `MAIL_UNAVAILABLE`, not as an anonymous 503.
       return {
         status,
-        code: codeForStatus(status),
+        code: structured.code ?? codeForStatus(status),
         message: SAFE_MESSAGES[status] ?? 'Unexpected server error',
       };
     }
