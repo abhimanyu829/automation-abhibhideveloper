@@ -324,18 +324,23 @@ stricter; the second and third made a test's window match what it was measuring.
 | Status    | IDs                                                |
 | --------- | -------------------------------------------------- |
 | PASS      | 121                                                |
-| PARTIAL   | 22                                                 |
+| PARTIAL   | 23                                                 |
 | NOT RUN   | 25                                                 |
 | BLOCKED   | 6 - P3-071, P3-072, P3-073, P3-074, P3-164, P3-178 |
 | N/A       | 5 - P3-020, P3-083, P3-095, P3-132, P3-135         |
 | FAIL      | 0                                                  |
-| **Total** | **180** (P3-074 is counted once, in BLOCKED)       |
+| **Total** | **180** (121 + 23 + 25 + 6 + 5)                    |
+
+These counts were verified by parsing the matrix, not by adding them up by hand: 180
+rows, 180 distinct IDs, no duplicates, no omissions. An earlier draft carried
+PARTIAL as 22 and made the arithmetic reach 180 by counting one ID twice — which is
+exactly the kind of error that makes a report look complete while it is not.
 
 No ID is silently omitted. No BLOCKED or NOT RUN row is counted as a pass.
 
 **The final combined run (E4).** 174 tests across 14 files, 174 passed, 0 failed,
 1509 s, exit 0 - which is 90 Phase 2 tests plus 84 Phase 3 tests. A test count is
-not a coverage claim: the rows above are the coverage claim, and 53 of them are
+not a coverage claim: the rows above are the coverage claim, and 59 of them are
 PARTIAL, NOT RUN, BLOCKED or N/A. The 174 is reported because it is the number that
 anyone reproducing this can check.
 

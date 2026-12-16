@@ -27,7 +27,7 @@ localhost.
 | Test IDs in the brief    | 180                                                                     |
 | Test IDs reported        | 180 (none omitted)                                                      |
 | PASS                     | 121                                                                     |
-| PARTIAL                  | 22                                                                      |
+| PARTIAL                  | 23                                                                      |
 | NOT RUN                  | 25                                                                      |
 | BLOCKED                  | 6 — P3-071, 072, 073, 074, 164, 178                                     |
 | N/A                      | 5 — P3-020, 083, 095, 132, 135                                          |
@@ -38,7 +38,7 @@ localhost.
 The distinction the tally is making: a test that ran and passed, a test that ran and
 proved part of its claim, a test that could have run but did not, and a test that
 cannot run here at all. Collapsing any of those into "PASS" is how a project ends up
-with a webhook feature nobody has ever called. 53 of the 180 are not PASS, and the
+with a webhook feature nobody has ever called. 59 of the 180 are not PASS, and the
 suite being green does not change that.
 
 Three tests failed on the first combined run of the final tree, and each was fixed
