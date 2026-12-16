@@ -28,25 +28,30 @@ Companion: `test-results.md` (the 180-row matrix with outcomes),
 
 ## 2. Suites
 
-Phase 3 concerns are organised per file rather than per directory, because several
-suites span more than one concern and splitting them would have duplicated their
-setup. The mapping is explicit so nothing looks unowned:
+The directories follow the brief's §17 layout. Several concern-groups from the
+brief's §19.2 share one file, because they share one setup cost — splitting a
+fixture that restarts the app or creates a flow per case would multiply minutes
+without adding coverage:
 
-| Suite                                        | File                                                           | Covers                          | Concern            |
-| -------------------------------------------- | -------------------------------------------------------------- | ------------------------------- | ------------------ |
-| Worker least privilege, readiness, execution | `tests/phase3/worker.test.ts`                                  | P3-013…016, 020, 024…033        | workers, security  |
-| Worker scaling and token enforcement         | `tests/phase3/scaling.test.ts`                                 | P3-017…019, 041…052             | workers, recovery  |
-| Webhook ingress                              | `tests/phase3/webhook.test.ts`                                 | P3-077…086                      | webhooks           |
-| Scheduled triggers                           | `tests/phase3/schedule.test.ts`                                | P3-089…102                      | schedules          |
-| Local TLS ingress chain                      | `tests/phase3/ingress.test.ts`                                 | P3-070…076 (forwarding only)    | webhooks, security |
-| Queue inspection                             | `infra/activepieces/scripts/queue-status.mjs`, rows P3-061…070 | counters and oldest-waiting age | queues             |
-| Capacity / load                              | `capacity-and-benchmark.md`, rows P3-068…069                   | small-sample measurements only  | load               |
-| Phase 2 regression                           | `tests/activepieces/*.test.ts`                                 | 90 pre-existing tests           | recovery, security |
+| Directory / file                    | Brief §19.2 group                   | IDs covered                   |
+| ----------------------------------- | ----------------------------------- | ----------------------------- |
+| `tests/workers/worker.test.ts`      | B, C, I (worker side)               | P3-013…016, 020…026, 029…033  |
+| `tests/workers/lifecycle.test.ts`   | D                                   | P3-017…019, 041…052           |
+| `tests/execution/execution.test.ts` | C                                   | P3-030, 034, 036, 039, 040    |
+| `tests/queues/queue.test.ts`        | E                                   | P3-055…070                    |
+| `tests/webhooks/webhook.test.ts`    | F (request handling)                | P3-077…086                    |
+| `tests/webhooks/ingress.test.ts`    | F (TLS forwarding)                  | P3-074 verification mechanism |
+| `tests/schedules/schedule.test.ts`  | G                                   | P3-089…102                    |
+| `tests/security/sandbox.test.ts`    | H                                   | P3-103…122                    |
+| `tests/recovery/recovery.test.ts`   | J                                   | P3-137, 140, 144, 146, 150    |
+| `tests/load/benchmark.test.ts`      | L                                   | P3-167…174                    |
+| `tests/activepieces/*.test.ts`      | A, I, M + everything Phase 2 proved | 90 pre-existing tests         |
 
-Queue and load coverage is deliberately thinner than the rest and says so: the
-queue is verified as _observable_ (counters, age, read-only access) and as
-_backpressured_ (a burst loses nothing), while sustained saturation is not forced
-on a workstation that other stacks depend on.
+Coverage that is deliberately thinner, and says so in `test-results.md`: group I
+(resource enforcement beyond configuration) is mostly PARTIAL or NOT RUN because the
+sandbox offers no way to allocate memory or fill a disk; group J (dependency
+outages) is NOT RUN because restarting Redis or PostgreSQL under the owner's other
+running stack is not a safe test; group F's public half is BLOCKED.
 
 Run everything:
 
@@ -54,8 +59,9 @@ Run everything:
 npx vitest run --config tests/vitest.activepieces.config.ts
 ```
 
-Phase 3 suites are additive: the Phase 2 files are not edited to accommodate them,
-and their 90 tests remain the regression gate.
+Phase 3 suites are additive: the Phase 2 files are not edited to accommodate them
+except where noted in `test-results.md` (P3-152), and their 90 tests remain the
+regression gate.
 
 ## 3. Evidence rules
 

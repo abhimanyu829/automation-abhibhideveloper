@@ -4,7 +4,7 @@
 - **Date:** 2026-12-15
 - **Phase:** 3
 - **Supersedes:** the Phase 2 single-environment topology (`WORKER_AND_APP` in one container)
-- **Evidence:** `docs/phase-3/pre-implementation-audit.md` §3-§5, `tests/phase3/worker.test.ts`, `tests/phase3/scaling.test.ts`
+- **Evidence:** `docs/phase-3/pre-implementation-audit.md` §3-§5, `tests/workers/worker.test.ts`, `tests/workers/lifecycle.test.ts`
 
 ## Context
 
@@ -85,7 +85,7 @@ product's own architecture, and Phase 2 was simply not taking advantage of it.
   data at rest, no session forgery, no queue tampering, no log rewriting.
 - Horizontal scaling becomes trivial, because a worker holds no durable state
   (see ADR-010).
-- The credential set is now an assertion in CI: `tests/phase3/worker.test.ts`
+- The credential set is now an assertion in CI: `tests/workers/worker.test.ts`
   fails if any `AP_*` variable is added to the worker without justification.
 
 **Negative / accepted risks**
@@ -94,7 +94,7 @@ product's own architecture, and Phase 2 was simply not taking advantage of it.
   claims and performs no lookup, so a leaked token stays valid until
   `AP_JWT_SECRET` is rotated — and rotating that secret invalidates every user
   session too. Mitigation: the token lives only in the worker's environment, is
-  never logged (`tests/phase3/worker.test.ts` asserts this against the worker's
+  never logged (`tests/workers/worker.test.ts` asserts this against the worker's
   own log), and the blast radius of a worker compromise is already bounded by the
   reduce above. A revocation-capable worker identity would require a change to
   the pinned release's auth model and is out of scope while pinning.

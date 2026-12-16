@@ -73,17 +73,35 @@ queue key prefix:
 
 | Counter              | Meaning                                                                                              |
 | -------------------- | ---------------------------------------------------------------------------------------------------- |
-| `waiting`            | Accepted work not yet dispatched to a worker                                                         |
-| `active`             | Work currently held by a worker                                                                      |
-| `delayed`            | Scheduled/retry work not yet due                                                                     |
+| `waiting`            | Accepted work sitting in `:wait`/`:paused`                                                           |
+| `active`             | Jobs the queue has handed over — **not** a count of running flows (see below)                        |
+| `delayed`            | Work parked for later, either scheduled or awaiting a slot                                           |
 | `failed`             | Permanently failed jobs                                                                              |
 | `completed`          | Finished jobs                                                                                        |
-| `oldestWaitingAgeMs` | Age of the oldest waiting job — the honest queue-latency number                                      |
+| `oldestWaitingAgeMs` | How far past due the oldest parked job is — the honest backlog-latency number                        |
 | `keysScanned`        | Guard that the scan actually saw keys (a zero here is an instrumentation failure, not an idle queue) |
 
 **Why age and not depth:** depth alone cannot distinguish "busy" from "stuck". A
 queue with 4 waiting jobs that are 2 ms old is healthy; a queue with 1 waiting job
 that is 40 minutes old is broken. Alert on age.
+
+**`active` is a trap, measured:** with one worker at `AP_WORKER_CONCURRENCY=1` and
+three deliveries in flight, `bull:*:active` held three entries. 0.95.0 marks a job
+active when the dispatcher hands it to a worker's socket, before any engine runs it.
+Do not compute concurrency, saturation or cost from `active`.
+
+Two readings, two questions:
+
+| Question                                     | Read                                                                                   |
+| -------------------------------------------- | -------------------------------------------------------------------------------------- |
+| "How many flows are actually executing?"     | run statuses (`RUNNING`) via the API — `runQueueSnapshot()` in the test support module |
+| "How much work is parked, and for how long?" | `queue-status.mjs` (Redis, read-only)                                                  |
+
+**Backlog lives in `:delayed`, measured.** Activepieces parks a run that is waiting
+for a free slot in the delayed set, so `waiting` alone reads zero on a backed-up
+system. The age computation therefore treats a delayed entry that is already due as
+backlog and ignores entries dated in the future (a poller's next tick), which is why
+an idle deployment does not report a five-minute backlog.
 
 ## 6. Correlating a request to its execution
 

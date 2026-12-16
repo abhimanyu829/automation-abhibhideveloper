@@ -158,11 +158,18 @@ describe('restore (P2-DR)', () => {
     );
 
     try {
-      const result = run('node', [
-        path.join('infra', 'activepieces', 'scripts', 'restore-postgres.mjs'),
-        '--from',
-        tamperedDir,
-      ]);
+      const result = run(
+        'node',
+        [
+          path.join('infra', 'activepieces', 'scripts', 'restore-postgres.mjs'),
+          '--from',
+          tamperedDir,
+        ],
+        // The refusal itself is immediate; the budget covers spawning a shell and a
+        // container under load. The default two minutes was reached once during a
+        // full-suite run while other suites were still finishing.
+        { timeoutMs: 240_000 },
+      );
 
       expect(result.status).toBe(1);
       expect(result.stderr).toContain('does not match the key this backup was taken with');

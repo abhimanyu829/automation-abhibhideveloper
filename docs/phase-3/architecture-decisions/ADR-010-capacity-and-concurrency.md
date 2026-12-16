@@ -3,7 +3,7 @@
 - **Status:** Accepted
 - **Date:** 2026-12-15
 - **Phase:** 3
-- **Evidence:** `docs/phase-3/capacity-and-benchmark.md`, `tests/phase3/scaling.test.ts`
+- **Evidence:** `docs/phase-3/capacity-and-benchmark.md`, `tests/workers/lifecycle.test.ts`
 - **Related:** ADR-007 (topology), ADR-009 (ingress)
 
 ## Context

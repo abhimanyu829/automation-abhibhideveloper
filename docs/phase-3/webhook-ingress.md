@@ -41,7 +41,7 @@ what is and is not verified about it here.
 
 ## 3. Accepted and rejected requests (verified)
 
-Verified in `tests/phase3/webhook.test.ts`:
+Verified in `tests/webhooks/webhook.test.ts`:
 
 | Case                                             | Expected                                                  | Test           |
 | ------------------------------------------------ | --------------------------------------------------------- | -------------- |

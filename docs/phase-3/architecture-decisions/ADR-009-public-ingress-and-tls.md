@@ -3,7 +3,7 @@
 - **Status:** Accepted for the forwarding chain; **public DNS, trusted TLS and an external client are BLOCKED** (see §Status of each requirement)
 - **Date:** 2026-12-15
 - **Phase:** 3
-- **Evidence:** `docs/phase-3/webhook-ingress.md`, `tests/phase3/webhook.test.ts`, `docs/phase-3/test-results.md`
+- **Evidence:** `docs/phase-3/webhook-ingress.md`, `tests/webhooks/webhook.test.ts`, `docs/phase-3/test-results.md`
 - **Related:** ADR-008 (callback boundary)
 
 ## Context

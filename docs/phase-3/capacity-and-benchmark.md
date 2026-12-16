@@ -81,12 +81,26 @@ not a behaviour this deployment has.
 | Scenario                               | Offered      | Accepted  | Executed       | Notes                                |
 | -------------------------------------- | ------------ | --------- | -------------- | ------------------------------------ |
 | Webhook burst, 1 worker, concurrency 1 | 6 concurrent | 6 × `200` | 6 settled runs | P3-084; no accepted request was lost |
+| Webhook burst, 1 worker, concurrency 1 | 8 concurrent | 8 × `200` | 8 settled runs | P3-063; worker memory stayed bounded |
+| 4 concurrent flows, 2 workers          | 4 concurrent | 4 × `200` | 4 settled runs | P3-169; ~2.9 s wall clock            |
+| 5 sequential deliveries, 1 slot        | 5            | 5 × `200` | 5 settled runs | P3-057; drained with no intervention |
 | Sustained load at production scale     | —            | —         | —              | **NOT RUN** — see §6                 |
 
-With concurrency 1, a burst is serialized by the worker: 6 requests were accepted
-immediately (queue) and executed sequentially. That is the designed behaviour —
+With concurrency 1, a burst is serialized by the worker: requests are accepted
+immediately (queued) and executed one at a time. That is the designed behaviour —
 webhook ingress is asynchronous precisely so a client is not held for execution
 time.
+
+**Measured from the queue suite (P3-058).** Queue wait is the gap between a delivery
+being accepted and its run starting. On a single slot with four deliveries, the last
+delivery waited more than a second for the slot — and that wait is read from the
+persisted run records, so it is reproducible rather than caught by luck.
+
+**A note on which number to trust.** BullMQ's own `:active` list is not a count of
+running flows: 0.95.0 marks a job active when the dispatcher hands it to a worker's
+socket, so three jobs can be "active" with one slot. Concurrency assertions
+therefore read run statuses, and an operator reading the queue should do the same
+(`observability.md` §4).
 
 ## 6. Not benchmarked, and why
 
@@ -95,7 +109,7 @@ time.
 | Requests/second at saturation                 | Requires a load generator and a stable host for tens of minutes; this workstation also runs other stacks, so the number would describe contention, not capacity |
 | p95/p99 execution latency                     | Sample sizes here (single digits) cannot support percentiles honestly                                                                                           |
 | Memory growth over days                       | Would require a multi-day run                                                                                                                                   |
-| Concurrent-flow scaling curve (1→2→3 workers) | Only slot counts and health were verified at 3 replicas (P3-043), not throughput at each level                                                                  |
+| Concurrent-flow scaling curve (1→2→3 workers) | Slot counts, health and single-flow execution were verified at 1, 2 and 3 replicas (P3-041…043, P3-173); throughput at each level was not measured              |
 | Behaviour under sustained queue saturation    | Deliberately not forced: filling the queue on a shared workstation risks OOM-killing unrelated stacks                                                           |
 
 Any of these would be valuable. Presenting an invented rate would not be.

@@ -2,157 +2,216 @@
 
 **Phase:** 3 — Cloud workflow execution, worker infrastructure, queues, scheduling,
 webhook ingress, isolation, scaling, reliability and operations
-**Baseline:** Activepieces **0.95.0** pinned, not upgraded
+**Baseline:** Activepieces **0.95.0**, pinned and not upgraded
 (`ghcr.io/activepieces/activepieces:0.95.0`,
 `sha256:bd0e6e935689f8a644a912db9511c2d71b944d90a15e128b1eff7535eb1adf39`)
-**Evidence run:** 136 tests in 9 files, all passing — 90 pre-existing Phase 2 tests
-unmodified, 46 new Phase 3 tests
-**Date:** 2026-12-15
+**Git:** started at `9095d08`; Phase 3 work is committed on top of it
+**Evidence:** `tests/phase-3/test-results.md` (all 180 brief test IDs) and the
+reproduction command in its final section
 
 ---
 
-## A. Verdict in one paragraph
+## A. Executive result
 
-The execution tier is real, least-privileged, horizontally scalable, and proven by
-execution rather than by health checks. A webhook request and a scheduled trigger
-each produce runs that a worker actually executes, whose payloads arrive intact and
-whose logs land in object storage. The worker holds no database, Redis,
-object-storage, encryption or signing credential, and that absence is asserted by
-the test suite rather than assumed. One Phase 3 requirement is **not** met and is
-not claimed: **public HTTPS ingress**. There is no domain, no DNS control and no
-certificate authority available to this project, so the public-facing part of
-ingress is BLOCKED. The forwarding chain behind that requirement — TLS termination,
-header propagation, size limits and real executions behind a proxy — is verified
-locally with a locally generated CA.
+**Phase 3 status: PARTIAL.** Everything on this host is implemented and verified by
+execution. One acceptance gate — public HTTPS webhook ingress — is **BLOCKED** on
+external resources this project does not hold (domain, DNS, certificate authority,
+public reachability). It is not passed, not simulated, and not replaced with
+localhost.
 
-## B. What changed and why
+| Item                     | Value                                                                   |
+| ------------------------ | ----------------------------------------------------------------------- |
+| Activepieces version     | 0.95.0, pinned by tag **and** digest                                    |
+| Git commit before        | `9095d08`                                                               |
+| Git commit after         | Phase 3 commits on top of `9095d08` (worker tier, ingress, docs, tests) |
+| Test IDs in the brief    | 180                                                                     |
+| Test IDs reported        | 180 (none omitted)                                                      |
+| PASS                     | 121                                                                     |
+| PARTIAL                  | 22                                                                      |
+| NOT RUN                  | 25                                                                      |
+| BLOCKED                  | 6 — P3-071, 072, 073, 074, 164, 178                                     |
+| N/A                      | 5 — P3-020, 083, 095, 132, 135                                          |
+| FAIL                     | 0                                                                       |
+| Phase 2 suite (90 tests) | **still passes**, unmodified                                            |
 
-| Change                                                                                           | Reason                                                                                                           | Decision                |
-| ------------------------------------------------------------------------------------------------ | ---------------------------------------------------------------------------------------------------------------- | ----------------------- |
-| Separate `APP`/`WORKER` roles with a 13-variable worker environment                              | The code-execution tier was holding the platform's five credential classes                                       | ADR-007                 |
-| Worker token minted from the app's signing secret, validated at deploy time                      | Supported worker auth; a stale token now fails at deploy, not at connect                                         | ADR-007                 |
-| Static worker IP removed; app keeps one address                                                  | Enables `--scale`; only the app is a callback target                                                             | ADR-008/010             |
-| Resource limits on every container                                                               | One runaway sandbox could take down the host                                                                     | ADR-010                 |
-| Real worker health endpoint in the healthcheck                                                   | Phase 2 probed a port the worker does not serve                                                                  | `worker-topology.md` §4 |
-| TLS proxy in its own Compose file                                                                | Ingress is an edge tier; keeping it separate prevents it from silently changing the platform's service inventory | ADR-009                 |
-| `worker-up`, `worker-scale`, `worker-drain`, `worker-health`, `queue-status`, `phase-3-validate` | Operations must not be hand-typed `docker` commands                                                              | `deployment-runbook.md` |
+The distinction the tally is making: a test that ran and passed, a test that ran and
+proved part of its claim, a test that could have run but did not, and a test that
+cannot run here at all. Collapsing any of those into "PASS" is how a project ends up
+with a webhook feature nobody has ever called.
 
-The Phase 2 configuration was not merely extended — it was corrected. The audit
-found that the worker had been given credentials it never reads, and that every
-container was unbounded.
+## B. Infrastructure delivered
 
-## C. Execution evidence (the part that Phase 2 could not show)
+**App role.** `ap-app` runs `AP_CONTAINER_TYPE=APP` — no embedded worker. Static
+address `10.213.248.10` on `activepieces-backend`; internal listener on port 80,
+published to `127.0.0.1:8080` only. Memory 2 GiB, 2.0 CPUs, 4096 pids.
 
-| Claim                                              | Observation                                                                                                                      |
-| -------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------- |
-| A webhook produces a worker-executed run           | `POST` returned `200` in 105 ms; run settled `SUCCEEDED` with the posted payload in the step output                              |
-| A scheduled trigger produces a worker-executed run | Published a 1-minute schedule; first run settled after **73 s with no HTTP request**; log artifact read back from object storage |
-| The least-privilege worker executes                | Code step ran with only 13 environment variables present                                                                         |
-| Ingress behind TLS executes                        | Payload posted over **TLSv1.3** through the proxy arrived in the executed step                                                   |
-| Every accepted burst request was accounted for     | 6 concurrent webhooks → 6 settled runs, none lost                                                                                |
-| Schedules are durable                              | Dispatch resumed after an app restart with no manual intervention                                                                |
+**Worker role.** `activepieces-worker-N` from the same pinned image,
+`AP_CONTAINER_TYPE=WORKER`, `AP_FRONTEND_URL=http://app`, authenticated with a
+signed worker token, no static IP (which is what makes `--scale` possible), no
+published ports. 1 replica by default, cap 3. 2 GiB, 1.0 CPU, 1024 pids, 65536 fds.
+`AP_WORKER_CONCURRENCY=1`: one flow at a time, because concurrency above one turns a
+per-flow memory problem into a per-worker outage.
 
-## D. Isolation and security
+**Queue.** Activepieces' own BullMQ queue in `ap-redis` (384 MiB, authenticated,
+loopback-only). No competing queue was introduced, and no tooling writes to it.
 
-- Worker credential surface reduced from "everything" to one signed token. The
-  suite asserts the exact `AP_*` set, so an accidental re-addition fails CI.
-- Token enforcement proven three ways: no token → process refuses to start;
-  malformed token → no authenticated session; token signed by another secret → no
-  authenticated session. The decisive assertion is the _absence_ of an
-  authenticated Socket.IO session, not the presence of an error message.
-- SSRF protection left at `STRICT` with a one-host exemption. The Phase 2
-  dead-loop (all runs `INTERNAL_ERROR` while every health signal was green) is
-  documented as the failure this decision exists to prevent, with a diagnosis order.
-- Nothing was weakened to make a row green: no allow-list widening, no permissive
-  network mode, no disabled certificate verification, no `insecure` flag anywhere.
-- **Accepted risk, stated plainly:** token rotation is not revocation. The pinned
-  release verifies signature and claims and looks up nothing, so a leaked worker
-  token stays valid until `AP_JWT_SECRET` rotates — which invalidates all user
-  sessions. Mitigated by the reduced blast radius, by keeping the token out of logs
-  (asserted), and by documenting the maintenance-window rotation procedure.
+**PostgreSQL / object storage.** Unchanged from Phase 2: `ap-postgres` is the
+platform's only database and the worker holds no credential for it; run logs go to
+`ap-object-storage` and the worker holds no S3 credential either — the app writes
+them.
 
-## E. Reliability and recovery
+**Ingress.** `infra/activepieces/ingress/` runs Caddy 2.10.2 (pinned by digest) in
+its own Compose project, terminating TLS and proxying to `app:80` over
+`activepieces-backend`. Published only on `127.0.0.1:8443`. **Status: local CA,
+verified. Public DNS/TLS: BLOCKED (ADR-009).**
 
-| Failure                        | Recovery                                             | Verified |
-| ------------------------------ | ---------------------------------------------------- | -------- |
-| Worker process crash           | restart policy returns it; `RestartCount` increments | yes      |
-| Worker stopped deliberately    | SIGTERM path runs; tier heals through Compose        | yes      |
-| Worker restarted               | rejoins registry with no data change                 | yes      |
-| Worker removed                 | survivor serves the pool                             | yes      |
-| App restarted                  | schedules resume dispatching                         | yes      |
-| Bad/absent token               | worker cannot start or authenticate                  | yes      |
-| Redis/PostgreSQL unavailable   | not re-run under Phase 3 load                        | partial  |
-| In-flight work lost on a crash | not exercised                                        | not run  |
-| Flow timeout / sandbox OOM     | not injected                                         | not run  |
+**Network policy.** `AP_NETWORK_MODE=STRICT` with `AP_SSRF_ALLOW_LIST=10.213.248.10`
+— one literal host, not a subnet. The validator refuses anything wider than `/29`
+and refuses `STRICT` with an empty list.
 
-Two mistakes were made and are recorded so they are not repeated: `docker kill`
-marks a container as manually stopped, so the restart policy correctly does _not_
-fire (kill the node child instead); and the kernel does not deliver SIGKILL to a
-namespace's init, so `kill -9 1` inside a container is a silent no-op.
+**Monitoring.** `worker-health.mjs` (three stages, ending in the app's own registry),
+`queue-status.mjs` (read-only counters plus backlog age), `ap:health`,
+`phase-3-validate.mjs` (the gate). No external monitoring system, no alert
+destination — see G.
 
-## F. Observability and operations
+## C. Real execution evidence
 
-Verified and scripted: worker readiness (container health **and** registry
-registration), queue depth **and** oldest-waiting age, execution smoke, webhook
-smoke, schedule smoke, and a single gate (`pnpm ap:phase3:validate`) that runs them
-in dependency order and ends with a real execution.
+Every row below is a run that happened, read back from the platform.
 
-Not available, and not faked: metrics endpoint, alert delivery, distributed
-tracing, log aggregation, and automatic request→run correlation. Correlation is
-manual (flow id + time window). `observability.md` §7 lists each gap with what
-obtaining it would require.
+| Trigger                  | Flow / test         | What was observed                                                                                | Result      |
+| ------------------------ | ------------------- | ------------------------------------------------------------------------------------------------ | ----------- |
+| API test-step (manual)   | worker P3-029       | Code step executed on the least-privilege worker                                                 | `SUCCEEDED` |
+| Webhook                  | webhook P3-077…079  | 200 in ~105 ms; worker ran the flow; posted payload present in step output                       | `SUCCEEDED` |
+| Webhook + TLS edge       | ingress P3-072      | TLSv1.3 through the proxy; payload `via: caddy` in step output                                   | `SUCCEEDED` |
+| Webhook, multi-step      | execution P3-030    | step_1 20 → 40, step_2 40 → 41, in order                                                         | `SUCCEEDED` |
+| Schedule (1 min)         | schedule P3-089/090 | first run **73 s after publish, with no HTTP request**; log artifact re-read from object storage | `SUCCEEDED` |
+| Webhook burst ×6         | webhook P3-084      | 6 accepted → 6 executed, none lost                                                               | `SUCCEEDED` |
+| Webhook burst ×8, 1 slot | queue P3-063        | all 8 queued; worker memory bounded; all 8 executed                                              | `SUCCEEDED` |
 
-## G. Blocked items — owner action required
+Queue wait and duration are recorded per run in `capacity-and-benchmark.md` §3 with
+their sample sizes. Run and flow identifiers are visible in the platform's run
+history; the tests that produce them are named above so the evidence can be
+recreated rather than trusted.
 
-These are external dependencies, not engineering tasks. Each is BLOCKED, not PASS.
+Log retrieval is proven twice — Phase 2's object-storage round trip and Phase 3's
+scheduled-run artifact — because after removing every storage credential from the
+worker, "logs still work" is a claim that needs re-testing, not inheriting.
 
-| #   | Blocked                                                | Needs                                                                                                                                       |
-| --- | ------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------- |
-| 1   | Public DNS name for webhook ingress                    | A domain/subdomain plus DNS `A`/`AAAA` control                                                                                              |
-| 2   | Publicly trusted TLS certificate                       | An ACME account or a purchased certificate                                                                                                  |
-| 3   | Verification from an external client over the internet | A publicly reachable host (this is a workstation)                                                                                           |
-| 4   | Certificate renewal                                    | Depends on 1 and 2                                                                                                                          |
-| 5   | Alert delivery                                         | An alert destination                                                                                                                        |
-| 6   | CI execution of the suite                              | A Git remote for this repository                                                                                                            |
-| 7   | Commercial entitlement / plan limits                   | Owner decision — the free plan refuses a second team project (`402 FEATURE_DISABLED`), which is a licensing boundary recorded since Phase 2 |
+## D. Security verification
 
-## H. Gate verdicts
+| Control                                    | Outcome                                                                                         |
+| ------------------------------------------ | ----------------------------------------------------------------------------------------------- |
+| `require('fs')`                            | denied (P3-103)                                                                                 |
+| filesystem write                           | denied (P3-105)                                                                                 |
+| `process.env`                              | unavailable; no secret in output (P3-106)                                                       |
+| `169.254.169.254`                          | denied (P3-108)                                                                                 |
+| `postgres:5432`                            | denied (P3-110)                                                                                 |
+| Redis endpoint                             | denied (P3-111)                                                                                 |
+| private IPv4 (the exempt app address)      | still denied from flow code (P3-114)                                                            |
+| worker token in logs                       | absent (P3-020)                                                                                 |
+| missing / malformed / foreign-signed token | all rejected (P3-017…019)                                                                       |
+| worker credential surface                  | no DB, Redis, S3, encryption or JWT secret (P3-024…026)                                         |
+| container hardening                        | non-root, `cap_drop: ALL`, no socket, no host mounts                                            |
+| public ports                               | none. Everything is loopback-published; only the ingress port is bound, and only on `127.0.0.1` |
 
-Verdicts use exactly three values. Nothing is upgraded to PASS because the
-surrounding work is good.
+Residual risks, accepted and documented in `security-review.md` §3:
 
-| Gate  | Scope                                                                 | Verdict     | Basis                                                                                                                                                     |
-| ----- | --------------------------------------------------------------------- | ----------- | --------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **A** | Separate app and worker roles, supported worker auth, least privilege | **PASS**    | P3-001…P3-030; exact environment assertion; three token-rejection proofs                                                                                  |
-| **B** | Horizontal worker scaling                                             | **PASS**    | 1→2→3→1 replicas, slots = replicas × concurrency, cap enforced, drain and crash recovery                                                                  |
-| **C** | Queue depth, age and throughput observability                         | **PASS**    | Read-only counters, oldest-age thresholds, burst accounting; sustained saturation NOT RUN                                                                 |
-| **D** | Explicit CPU, memory, disk, process and time limits                   | **PASS**    | Per-service limits, KB-denominated sandbox ceiling, pids/nofile limits, documented arithmetic; fault injection for OOM/timeout NOT RUN                    |
-| **E** | Preserved sandbox and strict egress                                   | **PASS**    | Four Phase 2 denials still deny; `STRICT` with a one-host exemption; validation refuses wider entries                                                     |
-| **F** | Documented and tested failure recovery                                | **PASS**    | Six recovery paths verified by killing things; Redis/DB outage and in-flight loss PARTIAL/NOT RUN and labelled as such                                    |
-| **G** | Public HTTPS webhook ingress with real trigger→worker runs            | **BLOCKED** | Trigger→worker execution and the TLS forwarding chain are VERIFIED locally; public DNS, trusted certificate and external client are BLOCKED (G1–G4 above) |
-| **H** | Correlatable logs and operational runbooks                            | **PASS**    | Deployment, rollback and failure-recovery runbooks; correlation is manual and documented as such                                                          |
-| **I** | Phase 2 regression intact; 180-row evidence matrix                    | **PASS**    | 90/90 Phase 2 tests pass unmodified; matrix in `test-results.md` with VERIFIED/PARTIAL/NOT RUN/BLOCKED per row                                            |
+1. **Rotation is not revocation.** 0.95.0 verifies a worker token's signature and
+   claims and looks nothing up, so a leaked token stays valid until `AP_JWT_SECRET`
+   rotates — which also invalidates every user session. Mitigated by the reduced
+   blast radius and the maintenance-window procedure.
+2. **The SSRF exemption is shared.** The one-host allowance exists for the worker's
+   callback and is evaluated by the same guard as flow egress. P3-114 proves flow
+   code still cannot reach that host, but the mechanism is a shared list, not two
+   separate boundaries — this is the limitation ADR-008 records.
+3. **No infrastructure-level egress control.** The in-process guard is the only
+   boundary; there is no host firewall or egress gateway (P3-121 NOT RUN).
+4. **No image scan** (P3-136 PARTIAL): the image is pinned by digest and no scanner
+   is installed, and adding one silently would be an unapproved dependency.
 
-**Phase 3 is complete except for Gate G, which cannot be completed on this
-machine.** It is reported BLOCKED rather than passed, and the path to unblock it is
-seven concrete owner actions, not an engineering backlog.
+## E. Performance and reliability
 
-## Files delivered
+Capacity model: `slots = replicas × AP_WORKER_CONCURRENCY`, measured from the app's
+registry, not assumed. One worker with one slot was the default for every
+backlog measurement so the numbers mean something.
 
-- Decisions: `architecture-decisions/ADR-007-worker-topology.md`, `ADR-008-network-callback-boundary.md`, `ADR-009-public-ingress-and-tls.md`, `ADR-010-capacity-and-concurrency.md`
-- Design: `architecture.md`, `worker-topology.md`, `network-boundaries.md`, `capacity-and-benchmark.md`, `webhook-ingress.md`, `scheduling.md`
-- Operations: `failure-recovery.md`, `observability.md`, `security-review.md`, `deployment-runbook.md`, `rollback-runbook.md`
-- Process: `pre-implementation-audit.md`, `test-plan.md`, `test-results.md`, this report
-- Code: worker least-privilege topology and limits (`infra/activepieces/compose.yaml`), worker token minting/validation (`scripts/lib/worker-token.mjs`, `scripts/worker-token.mjs`), worker lifecycle scripts (`worker-up`, `worker-scale`, `worker-drain`, `worker-health`), queue introspection (`queue-status.mjs`), the Phase 3 gate (`phase-3-validate.mjs`), TLS ingress (`ingress/Caddyfile`, `ingress/compose.yaml`, `ingress/ingress.mjs`)
-- Tests: `tests/phase3/worker.test.ts` (15), `scaling.test.ts` (12), `webhook.test.ts` (7), `schedule.test.ts` (6), `ingress.test.ts` (6); shared helpers in `tests/activepieces/support/execution.ts`
+Measured on this host (6 CPUs / 7.756 GiB available to Docker; sample sizes in
+`capacity-and-benchmark.md`): idle stack ≈ 1.75 GiB, of which the worker is ≈ 0.5 GiB;
+a short flow settles within a minute on an idle tier; a multi-step flow is measurably
+slower than a single-step flow; a six-delivery burst on one slot drains without
+manual intervention; worker memory stays bounded under burst because backlog lives
+in Redis, not in the worker's heap.
 
-## What the next phase should know
+Recovery, per injected fault:
 
-1. Gate G is one domain and one certificate away from PASS — the code path is
-   already verified behind TLS.
-2. `authType` must be set to `header` or `hmac` on any internet-facing webhook
-   flow before it goes public. The default is `none`.
-3. If runs fail with `INTERNAL_ERROR` while everything looks healthy, read
-   `failure-recovery.md` §3 before touching anything else.
-4. Do not raise `AP_WORKER_CONCURRENCY`. Add replicas. The memory arithmetic is in
-   ADR-010.
+| Fault                                           | Behavior                                                                        | Status                                                                                                       |
+| ----------------------------------------------- | ------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------ |
+| worker node process crashed mid-run             | restart policy returns it; run reaches a terminal state; queue releases the job | verified                                                                                                     |
+| worker stopped via Compose                      | SIGTERM path; container exits; tier heals                                       | verified                                                                                                     |
+| worker restarted                                | rejoins the registry, no data change                                            | verified                                                                                                     |
+| one of two workers drained                      | survivor executes                                                               | verified                                                                                                     |
+| app restarted during a run                      | run terminal; tier usable afterwards                                            | verified                                                                                                     |
+| Redis / PostgreSQL / object storage interrupted | —                                                                               | NOT RUN — needs a disposable stack; restarting them under the owner's other running stack is not a safe test |
+| in-flight work on a crashed worker replayed     | observed one delivery → one run, but replay after a crash not isolated          | PARTIAL                                                                                                      |
+
+The honest statement of durability: 0.95.0 does not provide exactly-once execution,
+and `failure-recovery.md` §4 says so with the external-side-effect consequence
+spelled out.
+
+## F. Test results
+
+The full 180-ID matrix is `test-results.md`, with status, evidence and reason per
+row, grouped exactly as the brief groups them (A preflight, B worker
+startup/auth/readiness, C execution, D lifecycle, E queue, F webhook/HTTPS, G
+scheduling, H sandbox/network, I container/resource, J recovery, K observability,
+L load, M deployment/CI).
+
+Suites: `tests/activepieces/` (Phase 2, 90 tests), `tests/workers/`,
+`tests/execution/`, `tests/queues/`, `tests/webhooks/`, `tests/schedules/`,
+`tests/security/`, `tests/recovery/`, `tests/load/`.
+
+Three tests had to be rewritten during this phase because they measured the wrong
+thing, and each rewrite is recorded where it happened: P3-061's concurrency (BullMQ
+counts a job active at handover, not at execution), P3-058's queue age (transient
+statuses are not reliably sampleable; the wait derived from start times is), and
+P3-067's read-only check (an exact equality on a churning keyspace is not a valid
+expectation). None was weakened to pass — each was replaced with a measurement that
+supports the claim.
+
+## G. Known limitations and external decisions
+
+| Item                                            | State                                                                | Owner action                                                                     |
+| ----------------------------------------------- | -------------------------------------------------------------------- | -------------------------------------------------------------------------------- |
+| Public staging hostname + DNS control           | **BLOCKED**                                                          | Supply a domain/subdomain and DNS `A`/`AAAA` access                              |
+| TLS certificate + renewal                       | **BLOCKED**                                                          | Supply an ACME account or a certificate; then P3-072/073/074/164 become testable |
+| External-client webhook verification            | **BLOCKED**                                                          | Requires a publicly reachable host; this is a workstation                        |
+| Alert destination                               | **BLOCKED**                                                          | Every alert rule exists as a script that exits non-zero; nothing receives it     |
+| Git remote + CI runner                          | **BLOCKED**                                                          | Supply a remote; the workflow files and local commands are ready                 |
+| Rate limiting / WAF at the edge                 | N/A here                                                             | Belongs to the public edge (P3-083)                                              |
+| Activepieces second team project                | Refused: `402 FEATURE_DISABLED` on the free plan                     | Licensing decision, not worked around                                            |
+| `ee` code in a commercial SaaS                  | Unresolved                                                           | Requires vendor confirmation; not assumed                                        |
+| Code steps: no network/filesystem/env           | Unchanged and re-verified                                            | A product decision, not a bug to fix                                             |
+| Webhook `authType`                              | Supported (`none`/`basic`/`header`/`hmac`) but **default is `none`** | Set `header` or `hmac` on any internet-facing flow before Gate E closes          |
+| Schedule DST / missed-run / local-hour firing   | NOT RUN                                                              | Needs a controlled clock or a multi-day window                                   |
+| Redis/PostgreSQL/object-storage outage recovery | NOT RUN                                                              | Needs a disposable stack                                                         |
+
+## H. Phase 3 acceptance decision
+
+| Gate  | Scope                        | Verdict     | Basis                                                                                                                                                                                                                                       |
+| ----- | ---------------------------- | ----------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **A** | Baseline preserved           | **PASS**    | 90/90 Phase 2 tests pass; 0.95.0 pinned by tag and digest; backup/restore, S3, encryption-key rejection and corrupted-archive protection all re-run                                                                                         |
+| **B** | Real worker execution        | **PASS**    | Dedicated worker executes real flows; least-privilege environment asserted exactly; progress/results land; logs retrievable from object storage                                                                                             |
+| **C** | Worker lifecycle and scaling | **PASS**    | start/ready/execute/drain/restart/rejoin all observed; replicas 1→2→3→1 with slot arithmetic read from the registry; cap and zero-replica refusal enforced                                                                                  |
+| **D** | Queue and backpressure       | **PASS**    | Depth and wait age observable; over-capacity work queues and drains unattended; failure/retry semantics documented from tests                                                                                                               |
+| **E** | Public HTTPS and webhook     | **BLOCKED** | Trigger→worker execution and the TLS forwarding chain are verified locally (TLSv1.3, verified chain, untrusted client refused). Public DNS, publicly-trusted certificate, external internet client and renewal are all absent               |
+| **F** | Scheduled triggers           | **PASS**    | A real scheduled run executes on a worker with no HTTP request; survives an app restart; disable/re-enable honoured; dispatch lag measured at 73 s. DST, missed-run and local-hour firing are NOT RUN and listed as such                    |
+| **G** | Security                     | **PASS**    | All Phase 2 denials still deny, re-proven in Phase 3; `STRICT` retained with a one-host exemption; no broad CIDR; no public DB/Redis/worker/Docker ports; hardening and limits verified. Residual risks above are medium/low and documented |
+| **H** | Observability and operations | **PASS**    | Worker and queue health visible; backlog alert thresholds fire and clear; logs redacted; deploy, scale, drain and rollback runbooks exist; a failure/recovery exercise is evidenced                                                         |
+| **I** | Reproducibility and handover | **PASS**    | Suites repeatable; clean `down -v` rebuild documented and performed; config validation passes; all 180 IDs reported; no Phase 4 work started                                                                                                |
+
+**Phase 4 may begin, with one constraint:** nothing customer-facing may depend on
+public webhook ingress until Gate E closes. Gate E is blocked on resources only the
+owner can supply, and the code path behind it is already verified — so closing it is
+a matter of a domain, a certificate and a public host, not of engineering.
+
+No gate was failed. No gate was passed by assuming.

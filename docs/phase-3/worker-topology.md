@@ -53,7 +53,7 @@ a capacity event. That property is what makes the rolling operations in §6 safe
 ## 3. Worker configuration (the entire credential surface)
 
 The worker's Activepieces-owned variables, asserted exactly by
-`tests/phase3/worker.test.ts` (P3-024):
+`tests/workers/worker.test.ts` (P3-024):
 
 ```
 AP_CONTAINER_TYPE=WORKER     AP_ENVIRONMENT            AP_WORKER_CONCURRENCY
@@ -129,7 +129,7 @@ replicas × concurrency in `P3-015`, `P3-041`, `P3-042`, `P3-043`.
 container whose memory limit is set for one (ADR-010). **Scale replicas, not
 concurrency.**
 
-## 6. Lifecycle operations (all exercised by `tests/phase3/scaling.test.ts`)
+## 6. Lifecycle operations (all exercised by `tests/workers/lifecycle.test.ts`)
 
 | Operation             | Command                        | Verified behaviour                                                              |
 | --------------------- | ------------------------------ | ------------------------------------------------------------------------------- |

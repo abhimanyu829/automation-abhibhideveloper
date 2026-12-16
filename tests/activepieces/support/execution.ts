@@ -10,7 +10,7 @@
 
 import { execFileSync } from 'node:child_process';
 
-import { api, compose, envValue, operatorToken, validationProjectId } from './deployment';
+import { api, apiBase, compose, envValue, operatorToken, validationProjectId } from './deployment';
 
 const COMPOSE = ['-f', 'infra/activepieces/compose.yaml'];
 
@@ -43,6 +43,7 @@ async function addCodeAction(
   flowId: string,
   code: string,
   input: Record<string, unknown> = {},
+  options: { name?: string; parentStep?: string } = {},
 ): Promise<void> {
   const token = await operatorToken();
   const response = await api('POST', `/flows/${flowId}`, {
@@ -50,10 +51,10 @@ async function addCodeAction(
     body: {
       type: 'ADD_ACTION',
       request: {
-        parentStep: 'trigger',
+        parentStep: options.parentStep ?? 'trigger',
         stepLocationRelativeToParent: 'AFTER',
         action: {
-          name: 'step_1',
+          name: options.name ?? 'step_1',
           valid: true,
           displayName: 'Code',
           type: 'CODE',
@@ -145,6 +146,12 @@ export async function createWebhookFlow(
     code?: string;
     /** Step input mapping; defaults to passing the webhook body through. */
     input?: Record<string, unknown>;
+    /**
+     * Additional steps appended after `step_1`, each one running after its
+     * predecessor. Used to prove multi-step ordering inside one run rather than
+     * a single step in isolation.
+     */
+    extraSteps?: { code: string; input?: Record<string, unknown> }[];
   } = {},
 ): Promise<TriggeredFlow> {
   const flowId = await createFlow(displayName);
@@ -159,6 +166,14 @@ export async function createWebhookFlow(
       method: '{{trigger.output.method}}',
     },
   );
+
+  let parent = 'step_1';
+  for (const [index, step] of (options.extraSteps ?? []).entries()) {
+    const name = `step_${index + 2}`;
+    await addCodeAction(flowId, step.code, step.input ?? {}, { name, parentStep: parent });
+    parent = name;
+  }
+
   await updateTrigger(flowId, {
     pieceName: '@activepieces/piece-webhook',
     pieceVersion: '0.2.1',
@@ -442,26 +457,48 @@ export function queueCounters(): QueueCounters {
     .filter((line) => line !== '');
 
   let oldestScore = 0;
+  const now = Date.now();
   for (const key of keys) {
     counters.keysScanned += 1;
-    if (key.endsWith(':wait') || key.endsWith(':paused')) {
+    const state = key.slice(key.lastIndexOf(':') + 1);
+    const queuePrefix = key.slice(0, key.lastIndexOf(':'));
+
+    if (state === 'wait' || state === 'paused') {
       counters.waiting += Number(redisCli(['llen', key]).trim() || '0');
-      for (const entry of redisCli(['lrange', key, '0', '-1']).split(/\r?\n/)) {
-        const jobId = entry.trim();
-        if (jobId === '') continue;
-        const timestamp = Number(
-          redisCli(['hget', `bull:${key.split(':')[1]}:${jobId}`, 'timestamp']).trim(),
-        );
+      const jobIds = redisCli(['lrange', key, '0', '-1'])
+        .split(/\r?\n/)
+        .map((entry) => entry.trim())
+        .filter((entry) => entry !== '');
+      for (const jobId of jobIds) {
+        const timestamp = Number(redisCli(['hget', `${queuePrefix}:${jobId}`, 'timestamp']).trim());
         if (Number.isFinite(timestamp) && timestamp > 0) {
-          const age = Date.now() - timestamp;
+          const age = now - timestamp;
           if (age > counters.oldestWaitingAgeMs) counters.oldestWaitingAgeMs = age;
           if (oldestScore === 0 || timestamp < oldestScore) oldestScore = timestamp;
         }
       }
+    } else if (state === 'delayed' || state === 'prioritized') {
+      counters.delayed += Number(redisCli(['zcard', key]).trim() || '0');
+
+      // Activepieces parks a run that is waiting for a free worker slot in the
+      // delayed set, so "delayed" here is not the same as "scheduled for later".
+      // The zset score is the due time: an entry that is already due is backlog,
+      // and how long it has been overdue is exactly the queue-wait age. Entries
+      // still in the future are deliberate scheduling (a poller's next tick) and
+      // must not be counted, or a five-minute poller would report a five-minute
+      // backlog on an idle system.
+      const scored = redisCli(['zrange', key, '0', '-1', 'withscores'])
+        .split(/\r?\n/)
+        .map((entry) => entry.trim())
+        .filter((entry) => entry !== '');
+      for (let index = 0; index + 1 < scored.length; index += 2) {
+        const dueAt = Number(scored[index + 1]);
+        if (!Number.isFinite(dueAt) || dueAt > now + 5_000) continue;
+        const overdue = now - dueAt;
+        if (overdue > counters.oldestWaitingAgeMs) counters.oldestWaitingAgeMs = overdue;
+      }
     } else if (key.endsWith(':active')) {
       counters.active += Number(redisCli(['llen', key]).trim() || '0');
-    } else if (key.endsWith(':delayed') || key.endsWith(':prioritized')) {
-      counters.delayed += Number(redisCli(['zcard', key]).trim() || '0');
     } else if (key.endsWith(':failed')) {
       counters.failed += Number(redisCli(['zcard', key]).trim() || '0');
     } else if (key.endsWith(':completed')) {
@@ -474,4 +511,180 @@ export function queueCounters(): QueueCounters {
 /** Container logs for one service, for asserting worker/queue behaviour. */
 export function composeLogs(service: string, tail = 200): string {
   return compose([...COMPOSE, 'logs', '--no-color', '--tail', String(tail), service]).stdout;
+}
+
+// ── Execution backlog, measured from runs ───────────────────────────────────
+
+export interface RunQueueSnapshot {
+  readonly queued: number;
+  readonly running: number;
+  readonly oldestQueuedAgeMs: number;
+}
+
+/**
+ * How much *execution* work is waiting, read from the run records.
+ *
+ * This exists because the raw BullMQ counters do not answer that question.
+ * Measured on 0.95.0: with one worker at concurrency 1 and three deliveries in
+ * flight, `bull:*:active` held three entries — the queue marks a job active while
+ * the dispatcher hands it over a socket, well before an engine runs it. Reporting
+ * that as "three concurrent executions" would be wrong, and building the
+ * concurrency assertion on it (as the first version of this suite did) produced a
+ * failure that was the metric's fault, not the platform's.
+ *
+ * A run's own status is unambiguous: QUEUED means waiting for a slot, RUNNING
+ * means executing. That is what an operator wants to know.
+ */
+export async function runQueueSnapshot(flowId: string, sinceMs = 0): Promise<RunQueueSnapshot> {
+  const runs = (await listRuns(flowId)).filter((run) => {
+    const started = run.startTime === undefined ? Date.now() : Date.parse(run.startTime);
+    return Number.isNaN(started) || started >= sinceMs;
+  });
+
+  let queued = 0;
+  let running = 0;
+  let oldestQueuedAgeMs = 0;
+  const now = Date.now();
+
+  for (const run of runs) {
+    if (run.status === 'QUEUED') {
+      queued += 1;
+      const started = run.startTime === undefined ? now : Date.parse(run.startTime);
+      if (!Number.isNaN(started)) {
+        oldestQueuedAgeMs = Math.max(oldestQueuedAgeMs, now - started);
+      }
+    } else if (run.status === 'RUNNING') {
+      running += 1;
+    }
+  }
+
+  return { queued, running, oldestQueuedAgeMs };
+}
+
+// ── Operations and load helpers ─────────────────────────────────────────────
+
+/**
+ * A Code step that burns CPU without touching the network, the filesystem or the
+ * environment — the only kind of slow step the sandbox permits.
+ *
+ * Backlog tests need runs that overlap so that queue depth becomes observable.
+ * Sleeping is not available in the sandbox, but arithmetic is, so the delay is
+ * spent in a loop that the sandbox's own time limit still bounds.
+ */
+export function burnCode(iterations = 8_000_000): string {
+  return `export const code = async (inputs) => {
+  let acc = 0;
+  for (let i = 0; i < ${iterations}; i += 1) acc = (acc + i) % 1000003;
+  return { ok: true, acc, marker: inputs.marker ?? null };
+};`;
+}
+
+/** Scale the worker tier with the project's own script (never raw `docker compose`). */
+export function scaleWorkers(replicas: number): void {
+  execFileSync('node', ['infra/activepieces/scripts/worker-scale.mjs', String(replicas)], {
+    stdio: 'pipe',
+    timeout: 120_000,
+  });
+}
+
+/** Wait until the platform reports `expected` execution slots. */
+export async function waitForSlots(expected: number, timeoutMs = 180_000): Promise<number> {
+  const deadline = Date.now() + timeoutMs;
+  let observed = -1;
+  while (Date.now() < deadline) {
+    try {
+      observed = await totalSlots();
+      if (observed === expected) return observed;
+    } catch {
+      // Registry reads fail while a worker is connecting; keep waiting.
+      observed = -1;
+    }
+    await new Promise((resolve) => setTimeout(resolve, 2_000));
+  }
+  return observed;
+}
+
+/** Wait until `expected` worker containers report healthy. */
+export async function waitForHealthyWorkers(
+  expected: number,
+  timeoutMs = 240_000,
+): Promise<number> {
+  const deadline = Date.now() + timeoutMs;
+  let healthy = 0;
+  while (Date.now() < deadline) {
+    const names = workerContainers();
+    healthy = names.filter((name) => {
+      const status = execFileSync(
+        'docker',
+        ['inspect', name, '--format', '{{.State.Health.Status}}'],
+        { encoding: 'utf8' },
+      ).trim();
+      return status === 'healthy';
+    }).length;
+    if (healthy >= expected) return healthy;
+    await new Promise((resolve) => setTimeout(resolve, 2_000));
+  }
+  return healthy;
+}
+
+/**
+ * Deliver a webhook the way an external caller would: a plain JSON POST to the
+ * app. Returns the status code and how long the app took to accept it, because
+ * the acceptance latency is the trigger-side response budget (P3-084).
+ */
+export async function postWebhook(
+  webhookPath: string,
+  body: unknown = { via: 'test' },
+): Promise<{ status: number; durationMs: number; text: string }> {
+  const startedAt = Date.now();
+  const response = await fetch(`${apiBase()}${webhookPath}`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify(body),
+  });
+  const text = await response.text();
+  return { status: response.status, durationMs: Date.now() - startedAt, text };
+}
+
+/** One container's live CPU and memory as Docker reports them. */
+export function containerUsage(container: string): {
+  cpuPercent: number;
+  memoryMiB: number;
+} {
+  const raw = execFileSync(
+    'docker',
+    ['stats', '--no-stream', '--format', '{{json .}}', container],
+    {
+      encoding: 'utf8',
+    },
+  );
+  const parsed = JSON.parse(raw) as { CPUPerc?: string; MemUsage?: string };
+  const cpuPercent = Number((parsed.CPUPerc ?? '0%').replace('%', ''));
+  return { cpuPercent, memoryMiB: parseDockerSize(parsed.MemUsage ?? '0MiB') };
+}
+
+/**
+ * Docker reports sizes with a unit suffix that changes with magnitude
+ * (`512.3MiB`, `1.84GiB`). Stripping non-digits — the first thing I tried — reads
+ * 1.84 GiB as "1.84" or as "1840" depending on the string, and reported a worker
+ * using 3 GiB of a 2 GiB limit. Parse the unit.
+ */
+export function parseDockerSize(raw: string): number {
+  const text = raw.split('/')[0].trim();
+  const match = /^([\d.]+)\s*([KMGT]?i?B)$/i.exec(text);
+  if (!match) return Number.NaN;
+  const value = Number(match[1]);
+  const unit = match[2].toUpperCase();
+  const factor: Record<string, number> = {
+    B: 1 / (1024 * 1024),
+    KB: 1 / 1024,
+    KIB: 1 / 1024,
+    MB: 1,
+    MIB: 1,
+    GB: 1024,
+    GIB: 1024,
+    TB: 1024 * 1024,
+    TIB: 1024 * 1024,
+  };
+  return value * (factor[unit] ?? Number.NaN);
 }

@@ -177,7 +177,11 @@ describe('worker readiness and identity (P3-013, P3-014, P3-015, P3-016)', () =>
   });
 
   it('P3-032 the worker connected to the app over the internal address, not localhost', () => {
-    const logs = composeLogs('worker', 300);
+    // The start-up banner is at the top of the container's log, and a tail of a
+    // few hundred lines is all job chatter once the suite has been running. The
+    // claim is about how the worker was configured at boot, so look back far
+    // enough to include boot.
+    const logs = composeLogs('worker', 50_000);
     expect(logs).toContain('"apiUrl":"http://app/api/"');
     expect(logs).toContain('Connected to API server via Socket.IO');
   });

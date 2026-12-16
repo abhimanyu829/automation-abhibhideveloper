@@ -4,7 +4,7 @@
 - **Date:** 2026-12-15
 - **Phase:** 3
 - **Amends:** the Phase 2 SSRF decision (strict mode plus a pinned allow-list)
-- **Evidence:** `docs/phase-2/security-model.md`, `infra/activepieces/scripts/validate-config.mjs`, `tests/activepieces/platform.test.ts` (P2-SEC-002/004/006/007), `tests/phase3/worker.test.ts`
+- **Evidence:** `docs/phase-2/security-model.md`, `infra/activepieces/scripts/validate-config.mjs`, `tests/activepieces/platform.test.ts` (P2-SEC-002/004/006/007), `tests/workers/worker.test.ts`
 
 ## Context
 

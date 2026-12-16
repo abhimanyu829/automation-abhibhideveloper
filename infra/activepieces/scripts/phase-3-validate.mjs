@@ -49,7 +49,7 @@ const steps = [
       'run',
       '--config',
       join(REPO_ROOT, 'tests/vitest.activepieces.config.ts'),
-      join(REPO_ROOT, 'tests/phase3/worker.test.ts'),
+      join(REPO_ROOT, 'tests/workers/worker.test.ts'),
       '-t',
       'P3-029',
     ],

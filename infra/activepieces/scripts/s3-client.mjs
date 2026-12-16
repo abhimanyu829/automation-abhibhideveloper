@@ -139,13 +139,58 @@ export function createS3Client(config) {
       const response = await signedRequest('DELETE', `/${bucket}/${key}`);
       return { ok: response.status === 204 || response.status === 200, status: response.status };
     },
-    async listObjects(bucket) {
-      const response = await signedRequest('GET', `/${bucket}`, { query: 'list-type=2' });
-      return {
-        ok: response.status === 200,
-        status: response.status,
-        body: response.body.toString('utf8'),
-      };
+    /**
+     * List a bucket, following continuation tokens.
+     *
+     * A single GET returns at most 1000 keys, and this bucket accumulated more
+     * than that during the Phase 3 test runs — at which point a run log that
+     * existed became "missing" to any caller that listed only the first page.
+     * That is a nastier failure than a plain error, so the pagination lives here
+     * rather than in each caller.
+     *
+     * `body` is the concatenation of every page's XML, which keeps existing
+     * callers working; `keys` is the same information already parsed.
+     */
+    async listObjects(bucket, options = {}) {
+      const pages = [];
+      const keys = [];
+      let continuationToken;
+      let status = 200;
+
+      for (let page = 0; page < 500; page += 1) {
+        // SigV4 signs the canonical query string, which requires the parameters
+        // sorted by name. Passing them in call order produced a signature that the
+        // server rejected on every page after the first, and the loop then looked
+        // like "the bucket has exactly 1000 objects".
+        const params = [['list-type', '2']];
+        if (options.prefix !== undefined) params.push(['prefix', options.prefix]);
+        if (continuationToken !== undefined) {
+          params.push(['continuation-token', continuationToken]);
+        }
+        const query = params
+          .map(([name, value]) => `${encodeURIComponent(name)}=${encodeURIComponent(value)}`)
+          .sort()
+          .join('&');
+
+        const response = await signedRequest('GET', `/${bucket}`, { query });
+        status = response.status;
+        const pageText = response.body.toString('utf8');
+        pages.push(pageText);
+
+        for (const match of pageText.matchAll(/<Key>([^<]+)<\/Key>/g)) {
+          keys.push(match[1]);
+        }
+
+        const truncated = pageText.includes('<IsTruncated>true</IsTruncated>');
+        const next = /<NextContinuationToken>([^<]+)<\/NextContinuationToken>/.exec(pageText);
+        if (!truncated || next === null) break;
+        // The token arrives URL-encoded and XML-escaped.
+        continuationToken = decodeURIComponent(
+          next[1].replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>'),
+        );
+      }
+
+      return { ok: status === 200, status, body: pages.join(''), keys, pages: pages.length };
     },
     anonymousRequest,
   };
