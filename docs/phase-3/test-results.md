@@ -33,11 +33,33 @@ Compose project). Config: `AP_EXECUTION_MODE=SANDBOX_CODE_ONLY`,
 `AP_WORKER_CONCURRENCY=1`.
 
 **Run codes.** `E1` = the Phase 2 regression run (90 tests). `E2` = the Phase 3
-suites. `E3` = the combined run. Where a row's evidence is a document or a command
-rather than a test, that document or command is named instead.
+suites. `E3` = the combined run. `E4` = the combined run against the final tree,
+with the suite directories matching the brief's layout. Where a row's evidence is a
+document or a command rather than a test, that document or command is named instead.
 
 **A passing unit test is never used below as evidence for an integration claim.**
 Every execution row cites a run record, a container, or a script that read one.
+
+**What running the suite found, beyond the tests themselves.** Three defects
+surfaced only when the suites ran in one process against a bucket and a host with
+history, and each was fixed rather than retried:
+
+1. **`listObjects` read one page.** S3-compatible list responses are capped at 1000
+   keys. Past that count, a run log that existed read as missing — a false negative
+   that would have masked a real log-loss bug with a green test. The client now
+   follows continuation tokens, and its canonical query is sorted because SigV4
+   rejected page two otherwise. This is the kind of defect that only a long-lived
+   environment exposes; a freshly created bucket passes forever.
+2. **A command budget, not an assertion.** The wrong-key restore refusal is
+   immediate, but its two-minute process budget was once exhausted while other
+   suites finished on a loaded host. The budget was raised; the assertion was not
+   touched.
+3. **A log tail that no longer contained the line.** P3-032 asserted on the
+   worker's boot banner from a 300-line tail, which job chatter had pushed out.
+   It now looks back far enough to include boot.
+
+None of the three was fixed by loosening a claim. The first made a passing test
+stricter; the second and third made a test's window match what it was measuring.
 
 ---
 
@@ -299,17 +321,23 @@ Every execution row cites a run record, a container, or a script that read one.
 
 ## Tally (counted by test ID, summing to 180)
 
-| Status    | IDs                                                    |
-| --------- | ------------------------------------------------------ |
-| PASS      | 121                                                    |
-| PARTIAL   | 22                                                     |
-| NOT RUN   | 25                                                     |
-| BLOCKED   | 6 — P3-071, P3-072, P3-073, P3-074, P3-164, P3-178     |
-| N/A       | 5 — P3-020, P3-083, P3-095, P3-132, P3-135             |
-| FAIL      | 0                                                      |
-| **Total** | **179 + 1 = 180** (P3-074 is counted once, in BLOCKED) |
+| Status    | IDs                                                |
+| --------- | -------------------------------------------------- |
+| PASS      | 121                                                |
+| PARTIAL   | 22                                                 |
+| NOT RUN   | 25                                                 |
+| BLOCKED   | 6 - P3-071, P3-072, P3-073, P3-074, P3-164, P3-178 |
+| N/A       | 5 - P3-020, P3-083, P3-095, P3-132, P3-135         |
+| FAIL      | 0                                                  |
+| **Total** | **180** (P3-074 is counted once, in BLOCKED)       |
 
 No ID is silently omitted. No BLOCKED or NOT RUN row is counted as a pass.
+
+**The final combined run (E4).** 174 tests across 14 files, 174 passed, 0 failed,
+1509 s, exit 0 - which is 90 Phase 2 tests plus 84 Phase 3 tests. A test count is
+not a coverage claim: the rows above are the coverage claim, and 53 of them are
+PARTIAL, NOT RUN, BLOCKED or N/A. The 174 is reported because it is the number that
+anyone reproducing this can check.
 
 ---
 

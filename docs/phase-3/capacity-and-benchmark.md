@@ -71,6 +71,19 @@ Single Code step, `POST /sample-data/test-step` path, worker warm:
 | Publish → first scheduled run settled       | **73 s**   | P3-089 (expected: 1-minute trigger + 5 s poll interval) |
 | Run duration cap observed                   | < 1 s      | all Phase 3 runs                                        |
 
+Over six repeated deliveries on one worker (P3-167, run E4), end-to-end settle took
+a **median of 2.1 s** (min 2.1 s, max 2.2 s) — flat, which is what a queue that is
+not accumulating work looks like. Run durations read from the runs themselves
+(`finishTime - startTime`) were 0.2 s for a single-step flow and 0.9 s for the same
+flow with two extra CPU-burning steps (P3-168). Reading durations from the records
+rather than from wall-clock is deliberate: a five-second poll interval hides a
+sub-second difference, and the first version of that test failed for exactly that
+reason.
+
+Four simultaneous flows across two workers settled in 4.6 s (P3-169). Six deliveries
+on a single slot drained in 4.9 s (P3-170). Peak worker CPU during the load window
+was 31% — at this size the worker is waiting on I/O, not burning CPU.
+
 These are small-sample numbers from a workstation, quoted as observations rather
 than as SLA inputs. The scheduling figure is the important one: it confirms the
 trigger is polling-based with a one-minute floor, so "exactly on the minute" is

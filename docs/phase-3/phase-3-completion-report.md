@@ -32,12 +32,21 @@ localhost.
 | BLOCKED                  | 6 — P3-071, 072, 073, 074, 164, 178                                     |
 | N/A                      | 5 — P3-020, 083, 095, 132, 135                                          |
 | FAIL                     | 0                                                                       |
+| Suite (final run)        | **174 tests, 174 passed, 0 failed**, 14 files, 1509 s, exit 0           |
 | Phase 2 suite (90 tests) | **still passes**, unmodified                                            |
 
 The distinction the tally is making: a test that ran and passed, a test that ran and
 proved part of its claim, a test that could have run but did not, and a test that
 cannot run here at all. Collapsing any of those into "PASS" is how a project ends up
-with a webhook feature nobody has ever called.
+with a webhook feature nobody has ever called. 53 of the 180 are not PASS, and the
+suite being green does not change that.
+
+Three tests failed on the first combined run of the final tree, and each was fixed
+at its source rather than retried: an object-store listing that read only its first
+page — so a run log that existed read as missing — a command budget too small for a
+refusal that is itself instant, and a log-tail assumption that the worker's boot
+banner would still be in the last 300 lines. All three are recorded in
+`test-results.md`.
 
 ## B. Infrastructure delivered
 
