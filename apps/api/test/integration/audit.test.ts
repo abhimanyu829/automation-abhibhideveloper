@@ -51,14 +51,18 @@ describe('audit events (P4-AUD)', () => {
   afterAll(async () => {
     const client = await database.connect();
     try {
-      // audit_events has no DELETE policy; the tenant cascade is what removes them.
-      await withTransaction(client, { userId, tenantId }, async (tx) => {
-        await tx.query('delete from tenants where id = $1', [tenantId]);
-      });
-      // Audit rows for a deleted tenant are retained deliberately; clean up by hand as the
-      // owner of the test data so repeated runs do not accumulate.
+      // Deliberately no attempt to delete tenants or audit rows here.
+      //
+      // Neither statement can succeed for the runtime role, and both used to look like they
+      // did: there is no DELETE policy on either table, so under FORCE ROW LEVEL SECURITY a
+      // DELETE matches zero rows instead of raising. Migration 0006 then revoked the DELETE
+      // privilege on audit_events outright, so the same statement now raises 42501. A cleanup
+      // that silently removed nothing was worse than none, because it implied the fixtures
+      // were gone. They are not: they persist until `pnpm infra:reset`, which is the accepted
+      // remedy recorded in phase-4-known-issues.md.
+      //
+      // `users` is a global table with no RLS, so this part of the cleanup is real.
       await withTransaction(client, { userId, tenantId: null }, async (tx) => {
-        await tx.query('delete from audit_events where actor_id = $1', [userId]);
         await tx.query('delete from users where id = $1', [userId]);
       });
     } finally {
@@ -178,25 +182,45 @@ describe('audit events (P4-AUD)', () => {
           actorId: userId,
           tenantId,
         });
-        // RLS refuses by making the row invisible, so the write reports zero rows rather
-        // than raising. Either behaviour is a refusal; zero rows is what we assert.
-        const updated = await tx.query('update audit_events set outcome = $1 where id = $2', [
-          'failure',
-          id,
-        ]);
-        const deleted = await tx.query('delete from audit_events where id = $1', [id]);
-        const reread = await tx.query<{ outcome: string }>(
-          'select outcome from audit_events where id = $1',
+
+        // Three independent defences stand between the runtime role and this row, and the
+        // outermost one answers first: migration 0006 revoked UPDATE and DELETE on
+        // audit_events, so the statement never reaches RLS or the append-only trigger. This
+        // used to be refused only by invisibility (rowCount 0), which meant the guarantee
+        // depended on the policy staying correct; the code asserted here is the privilege.
+        // A permission error aborts the whole transaction (25P02), so each probe runs inside
+        // its own savepoint and rolls back to it, leaving the surrounding transaction usable.
+        const refused = async (sql: string, params: readonly unknown[]): Promise<string> => {
+          await tx.query('savepoint audit_probe');
+          try {
+            await tx.query(sql, params);
+            await tx.query('release savepoint audit_probe');
+            return 'permitted';
+          } catch (error) {
+            await tx.query('rollback to savepoint audit_probe');
+            return (error as { code?: string }).code ?? 'unknown';
+          }
+        };
+
+        const updateCode = await refused(
+          `update audit_events set outcome = 'failure' where id = $1`,
           [id],
         );
-        return {
-          updated: updated.rowCount,
-          deleted: deleted.rowCount,
-          outcome: reread.rows.at(0)?.outcome,
-        };
+        const deleteCode = await refused('delete from audit_events where id = $1', [id]);
+
+        // The row must still be readable by its own tenant with the original content: a
+        // refusal that also hid the row would hide tampering from the audit trail itself.
+        const reread = await tx.query<{ outcome: string; action: string }>(
+          'select outcome, action from audit_events where id = $1',
+          [id],
+        );
+        return { updateCode, deleteCode, row: reread.rows.at(0) };
       });
 
-      expect(outcome).toEqual({ updated: 0, deleted: 0, outcome: 'success' });
+      // 42501 = insufficient_privilege.
+      expect(outcome.updateCode).toBe('42501');
+      expect(outcome.deleteCode).toBe('42501');
+      expect(outcome.row).toEqual({ outcome: 'success', action: marker });
     } finally {
       client.release();
     }

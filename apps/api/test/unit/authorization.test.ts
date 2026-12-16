@@ -71,7 +71,7 @@ const WORKSPACE_ID = '55555555-5555-4555-8555-555555555555';
 const STAFF_ID = '66666666-6666-4666-8666-666666666666';
 
 /**
- * The catalogue as migration 0003 seeds it.
+ * The catalogue as migrations 0003 and 0006 seed it.
  *
  * Written out here as literal data on purpose: this test is the thing that fails when the
  * code and the migration disagree about what a role means, so it must not derive its
@@ -93,6 +93,7 @@ const SEEDED_ROLE_GRANTS: Readonly<Record<string, readonly string[]>> = {
     'tenant.update',
     'tenant.workspaces.admin_all',
     'workspace.create',
+    'workspace.delete_request',
   ],
   tenant_admin: [
     'account.security.manage',
@@ -107,6 +108,7 @@ const SEEDED_ROLE_GRANTS: Readonly<Record<string, readonly string[]>> = {
     'tenant.update',
     'tenant.workspaces.admin_all',
     'workspace.create',
+    'workspace.delete_request',
   ],
   tenant_member: [
     'account.security.manage',
@@ -120,6 +122,7 @@ const SEEDED_ROLE_GRANTS: Readonly<Record<string, readonly string[]>> = {
     'account.sessions.read',
     'account.sessions.revoke',
     'workspace.archive',
+    'workspace.delete_request',
     'workspace.members.invite',
     'workspace.members.read',
     'workspace.members.remove',
