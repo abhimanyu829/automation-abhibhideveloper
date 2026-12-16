@@ -103,6 +103,35 @@ Suggested split, one `it` per ID, exact catalogue ID first in the title:
 Order matters: INV-141 needs an unverified account, so it must create its account without
 consuming the verification link, unlike every other case.
 
+## First attempt, and why it produced no committed tests
+
+A six-case suite was written and run (INV-131, INV-132, INV-135, INV-136, INV-140,
+INV-147), driving the entire lifecycle through product routes with no direct membership
+inserts. All six failed identically — `expected 429 to be 202` — at the **first**
+registration, and they failed again after a five-minute wait.
+
+Cause: registration is rate limited by
+`this.rateLimits.sensitiveBucket('registration', email, context.ip)` in
+`apps/api/src/auth/auth.service.ts:344`, backed by a **fixed-window** counter in the shared
+Redis. A burst of account creation cannot be done: the design needed two or three
+registrations per case, which exhausts the cap, and the counters were already warm from the
+full integration run that had executed minutes earlier. This is the limiter doing its job, not
+a product defect — `REG-012` exists precisely to prove it refuses.
+
+The file was deleted rather than committed failing. A red file in the tree breaks the suite,
+and a skipped file would misrepresent coverage; an absent file with an accurate record is the
+honest state. The six cases were otherwise ready: the routes, the four strict schemas and the
+create/accept status semantics were all verified before writing them.
+
+Next attempt, in order:
+
+1. Register the accounts once in `beforeAll` and share them, so each case creates only an
+   invitation and never an account.
+2. Confirm whether `context.ip` is populated under supertest. If it is, the IP axis is the
+   binding constraint and per-email isolation does not help.
+3. If the budget is still too small, raise it for the test environment through existing
+   configuration — never by weakening the production validation — and record that in an ADR.
+
 ## What this does not fix
 
 Gate C also requires ownership transfer and the last-owner invariant under concurrency
