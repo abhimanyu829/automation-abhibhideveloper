@@ -7,7 +7,7 @@ import {
   type CustomDecorator,
   type ExecutionContext,
 } from '@nestjs/common';
-import { type Reflector } from '@nestjs/core';
+import { Reflector } from '@nestjs/core';
 import type { ApiErrorCode, ApiErrorDetail } from '@saas/contracts';
 import { APP_CONFIG } from '../config/config.module';
 import { digestsEqual, hashSecret } from './secret';
@@ -290,7 +290,10 @@ function forbiddenException(
 @Injectable()
 export class CsrfGuard implements CanActivate {
   constructor(
-    private readonly reflector: Reflector,
+    // Injected by explicit token, like every other dependency in this repository: the test
+    // transform does not emit `design:paramtypes`, so a bare class-typed parameter arrives
+    // `undefined` and every state-changing request would then throw instead of being checked.
+    @Inject(Reflector) private readonly reflector: Reflector,
     @Inject(APP_CONFIG) private readonly config: CsrfGuardConfig,
   ) {}
 

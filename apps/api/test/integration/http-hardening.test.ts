@@ -245,9 +245,13 @@ describe('OpenAPI document (P1-API)', () => {
     );
     expect(response.body.info.title).toBe('SaaS Platform API');
     expect(response.body.info.version).toBe(app.config.version);
-    // No later-phase endpoints are advertised.
+    // Only namespaces that are actually implemented may be advertised. Phase 1 shipped
+    // `health`; Phase 4 adds customer identity under `auth`. Anything else appearing here
+    // means a module was mounted without being reviewed, which is what this check exists
+    // to catch — so the allowlist is deliberately explicit rather than a "not empty" test.
+    const advertisedNamespaces = ['/api/v1/health', '/api/v1/auth'];
     for (const path of paths) {
-      expect(path.startsWith('/api/v1/health')).toBe(true);
+      expect(advertisedNamespaces.some((prefix) => path.startsWith(prefix))).toBe(true);
     }
   });
 

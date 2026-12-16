@@ -12,6 +12,8 @@ import {
 } from './observability/observability.module';
 import { HealthModule } from './health/health.module';
 import { AuditModule } from './audit/audit.module';
+import { AuthModule } from './auth/auth.module';
+import { AuthorizationModule } from './authorization/authorization.module';
 import { MailModule } from './mail/mail.module';
 
 /**
@@ -44,6 +46,8 @@ export class AppModule {
         MailModule,
         CacheModule,
         StorageModule,
+        AuthModule,
+        AuthorizationModule,
         HealthModule,
       ],
     };

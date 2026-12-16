@@ -250,6 +250,31 @@ describe('audit events (P4-AUD)', () => {
     }
   });
 
+  it('P4-AUD-199 a denial reason is persisted in metadata instead of being dropped', async () => {
+    const client = await database.connect();
+    try {
+      const stored = await withTransaction(client, { userId, tenantId }, async (tx) => {
+        const id = await audit.record(tx, {
+          action: 'workspace.members.read',
+          outcome: 'denied',
+          actorId: userId,
+          tenantId,
+          // audit_events has no reason column; a silently dropped reason would make the
+          // denial unauditable, so the service folds it into metadata.
+          reason: 'missing_permission',
+        });
+        const rows = await tx.query<{ metadata: Record<string, unknown> }>(
+          'select metadata from audit_events where id = $1',
+          [id],
+        );
+        return rows.rows.at(0)?.metadata;
+      });
+
+      expect(stored).toMatchObject({ reason: 'missing_permission' });
+    } finally {
+      client.release();
+    }
+  });
   it('P4-AUD-198 an invalid outcome is refused by the table, not silently stored', async () => {
     const client = await database.connect();
     try {

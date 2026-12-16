@@ -1,4 +1,4 @@
-import type { INestApplication } from '@nestjs/common';
+import type { INestApplication, Type } from '@nestjs/common';
 import request from 'supertest';
 import { createApplication, type CreatedApplication } from '../../src/bootstrap';
 import { loadEnvironmentFiles } from '../../src/config/load-env';
@@ -14,6 +14,19 @@ export interface TestApplication {
   close(): Promise<void>;
 }
 
+/** Options beyond the environment overrides. */
+export interface StartTestApplicationOptions {
+  /**
+   * Feature modules to mount in addition to the standard root module.
+   *
+   * Used for a module that exists but is not yet imported by `AppModule` — the identity
+   * module is wired there by the release that ships it. Mounting it here still exercises
+   * the production bootstrap, so guards, filters, prefix and cookie handling are the real
+   * ones rather than a test double.
+   */
+  readonly extraModules?: readonly Type<unknown>[] | undefined;
+}
+
 /**
  * Builds the real application (real configuration validation, real DI graph,
  * real clients) without binding a port.
@@ -23,6 +36,7 @@ export interface TestApplication {
  */
 export async function startTestApplication(
   overrides: Readonly<Record<string, string | undefined>> = {},
+  options: StartTestApplicationOptions = {},
 ): Promise<TestApplication> {
   loadEnvironmentFiles();
 
@@ -40,6 +54,7 @@ export async function startTestApplication(
     env,
     loggerDestination: logs.destination,
     prettyLogs: false,
+    ...(options.extraModules === undefined ? {} : { extraModules: options.extraModules }),
   });
 
   return {

@@ -327,15 +327,28 @@ export const passwordChangeRequestSchema = z
 /** MFA enrolment challenge and confirmation. The seed is never sent back to a client. */
 export const mfaConfirmRequestSchema = z.object({ code: z.string().regex(/^\d{6}$/u) }).strict();
 
+/**
+ * Step-up proof for an operation that weakens account security.
+ *
+ * Either the password or a current authenticator code satisfies it, and the refinement
+ * enforces "at least one". A password-only rule would lock out an account that has no local
+ * password (`users.password_hash` is nullable, and MFA enrolment is exactly what such an
+ * account relies on), and a code-only rule would force people to buy a new phone before they
+ * could turn a lost authenticator off.
+ */
 export const mfaDisableRequestSchema = z
   .object({
-    password: passwordSchema,
+    password: passwordSchema.optional(),
     code: z
       .string()
       .regex(/^\d{6}$/u)
       .optional(),
   })
-  .strict();
+  .strict()
+  .refine((value) => value.password !== undefined || value.code !== undefined, {
+    message: 'Provide your password or a current authenticator code',
+    path: ['password'],
+  });
 
 export const mfaVerifyRequestSchema = z.object({ code: z.string().min(6).max(32) }).strict();
 
@@ -346,6 +359,8 @@ export const mfaEnrollmentResponseSchema = z.object({
   manualEntryKey: z.string().max(128),
   recoveryCodes: z.array(z.string().max(32)).max(20),
 });
+
+export type MfaEnrollmentResponse = z.infer<typeof mfaEnrollmentResponseSchema>;
 
 /**
  * Regenerating recovery codes needs the same step-up proof as disabling MFA, so it

@@ -1,9 +1,9 @@
-﻿import 'reflect-metadata';
+import 'reflect-metadata';
 import type { Server } from 'node:http';
 import express, { type Express } from 'express';
 import { NestFactory } from '@nestjs/core';
 import { DocumentBuilder, SwaggerModule, type OpenAPIObject } from '@nestjs/swagger';
-import type { INestApplication } from '@nestjs/common';
+import type { DynamicModule, INestApplication, Type } from '@nestjs/common';
 import type { DestinationStream, Logger } from 'pino';
 import { API_V1_PREFIX, REQUEST_ID_HEADER } from '@saas/contracts';
 import type { AppConfig, EnvSource } from './config/parse-env';
@@ -28,6 +28,31 @@ export interface CreateApplicationOptions {
   readonly env: EnvSource;
   readonly loggerDestination?: DestinationStream;
   readonly prettyLogs?: boolean;
+  /**
+   * Feature modules to mount on top of the standard root module.
+   *
+   * A test-only seam, and deliberately nothing more: the Phase 4 identity module is wired
+   * into `AppModule` by the release that ships it, and until that lands its integration
+   * tests still have to exercise the *real* bootstrap (global prefix, exception filter,
+   * security headers, cookie handling) rather than a hand-built replica that could drift.
+   * Production never passes this: `startApplication` has no way to reach it.
+   */
+  readonly extraModules?: readonly Type<unknown>[] | undefined;
+}
+
+/** The root module to hand to Nest, optionally with feature modules appended. */
+function rootModule(
+  base: DynamicModule,
+  extra: readonly Type<unknown>[] | undefined,
+): DynamicModule {
+  if (extra === undefined || extra.length === 0) {
+    return base;
+  }
+  // The root module's identity is its `module` class, and Nest keys per-class metadata off
+  // it. A wrapper class keeps the augmented graph separate from the production one instead
+  // of mutating a module definition that other code may already hold.
+  class ExtendedRootModule {}
+  return { ...base, module: ExtendedRootModule, imports: [...(base.imports ?? []), ...extra] };
 }
 
 export interface CreatedApplication {
@@ -63,11 +88,14 @@ export async function createApplication(
 
   const { service: observability, sink: metrics } = createObservabilityService(config);
 
-  const app = await NestFactory.create(AppModule.register(config, logger, observability), {
-    logger: new NestPinoLogger(logger),
-    // Body parsing is registered manually so the limit comes from validated config.
-    bodyParser: false,
-  });
+  const app = await NestFactory.create(
+    rootModule(AppModule.register(config, logger, observability), options.extraModules),
+    {
+      logger: new NestPinoLogger(logger),
+      // Body parsing is registered manually so the limit comes from validated config.
+      bodyParser: false,
+    },
+  );
 
   const expressInstance = app.getHttpAdapter().getInstance() as Express;
   expressInstance.disable('x-powered-by');

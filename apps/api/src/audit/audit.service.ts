@@ -130,7 +130,7 @@ export class AuditService {
     // The id is generated here rather than by the column default, and the insert returns
     // no rows. `insert ... returning` would have to satisfy the SELECT policy for the new
     // row, and a tenant-less event recorded with no tenant context is invisible to its own
-    // author by design — the same trap that governs tenant bootstrap.
+    // author by design: the same trap that governs tenant bootstrap.
     const id = randomUUID();
     await tx.query(
       `insert into audit_events
@@ -148,10 +148,26 @@ export class AuditService {
         event.targetId ?? null,
         event.outcome,
         event.requestId ?? null,
-        JSON.stringify(sanitizeMetadata(event.metadata)),
+        JSON.stringify(this.metadataFor(event)),
       ],
     );
     return id;
+  }
+
+  /**
+   * Folds the outcome cause into the stored metadata.
+   *
+   * `audit_events` has no `reason` column, so a caller that sets `reason` used to have it
+   * silently dropped: the field compiled, the row was written, and the cause of a denial
+   * was lost. Recording it under `metadata.reason` is the honest alternative, and keeping it
+   * here means no caller has to remember to do it.
+   */
+  private metadataFor(event: AuditEvent): SanitizedMetadata {
+    const metadata = sanitizeMetadata(event.metadata);
+    if (event.reason !== undefined && event.reason !== null && metadata['reason'] === undefined) {
+      metadata['reason'] = String(event.reason).slice(0, MAX_METADATA_VALUE_LENGTH);
+    }
+    return metadata;
   }
 
   /**
