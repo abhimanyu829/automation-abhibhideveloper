@@ -34,7 +34,9 @@ Compose project). Config: `AP_EXECUTION_MODE=SANDBOX_CODE_ONLY`,
 
 **Run codes.** `E1` = the Phase 2 regression run (90 tests). `E2` = the Phase 3
 suites. `E3` = the combined run. `E4` = the combined run against the final tree,
-with the suite directories matching the brief's layout. Where a row's evidence is a
+with the suite directories matching the brief's layout. `E5` = the combined run on
+a stack rebuilt from zero (`down -v` including volumes and network, then the
+documented bring-up). Where a row's evidence is a
 document or a command rather than a test, that document or command is named instead.
 
 **A passing unit test is never used below as evidence for an integration claim.**
@@ -60,6 +62,25 @@ history, and each was fixed rather than retried:
 
 None of the three was fixed by loosening a claim. The first made a passing test
 stricter; the second and third made a test's window match what it was measuring.
+
+**What the from-zero rebuild found (P3-179, run E5).** Destroying the volumes and
+bringing the stack back up exposed a defect that running on a long-lived stack could
+never show. After boot, the app syncs the piece registry asynchronously, one version
+at a time. Measured during the rebuild, `piece_metadata` grew past 2000 rows and was
+still advancing tens of minutes later. `/api/v1/health` was green throughout, and a
+Code-only flow ran immediately — but creating a webhook or schedule flow returned:
+
+```text
+ENTITY_NOT_FOUND piece_metadata_not_found pieceName=@activepieces/piece-webhook
+```
+
+Twenty-four tests failed on that, and the honest reading is not "those tests are
+flaky": a freshly deployed instance genuinely cannot serve trigger-based flows until
+its pieces have landed. The fix models readiness instead of retrying blindly —
+`waitForPiece()` polls the same piece endpoint the product uses (no database access),
+`deployment-runbook.md` §1.1 states that health is not readiness, and
+`observability.md` §4a records what a readiness probe should check. The same rebuilt
+stack then passed 174/174.
 
 ---
 
@@ -308,14 +329,14 @@ stricter; the second and third made a test's window match what it was measuring.
 
 ## M. Deployment, CI, staging and reproducibility — P3-175…P3-180 (6)
 
-| ID     | Claim                                                                          | Status      | Evidence                                                                           | Reason / follow-up                                                           |
-| ------ | ------------------------------------------------------------------------------ | ----------- | ---------------------------------------------------------------------------------- | ---------------------------------------------------------------------------- |
-| P3-175 | Config validation rejects missing required settings before deployment          | PASS        | `E1` `tests/activepieces/config.test.ts`; `validate-config.mjs`                    | —                                                                            |
-| P3-176 | Deployment uses the pinned digest and cannot silently pull a newer tag         | PASS        | `E1` P2-DPL-013; Compose pins the digest                                           | —                                                                            |
-| P3-177 | Deploy/scale/health/smoke scripts work from a clean shell                      | PASS        | `ap:worker:up/scale/health/drain`, `ap:queue`, `ap:phase3:validate` run standalone | —                                                                            |
-| P3-178 | Phase 2 and 3 suites run in CI if a remote exists, else BLOCKED                | **BLOCKED** | —                                                                                  | The repository has no Git remote. Owner action: supply a remote and a runner |
-| P3-179 | A disposable stack is rebuilt from documented steps and the smoke suite re-run | PASS        | `down -v` → `ap:up` → `ap:bootstrap` → `E3`                                        | —                                                                            |
-| P3-180 | All blockers, skipped tests and N/A tests appear in the final report           | PASS        | This matrix + completion report §G                                                 | —                                                                            |
+| ID     | Claim                                                                          | Status      | Evidence                                                                                                                          | Reason / follow-up                                                           |
+| ------ | ------------------------------------------------------------------------------ | ----------- | --------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------- |
+| P3-175 | Config validation rejects missing required settings before deployment          | PASS        | `E1` `tests/activepieces/config.test.ts`; `validate-config.mjs`                                                                   | —                                                                            |
+| P3-176 | Deployment uses the pinned digest and cannot silently pull a newer tag         | PASS        | `E1` P2-DPL-013; Compose pins the digest                                                                                          | —                                                                            |
+| P3-177 | Deploy/scale/health/smoke scripts work from a clean shell                      | PASS        | `ap:worker:up/scale/health/drain`, `ap:queue`, `ap:phase3:validate` run standalone                                                | —                                                                            |
+| P3-178 | Phase 2 and 3 suites run in CI if a remote exists, else BLOCKED                | **BLOCKED** | —                                                                                                                                 | The repository has no Git remote. Owner action: supply a remote and a runner |
+| P3-179 | A disposable stack is rebuilt from documented steps and the smoke suite re-run | PASS        | `E5`: `down -v` (containers, volumes, network) -> `ap:up` (57 s) -> `ap:ingress:up` -> `ap:phase3:validate` -> full suite 174/174 | Found a real readiness defect on the way; see the note below                 |
+| P3-180 | All blockers, skipped tests and N/A tests appear in the final report           | PASS        | This matrix + completion report §G                                                                                                | —                                                                            |
 
 ---
 

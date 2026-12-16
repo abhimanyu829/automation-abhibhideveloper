@@ -32,6 +32,44 @@ regenerates `AP_POSTGRES_PASSWORD` while the volume still holds the old one, and
 the app will fail to connect. If you must rotate everything, bring the stack down
 with `down -v` first — accepting that this destroys all data.
 
+### 1.1 A fresh stack is not ready until the piece registry has synced
+
+Measured on a clean `down -v` rebuild: the app boots in under a minute, but it
+installs the full piece registry **asynchronously afterwards**, one version at a
+time. In this deployment that was ~2000 metadata rows and it kept advancing for
+tens of minutes. `ap:health` is green throughout, and a Code-only flow runs
+immediately — but creating a flow whose trigger comes from a piece that has not
+landed yet fails with:
+
+```text
+ENTITY_NOT_FOUND piece_metadata_not_found pieceName=@activepieces/piece-webhook
+```
+
+This is a readiness condition, not a fault. Three consequences:
+
+- **`/api/v1/health` is not a readiness signal for trigger-based work.** It says
+  the app is up, not that its pieces are.
+- **A fresh deployment cannot serve webhook or schedule flows until sync finishes.**
+  If the first thing a customer does is call a webhook, they get a 404 that looks
+  like a missing flow.
+- **Tests must wait, not race.** `tests/activepieces/support/execution.ts` exports
+  `waitForPiece()`, which polls the same piece endpoint the product uses (no
+  database access) and is bounded. It runs before any webhook or schedule flow is
+  created.
+
+To check whether a piece is present without touching the database:
+
+```bash
+TOKEN=$(node infra/activepieces/scripts/lib/api-client.mjs >/dev/null 2>&1; echo) # or reuse the operator token
+curl -s -o /dev/null -w '%{http_code}\n' \
+  -H "authorization: Bearer $TOKEN" \
+  "http://127.0.0.1:8080/api/v1/pieces/%40activepieces%2Fpiece-webhook?projectId=<projectId>"
+```
+
+`200` means the piece is installed; `404` means wait. In a future production
+deployment this belongs in the readiness probe, not in a test helper — the probe is
+what stops traffic reaching a deployment that cannot yet create flows.
+
 ## 2. Verify it can actually execute (not just that it started)
 
 ```bash

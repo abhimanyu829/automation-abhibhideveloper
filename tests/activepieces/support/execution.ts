@@ -108,6 +108,43 @@ async function updateTrigger(
 }
 
 /**
+ * Wait until the app has piece metadata for `pieceName`.
+ *
+ * Discovered by a clean rebuild: on a fresh volume, Activepieces syncs ~1300
+ * pieces asynchronously for several minutes after boot. Creating a flow with a
+ * trigger whose piece has not been installed yet returns HTTP 404
+ * `piece_metadata_not_found` — a *readiness* condition, not a defect in the flow
+ * being created. Racing it makes a rebuild look like a broken platform.
+ *
+ * The check is a read through the same API the product uses, so it needs no
+ * database access. It is bounded: if the piece never arrives, the test still
+ * fails, but with a message that names the real problem.
+ */
+export async function waitForPiece(pieceName: string, timeoutMs = 600_000): Promise<void> {
+  const token = await operatorToken();
+  const projectId = await validationProjectId(token);
+  const deadline = Date.now() + timeoutMs;
+  let lastStatus = 0;
+
+  while (Date.now() < deadline) {
+    const response = await api(
+      'GET',
+      `/pieces/${encodeURIComponent(pieceName)}?projectId=${projectId}`,
+      { token },
+    );
+    lastStatus = response.status;
+    if (response.status === 200) return;
+    await new Promise((resolve) => setTimeout(resolve, 5_000));
+  }
+
+  throw new Error(
+    `piece metadata for ${pieceName} did not appear within ${timeoutMs} ms ` +
+      `(last HTTP ${lastStatus}). On a fresh stack this means the piece sync has ` +
+      `not finished yet; see deployment-runbook.md section 1.`,
+  );
+}
+
+/**
  * Publish a flow the way 0.95.0 requires: lock, then lock-and-publish. There is
  * no `/v1/flows/{id}/publish` route in this release.
  */
@@ -154,6 +191,7 @@ export async function createWebhookFlow(
     extraSteps?: { code: string; input?: Record<string, unknown> }[];
   } = {},
 ): Promise<TriggeredFlow> {
+  await waitForPiece('@activepieces/piece-webhook');
   const flowId = await createFlow(displayName);
   await addCodeAction(
     flowId,
@@ -199,6 +237,7 @@ export async function createScheduleFlow(
   displayName: string,
   options: { minutes?: number; code?: string } = {},
 ): Promise<TriggeredFlow> {
+  await waitForPiece('@activepieces/piece-schedule');
   const flowId = await createFlow(displayName);
   await addCodeAction(
     flowId,

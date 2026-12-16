@@ -66,6 +66,25 @@ These are enforced by how the tooling is written, not by trust:
 5. **Log excerpts in reports are synthetic.** Every payload in the test suite is
    generated filler; no tenant data exists in this environment.
 
+## 4a. Readiness is not health
+
+`/api/v1/health` answering `{"status":"Healthy"}` means the app process is serving.
+It does not mean the app can create a flow: on a fresh volume the piece registry
+syncs asynchronously afterwards (measured at ~2000 metadata rows and still
+advancing tens of minutes into a rebuild). Until a piece has landed, anything that
+references it returns HTTP 404 `piece_metadata_not_found`.
+
+So readiness for trigger-based work has two parts:
+
+| Signal                                                | Proves                                     |
+| ----------------------------------------------------- | ------------------------------------------ |
+| `/api/v1/health`                                      | the app is up and its dependencies answer  |
+| `GET /api/v1/pieces/<name>?projectId=…` returning 200 | the triggers a tenant needs can be created |
+
+The second one is what a readiness probe should gate traffic on. Tests use
+`waitForPiece()` for the same reason; a probe that only checks the first is how a
+deployment ends up serving 404s while reporting healthy.
+
 ## 5. Queue observability
 
 `queueCounters()` (see `tests/activepieces/support/execution.ts`) reports, per

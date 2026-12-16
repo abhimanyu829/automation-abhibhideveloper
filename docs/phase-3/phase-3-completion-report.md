@@ -19,21 +19,21 @@ external resources this project does not hold (domain, DNS, certificate authorit
 public reachability). It is not passed, not simulated, and not replaced with
 localhost.
 
-| Item                     | Value                                                                   |
-| ------------------------ | ----------------------------------------------------------------------- |
-| Activepieces version     | 0.95.0, pinned by tag **and** digest                                    |
-| Git commit before        | `9095d08`                                                               |
-| Git commit after         | Phase 3 commits on top of `9095d08` (worker tier, ingress, docs, tests) |
-| Test IDs in the brief    | 180                                                                     |
-| Test IDs reported        | 180 (none omitted)                                                      |
-| PASS                     | 121                                                                     |
-| PARTIAL                  | 23                                                                      |
-| NOT RUN                  | 25                                                                      |
-| BLOCKED                  | 6 — P3-071, 072, 073, 074, 164, 178                                     |
-| N/A                      | 5 — P3-020, 083, 095, 132, 135                                          |
-| FAIL                     | 0                                                                       |
-| Suite (final run)        | **174 tests, 174 passed, 0 failed**, 14 files, 1509 s, exit 0           |
-| Phase 2 suite (90 tests) | **still passes**, unmodified                                            |
+| Item                     | Value                                                                                        |
+| ------------------------ | -------------------------------------------------------------------------------------------- |
+| Activepieces version     | 0.95.0, pinned by tag **and** digest                                                         |
+| Git commit before        | `9095d08`                                                                                    |
+| Git commit after         | Phase 3 commits on top of `9095d08` (worker tier, ingress, docs, tests)                      |
+| Test IDs in the brief    | 180                                                                                          |
+| Test IDs reported        | 180 (none omitted)                                                                           |
+| PASS                     | 121                                                                                          |
+| PARTIAL                  | 23                                                                                           |
+| NOT RUN                  | 25                                                                                           |
+| BLOCKED                  | 6 — P3-071, 072, 073, 074, 164, 178                                                          |
+| N/A                      | 5 — P3-020, 083, 095, 132, 135                                                               |
+| FAIL                     | 0                                                                                            |
+| Suite (final run)        | **174 tests, 174 passed, 0 failed**, 14 files, 1120 s, exit 0 — on a stack rebuilt from zero |
+| Phase 2 suite (90 tests) | **still passes**, unmodified                                                                 |
 
 The distinction the tally is making: a test that ran and passed, a test that ran and
 proved part of its claim, a test that could have run but did not, and a test that
