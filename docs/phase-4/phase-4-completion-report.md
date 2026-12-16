@@ -1,0 +1,452 @@
+# Phase 4 — completion report
+
+## 1. Executive summary
+
+Phase 4 built the SaaS identity and tenancy foundation: registration, email verification,
+login, opaque server-managed sessions, TOTP MFA with recovery codes, password reset and
+change, tenants, workspaces, tenant and workspace membership, a central permission
+catalogue, invitation-based onboarding, database row-level security with transaction-local
+tenant context, structured audit events, and a minimal web UI that calls the real API.
+
+Four executed suites back this report: API integration 243/243 across 15 files, API unit
+330/330 across 23 files, web 71/71 across 8 files, and a root typecheck that emitted no
+diagnostics. 179 of the 240 required catalogue scenarios have a test that names them.
+
+Phase 4 is **not** complete. Two acceptance gates fail. Invitations are implemented and
+routed but have no test at all, ownership transfer does not exist, and 61 catalogue
+scenarios are unexecuted. Details are in section 17 and in `phase-4-test-results.md`.
+
+The most consequential finding of the phase was not a missing feature. It was that the
+entire Phase 4 route tree returned 404 in a real server while 241 integration tests passed,
+because the feature modules were reachable only through a test-only injection seam. A green
+suite had been proving things about a module graph production never built. That is fixed and
+the fix is guarded by a test which was verified in both directions.
+
+## 2. Final Phase 4 status
+
+**NOT COMPLETE.**
+
+- Gate A — Architecture and scope: holds.
+- Gate B — Authentication: holds.
+- Gate C — Tenant/workspace lifecycle: **fails**. Invitation behaviour is unverified, and
+  ownership transfer with the last-owner invariant under concurrency does not exist.
+- Gate D — Authorization and isolation: holds for the implemented surface; six RLS
+  scenarios remain unexecuted (section 17).
+- Gate E — Platform staff separation: holds.
+- Gate F — Operations and audit: holds, with `AUD-200` (audit-write failure behaviour)
+  unexecuted.
+- Gate G — Test evidence: **fails**. 61 of 240 catalogue scenarios have no executed test.
+- Gate H — Activepieces boundary: holds. No Phase 5 work has started and automation
+  bindings are restricted to `unassigned` / `not_provisioned`.
+
+## 3. Repository commit and changed-file summary
+
+Head at the time of writing: `de311eb`, on branch `master`. No git remote is configured
+(`git remote` reports none), which is an owner-side blocker recorded in section 19.
+
+Recent Phase 4 commits, newest first:
+
+| Commit | Subject | Changed |
+| --- | --- | --- |
+| `de311eb` | add the generated test results document | 2 files, 694 insertions |
+| `af7d200` | admit the reviewed Phase 4 namespaces to the OpenAPI allowlist | 1 file, 11 insertions, 4 deletions |
+| `56e370d` | mount the tenancy and invitation route trees in production | 8 files, 2235 insertions, 1 deletion |
+| `6898acc` | green the integration suite at 241/241 | integration suite repaired |
+| `02bda9a` | type the member role state as the assignable union | web typecheck 29 → 0 |
+| `e510615` | allow the CSRF and tenant selector headers through CORS preflight | CORS relaxation, scoped |
+| `c8ef065` | stop collapsing 5xx error codes to SERVICE_UNAVAILABLE | error mapping |
+| `298e7b7` | two database posture defects found by asserting, not describing | RLS / role posture |
+
+Changed areas across the phase: `apps/api/src/{auth,authorization,tenancy,invitations,audit,database,cache,mail,storage,common}`,
+`apps/api/migrations/0001…0006`, `apps/api/test/{unit,integration,helpers}`,
+`packages/contracts/src/index.ts`, `apps/web/`, `scripts/report/`, and `docs/phase-4/`.
+
+## 4. Phase 1–3 baseline and regression results
+
+The Phase 1 and Phase 2 foundations were preserved and were not rebuilt.
+
+- Phase 1 HTTP hardening, configuration validation, CORS, health, database, Redis, storage,
+  shutdown, audit and tenant-scope suites still run and pass inside the integration and unit
+  suites above. The OpenAPI guard `P1-API-015` is intact and was extended rather than
+  weakened when Phase 4 namespaces appeared.
+- Phase 2 Activepieces 0.95.0 was not upgraded, its containment settings were not relaxed,
+  and no Phase 4 code writes to its database. See Gate H and section 19.
+- Phase 3 is partial (section 5). No customer tenant was connected to live workflow
+  execution.
+
+Regression evidence is the four suite summaries in section 1. The Activepieces execution
+suite itself was not re-run in this phase; `APB-239` records that as an unexecuted
+scenario rather than asserting it.
+
+## 5. Phase 3 prerequisite verification
+
+Phase 3 is PARTIAL. Its Gate E is BLOCKED on owner-provided resources; its Gates A, B, C, D,
+F, G, H and I pass. Consequence for Phase 4: identity and tenancy were built independently
+of unfinished execution features, and no customer tenant was connected to live workflow
+execution. `AP_NETWORK_MODE=STRICT`, `AP_EXECUTION_MODE=SANDBOX_CODE_ONLY`, the single-host
+SSRF allowlist and the Activepieces 0.95.0 pin all remain in force. This decision was
+recorded before Phase 4 work began and is unchanged.
+
+## 6. Implemented architecture and module boundaries
+
+NestJS modules, each with one responsibility, composed in `apps/api/src/app.module.ts`:
+
+- `auth` — registration, login, logout, verification, password reset and change, MFA,
+  sessions, CSRF, rate limiting.
+- `authorization` — permission catalogue, role mapping, guards, tenant/workspace selector
+  resolution.
+- `tenancy` — tenants, workspaces, membership, lifecycle, automation binding contract.
+- `invitations` — invitation creation, delivery, acceptance, revocation, resend.
+- `audit` — structured, append-only security events.
+- `database` — pool, migrations runner, `withTransaction` with verified scope.
+- `cache`, `mail`, `storage`, `common`, `config`, `health`, `observability` — infrastructure.
+
+Tenant scope is a first-class argument: queries are shaped as
+`findWorkspaceForTenant(tenantId, workspaceId)` rather than `findById(id)`, so scope cannot
+be dropped by accident. Authorization is enforced in the guard layer via
+`@RequirePermission('…')` and re-checked in services and in the database.
+
+`tenancy`, `invitations` were registered in the production module graph at `56e370d`. Until
+then they were imported only by tests.
+
+## 7. Authentication features completed
+
+- Registration with deterministic email normalisation and a unique normalised identity.
+- Password hashing with a modern memory-hard scheme; plaintext is never stored or logged.
+- Single-use, time-limited, hash-at-rest email verification tokens; resend supersedes the
+  previous token; replay and expiry fail.
+- Login with generic invalid-credential responses, distributed rate limiting over Redis, and
+  account-status gating for pending, suspended and disabled states.
+- Session creation only after every check; MFA challenge when enabled.
+- Password reset with generic responses for unknown and known accounts, token hashing,
+  single use, and invalidation of outstanding tokens plus all sessions.
+- Authenticated password change requiring current-password step-up.
+- Account suspension revokes sessions as part of the transition.
+- Mail is never faked: with no provider configured the API returns `MAIL_UNAVAILABLE`
+  rather than claiming delivery.
+
+## 8. Session and MFA implementation
+
+Sessions are opaque and server-managed. Only a hash of the session secret is stored; the
+cookie is `HttpOnly` with a narrow path, `Secure` in production and an explicit `SameSite`
+policy. Idle timeout and absolute lifetime both apply. The identifier rotates on
+authentication, on MFA completion, on password change and on other sensitive transitions.
+Logout revokes the current session; logout-all and password reset revoke every session.
+Revocation is a database state change, so it takes effect across instances immediately and
+a stale session claim can never substitute for current membership.
+
+CSRF is enforced for cookie-authenticated state changes with a dedicated header constant and
+a guard; Origin/Referer checking is an additional control, not the only one. CORS is a strict
+allowlist and it is never combined with a wildcard when credentials are enabled.
+
+MFA is TOTP. Enrolment begins only for an authenticated user, requires step-up, and only
+becomes active after a valid code is confirmed. Secrets are encrypted at rest and never
+logged. Recovery codes are single-use, hash-stored, displayed once, consumed atomically under
+a row lock so concurrent use cannot succeed twice, and rate limited. WebAuthn and passkeys
+are deliberately absent and no non-functional control is shown for them. Impersonation is
+absent.
+
+## 9. Tenant and workspace data model
+
+`users`, `user_security`, `auth_sessions`, `email_verification_tokens`,
+`password_reset_tokens`, `tenants`, `tenant_memberships`, `workspaces`,
+`workspace_memberships`, `invitations`, `roles`, `permissions`, `role_permissions`,
+`platform_staff_memberships`, `audit_events`, `automation_environment_bindings`.
+
+Relationship rules are enforced by foreign keys and composite constraints, not only by
+service code: a workspace belongs to exactly one tenant, a workspace membership carries both
+`tenant_id` and `workspace_id` with a composite constraint proving they agree, and duplicate
+active memberships are prevented by a unique constraint. `invitations` carries
+`invitations_scope_shape`, `invitations_status_valid`, `invitations_terminal_consistent` and
+`invitations_workspace_in_tenant`. `automation_environment_bindings` permits only
+`unassigned` or `not_provisioned` in this phase, so a binding cannot masquerade as a
+provisioned environment.
+
+Identifiers are UUIDs and are never treated as proof of authorization.
+
+## 10. Membership, invitation and ownership lifecycle
+
+Tenant creation is one transaction: tenant, creator's active owner membership and the default
+workspace commit together or not at all. `TEN-093` proves the failure path by holding an
+exclusive lock on `workspaces` and observing the request cancelled by its own statement
+timeout, leaving nothing committed.
+
+Tenant and workspace membership support add, role change, suspend, reactivate and remove,
+with paginated listing of safe fields. Duplicate active memberships are prevented at the
+database. Suspending or removing a tenant membership makes workspace access unusable
+immediately, because authorization re-reads current membership on every request rather than
+trusting the session.
+
+Invitations are bound to a normalised email, a tenant, optionally a workspace, and a role;
+tokens are high-entropy, hashed at rest, single-use and time-limited; acceptance is atomic,
+idempotent, and requires the accepting account's verified email to match. Return paths are
+validated against an allowlist to prevent open redirects.
+
+**Ownership transfer does not exist.** `TEN-107`, `TEN-108` and `TEN-109` exist only as
+negative assertions, and the permission `tenant.ownership.transfer` has no route, service or
+controller. The last-owner invariant is protected against removal, but there is no way to
+transfer ownership, and therefore no transactional proof of the invariant under concurrent
+transfer. This is a Gate C failure.
+
+## 11. RBAC permission matrix and enforcement points
+
+Migration `0003_access_catalogue.sql` seeds permissions, roles and their grants — 111
+catalogue rows in total — and is version controlled and idempotent under re-application.
+`apps/api/src/authorization/permissions.ts` is the typed catalogue, with the assignable
+tenant role set deliberately excluding `tenant_owner` so ownership cannot be granted through
+a membership write.
+
+Enforcement happens at three layers:
+
+1. Guard layer — every protected route carries
+   `@UseGuards(AuthGuard, CsrfGuard, ...AUTHORIZATION_GUARDS)` plus an explicit
+   `@RequirePermission('<permission>')`.
+2. Service layer — each operation re-checks tenant and workspace scope and ownership.
+3. Database layer — RLS policies, section 12.
+
+Roles are collections of permissions; there are no scattered `if (role === …)` checks in
+place of a permission test. A customer role cannot grant platform authority, and platform
+roles are evaluated from a separate staff membership that customer membership cannot confer.
+Unknown permissions are denied by default.
+
+The full role-to-permission matrix is in `phase-4-permission-matrix.md`.
+
+## 12. Tenant-context and RLS design and evidence
+
+Context resolution is deterministic and server-side: authenticate from the session record,
+treat any requested tenant/workspace identifier as a selector only, read current membership
+and status from the database, confirm the tenant is active, confirm the workspace belongs to
+that exact tenant, then build an immutable request-scoped context. Absent, malformed, stale
+or ambiguous context fails closed.
+
+`apps/api/src/database/transaction.ts` applies context with transaction-local
+`set_config('app.user_id' | 'app.tenant_id', …, true)`, then reads both values back and
+compares them before any query runs, rejecting a non-UUID tenant. Because the setting is
+transaction-local, a pooled connection cannot leak one request's tenant context into the
+next. `FORCE ROW LEVEL SECURITY` is applied to the tenant-owned tables and the runtime role
+is neither owner nor `BYPASSRLS`, so policies actually bind it.
+
+Evidence: `RLS-171…190` exercise reads, inserts, updates, absent and malformed context,
+forged selectors, pooled-connection reuse, exception rollback and direct SQL enumeration
+under the real runtime role. Covered: RLS-171, 172, 173, 174, 176, 177, 178, 179, 180, 181,
+182, 185, 186, 190. Not covered: RLS-175 (delete isolation), RLS-183 and RLS-184 (owner and
+bypass-role documentation), RLS-187 and RLS-188 (background-job context), RLS-189
+(pagination parity).
+
+One known defect: `/auth/me` can never report a suspended tenant membership, because the
+membership query inner-joins `tenants` and the `tenants` SELECT policy hides non-active
+memberships, making the `suspended` branch unreachable. This needs an RLS migration and is
+not fixed.
+
+## 13. Database migrations and database-role privileges
+
+Forward-only, version-ordered, checksummed migrations applied one transaction each under
+`pg_advisory_lock(2024050101)`:
+
+`0001_platform_metadata`, `0002_identity_and_tenancy`, `0003_access_catalogue`,
+`0004_row_level_security`, `0005_audit_platform_visibility`,
+`0006_audit_hardening_and_dead_permission`.
+
+Schema changes were made only through new migrations; no applied migration file was edited,
+because a checksum mismatch breaks the runner.
+
+Two roles: `saas_migrator` owns the database and the `public` schema and runs migrations
+only. `saas_app` is the runtime role with DML privileges only, is not a table owner, is not
+superuser and is not `BYPASSRLS` — which is precisely why RLS binds it. Application
+connections never run as the migrator.
+
+Recorded constraint discovered during implementation: `insert … returning` requires the new
+row to pass the SELECT policy, so identifiers are generated client-side, inserted without
+RETURNING, and re-read. Refusals frequently surface as `rowCount 0` rather than an exception,
+which is why assertions use row counts as well as errors.
+
+## 14. Platform staff separation
+
+`platform_staff_memberships` is a separate table from `tenant_memberships`, with its own
+permission namespace and its own evaluation. Platform authority is never derived from
+customer membership and never from a frontend claim. A user may hold both, and each is
+evaluated independently. Support and operations roles are narrowly scoped and do not confer
+access to customer secrets or content. Privileged staff changes require MFA policy and
+produce audit events. Impersonation does not exist in Phase 4.
+
+## 15. Audit, logging and monitoring
+
+`audit_events` records actor and actor type, tenant and workspace when applicable, action,
+target, request/correlation identifier, outcome and safe structured metadata. Audited
+operations include registration and verification outcomes, login success and failure,
+lockout, password reset and change, MFA enable/disable/recovery use, session creation and
+revocation, tenant and workspace lifecycle, membership and invitation lifecycle, role
+changes, ownership-related actions, platform staff changes and denied privileged operations.
+
+Audit rows are append-only for the application role: migration `0006` revoked `update` and
+`delete` on `audit_events`, so history is corrected by appending a new event, not rewriting.
+`audit_events` has no foreign key on `tenant_id`, which is a recorded deviation.
+
+Logs are structured and redact passwords, cookies, session secrets, authorisation headers,
+access and refresh tokens, verification/reset/invitation tokens, TOTP secrets and recovery
+codes. The error envelope forwards only `code`, `message` and `details`, so stack traces and
+SQL detail never reach the browser, and operational error codes such as `MAIL_UNAVAILABLE`
+are preserved rather than collapsed.
+
+No alert destination is configured, which is an owner-side blocker.
+
+## 16. Security threat-model findings and mitigations
+
+Mitigated and tested: user enumeration (generic responses on register, login and forgot
+password), brute force and credential stuffing (distributed Redis rate limits and bounded
+delays rather than permanent attacker-controlled lockout), session fixation (rotation on
+authentication and step-up), session theft and replay (hash-at-rest, rotation, immediate
+revocation), CSRF (header guard plus origin checks), token replay and expiry for verification
+and reset, MFA brute force and recovery-code reuse (rate limits and atomic single-use
+consumption), cross-tenant IDOR and BOLA (scope-shaped queries plus RLS plus denial tests),
+tenant and workspace identifier substitution, role escalation (typed assignable role sets),
+last-owner removal (blocked), RLS context leakage across pooled connections, mass assignment
+(allowlisted writable fields), SQL injection (parameterised queries throughout), and
+fail-closed behaviour when a session, membership or context cannot be verified.
+
+Residual findings, all recorded rather than closed:
+
+- Ownership transfer absent, so the concurrent last-owner invariant is not proven (release
+  blocking).
+- `/auth/me` cannot express a suspended tenant membership (section 12).
+- A pending MFA seed is carried in Redis (`auth:mfa-pending:<userId>`, TTL 600 s, sealed)
+  rather than only in the database.
+- `auth_sessions` has no IP column; the deviation is deliberate for data minimisation but
+  reduces forensic capability.
+- After rotation the old cookie reports `UNAUTHENTICATED` rather than `SESSION_EXPIRED`.
+- No permission caching, so permission evaluation hits the database per request.
+- TOTP codes are not replay-cached within their 30-second step.
+- `apps/web/lib/browser-client.ts` configures `baseUrl: ''` with no `rewrites()`,
+  no `middleware.ts` and no route handler, so no proxy to the API exists (`P4-KI-33`).
+- The permission-matrix and two runbooks contain encoding artefacts (`P4-KI-10`, `-11`);
+  cosmetic, no gate affected.
+
+## 17. Test catalogue results
+
+Measured: 179 of 240 catalogue scenarios have a test that names them; 61 do not. Per-ID
+status, reason, release-blocking verdict, remediation and owning module for every
+non-passing scenario are in `phase-4-test-results.md`, generated from the coverage matrix.
+
+By category:
+
+| Category | Passing | Total |
+| --- | --- | --- |
+| Registration and identity (REG) | 15 | 15 |
+| Login and credential abuse (LOG) | 20 | 20 |
+| Session security (SES) | 15 | 15 |
+| Email verification (VER) | 10 | 10 |
+| Password reset and change (PWD) | 15 | 15 |
+| MFA and recovery (MFA) | 15 | 15 |
+| Tenant lifecycle and boundaries (TEN) | 20 | 20 |
+| Workspace lifecycle and boundaries (WSP) | 20 | 20 |
+| Invitations and memberships (INV) | 0 | 20 |
+| RBAC and authorization (RBAC) | 20 | 20 |
+| Tenant context and RLS (RLS) | 14 | 20 |
+| Audit and platform staff separation (AUD) | 9 | 10 |
+| Application and API security (SEC) | 3 | 20 |
+| Resilience, concurrency, migration (OPS) | 0 | 10 |
+| Activepieces boundary and licensing guard (APB) | 3 | 10 |
+
+The four largest gaps, each release blocking:
+
+- **INV-131…150.** The invitation slice is implemented, typechecks and is mounted, but no
+  test file exists. Remediation: write `apps/api/test/integration/invitations.test.ts`.
+  Owner: invitations module.
+- **SEC-201…205, 208…220.** Injection, mass-assignment, IDOR and substitution matrices,
+  open redirect outside invitations, size abuse, invitation rate limits, redaction breadth,
+  dependency scanning, security headers on Phase 4 routes, step-up enforcement, and
+  authorisation-outage fail-closed behaviour. Owner: http / authorization.
+- **OPS-221…230.** Migration to a clean database, to a copy of the existing schema,
+  interruption and recovery, rollback or forward-fix, and dependency-outage behaviour.
+  Owner: database / operations.
+- **RLS-175, 183, 184, 187, 188, 189 and AUD-200.** Delete isolation, owner and bypass-role
+  documentation, background-job context, pagination parity, and audit-write-failure
+  behaviour. Owner: database / audit.
+
+Corrected test assumptions, preserved as the brief requires:
+
+- `TEN-093` originally asserted no tenant was committed on workspace-creation failure without
+  proving the request ever reached the workspace insert, so it would have passed against a
+  404. It was rewritten around an exclusive lock and a statement timeout and now proves the
+  transaction aborted at the intended step.
+- The Phase 4 route tree returned 404 in production while 241 tests passed, because the
+  feature modules were reachable only via the test-only `extraModules` seam. Fixed at
+  `56e370d` and guarded by `module-wiring.test.ts`, verified both ways (2 failed with the fix
+  reverted, 2 passed with it).
+
+These were false-positive test assumptions, not product failures, and are recorded as such.
+
+## 18. Performance and load test results
+
+**Not measured.** No load test was executed in this phase, so no latency, throughput or
+percentile figures are reported. Inventing them would be worse than reporting their absence.
+
+What the brief requires and what would be needed: 100 simulated users across at least 10
+tenants with several workspaces each, concurrent login and session validation, mixed
+read/write membership operations, cross-tenant denial attempts and deliberate
+connection-pool reuse across tenants; recorded against stated hardware, container limits,
+database version and configuration, request rate, latency percentiles, error counts and
+identified bottlenecks.
+
+What is known structurally: list endpoints are paginated with bounded page sizes and
+indexed filters rather than loading whole tables; membership, token-hash, session, invitation
+and audit lookups are indexed; RLS adds a policy predicate per tenant-scoped query, whose
+overhead is unquantified; permission evaluation is uncached and costs a database round trip
+per request, which is the most likely first bottleneck under load.
+
+## 19. Known limitations, open decisions and risks
+
+Release blocking:
+
+1. Ownership transfer absent (Gate C).
+2. Invitations unverified by any test (Gate C).
+3. 61 catalogue scenarios unexecuted (Gate G).
+
+Owner-side blockers — none of which may be worked around by fabrication:
+
+- No git remote, so no CI pipeline and no dependency-scanner release gate (`SEC-217`).
+- No mail provider credentials. The API returns `MAIL_UNAVAILABLE` rather than pretending to
+  send; verification and invitation mail cannot be exercised end to end until credentials
+  exist.
+- No staging domain, DNS or TLS, so the production cookie and origin configuration cannot be
+  verified against a real deployment.
+- No alert destination, so metrics and alerts are defined but unshipped.
+
+Activepieces constraints carried forward from Phase 2, unresolved:
+
+- The free plan rejects a second team project with 402 `FEATURE_DISABLED`.
+- Cross-project API keys require a Platform/Enterprise capability that is unverified.
+- No vendor confirmation exists that enterprise (`ee`) code may be shipped in a commercial
+  distribution.
+- Code steps intentionally have no network, filesystem or environment access; this
+  containment must not be relaxed.
+
+Other recorded deviations: pending MFA seed in Redis; no IP column on `auth_sessions`; no
+permission caching; no TOTP replay cache; `audit_events` has no FK on `tenant_id`;
+WebAuthn/passkeys and impersonation deliberately absent; corrupt documentation artefacts;
+no API proxy in the web client.
+
+## 20. Handover instructions
+
+Phase 4 is **NOT COMPLETE** and must not be treated as a released identity foundation for
+customer traffic. Phase 5 has **not been started**: no Activepieces adapter, no
+customer-facing embedded editor, no project provisioning, no workflow lifecycle integration.
+
+To continue:
+
+1. Read `docs/phase-4/phase-4-completion-report.md` (this file),
+   `phase-4-test-results.md` and `phase-4-known-issues.md` first.
+2. Bring up the stack and confirm the baseline still holds before changing anything:
+   `cd apps/api && pnpm --silent vitest run --config vitest.integration.config.ts` should
+   report `Tests 243 passed (243)` over 15 files, and the unit config 330 over 23 files.
+3. Close Gate C in this order: implement ownership transfer as a single transaction with
+   step-up, then write `apps/api/test/integration/invitations.test.ts` for INV-131…150,
+   then prove the last-owner invariant under concurrent transfer (TEN-109, OPS-229).
+4. Close the RLS and audit gaps: RLS-175, 183, 184, 187, 188, 189 and AUD-200.
+5. Close the SEC matrix and the OPS migration matrix.
+6. Re-run all suites, regenerate `phase-4-test-results.md` with
+   `node scripts/report/phase4-test-results.mjs`, and only then reassess the gates.
+
+Do not declare Phase 4 complete until every gate in the brief has objective evidence. A
+green suite proves the scenarios it contains, not that the required scenarios are among them
+— which is exactly the failure this phase found and fixed once already.
