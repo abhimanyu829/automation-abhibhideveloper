@@ -347,4 +347,135 @@ describe('invitation lifecycle (INV)', () => {
       'owner invite INV-132 control',
     );
   });
+
+  it('INV-137 accepting an invitation addressed to another account is refused', async () => {
+    const { owner, tenantId } = await tenant();
+    const addressed = harness.email('inv137-addressed');
+    const created = expectStatus(
+      await owner.client.post(`/tenants/${tenantId}/invitations`, {
+        email: addressed,
+        role: 'tenant_member',
+      }),
+      201,
+      'invite INV-137',
+    );
+    const token = harness.capturedToken(addressed);
+
+    // A different, fully verified and signed-in account tries to accept it.
+    const outsider = await account('outsider');
+    expectStatus(await outsider.client.post('/invitations/accept', { token }), 404, 'INV-137');
+
+    const rows = await harness.sql<{ status: string }>(
+      'select status from invitations where id = $1',
+      [field(created, 'id')],
+      { userId: owner.id, tenantId },
+    );
+    // The invitation is untouched: still pending, not consumed by the wrong account.
+    expect(rows[0]?.status).toBe('pending');
+  });
+
+  it('INV-144 revoking an invitation makes its token unusable immediately', async () => {
+    const { owner, tenantId } = await tenant();
+    const email = harness.email('inv144');
+    const created = expectStatus(
+      await owner.client.post(`/tenants/${tenantId}/invitations`, {
+        email,
+        role: 'tenant_member',
+      }),
+      201,
+      'invite INV-144',
+    );
+    const token = harness.capturedToken(email);
+    const invitationId = field(created, 'id');
+
+    expectStatus(
+      await owner.client.del(`/tenants/${tenantId}/invitations/${invitationId}`),
+      204,
+      'revoke INV-144',
+    );
+
+    const rows = await harness.sql<{ status: string }>(
+      'select status from invitations where id = $1',
+      [invitationId],
+      { userId: owner.id, tenantId },
+    );
+    expect(rows[0]?.status).toBe('revoked');
+
+    // The token no longer works for its own addressee.
+    const invitee = new ApiClient(harness);
+    expectStatus(
+      await invitee.post('/auth/register', { email, password: TEST_PASSWORD }),
+      202,
+      'register INV-144',
+    );
+    expectStatus(
+      await invitee.post('/auth/email/verification/confirm', {
+        token: harness.capturedToken(email),
+      }),
+      200,
+      'verify INV-144',
+    );
+    expectStatus(
+      await invitee.post('/auth/login', { email, password: TEST_PASSWORD }),
+      200,
+      'login INV-144',
+    );
+    expectStatus(await invitee.post('/invitations/accept', { token }), 410, 'INV-144 revoked');
+  });
+
+  it('INV-143 resending supersedes the previous token', async () => {
+    const { owner, tenantId } = await tenant();
+    const email = harness.email('inv143');
+    const created = expectStatus(
+      await owner.client.post(`/tenants/${tenantId}/invitations`, {
+        email,
+        role: 'tenant_member',
+      }),
+      201,
+      'invite INV-143',
+    );
+    const invitationId = field(created, 'id');
+    const firstToken = harness.capturedToken(email);
+
+    expectStatus(
+      await owner.client.post(`/tenants/${tenantId}/invitations/${invitationId}/resend`),
+      200,
+      'resend INV-143',
+    );
+    const secondToken = harness.capturedToken(email);
+    expect(secondToken).not.toBe(firstToken);
+
+    const invitee = new ApiClient(harness);
+    expectStatus(
+      await invitee.post('/auth/register', { email, password: TEST_PASSWORD }),
+      202,
+      'register INV-143',
+    );
+    expectStatus(
+      await invitee.post('/auth/email/verification/confirm', {
+        token: harness.capturedToken(email),
+      }),
+      200,
+      'verify INV-143',
+    );
+    expectStatus(
+      await invitee.post('/auth/login', { email, password: TEST_PASSWORD }),
+      200,
+      'login INV-143',
+    );
+
+    // The superseded token is refused; the current one works. A resend replaces the stored
+    // hash, so the old token no longer resolves to any invitation and answers 404 rather than
+    // 410 — which is the stronger behaviour, being indistinguishable from a bogus token.
+    expectStatus(
+      await invitee.post('/invitations/accept', { token: firstToken }),
+      404,
+      'old token INV-143',
+    );
+    expectStatus(
+      await invitee.post('/invitations/accept', { token: secondToken }),
+      200,
+      'new token INV-143',
+    );
+  });
 });
