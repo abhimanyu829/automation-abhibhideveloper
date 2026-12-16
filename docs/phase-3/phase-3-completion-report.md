@@ -106,6 +106,12 @@ Log retrieval is proven twice — Phase 2's object-storage round trip and Phase 
 scheduled-run artifact — because after removing every storage credential from the
 worker, "logs still work" is a claim that needs re-testing, not inheriting.
 
+Every row above was reproduced a second time on a stack rebuilt from zero
+(`down -v` including volumes and the network, then the documented bring-up), which
+is run E5 in `test-results.md`. That rebuild is also where the readiness defect
+below was found, and why this section can say the path works from nothing rather
+than working on this machine.
+
 ## D. Security verification
 
 | Control                                    | Outcome                                                                                         |
@@ -189,20 +195,21 @@ supports the claim.
 
 ## G. Known limitations and external decisions
 
-| Item                                            | State                                                                | Owner action                                                                     |
-| ----------------------------------------------- | -------------------------------------------------------------------- | -------------------------------------------------------------------------------- |
-| Public staging hostname + DNS control           | **BLOCKED**                                                          | Supply a domain/subdomain and DNS `A`/`AAAA` access                              |
-| TLS certificate + renewal                       | **BLOCKED**                                                          | Supply an ACME account or a certificate; then P3-072/073/074/164 become testable |
-| External-client webhook verification            | **BLOCKED**                                                          | Requires a publicly reachable host; this is a workstation                        |
-| Alert destination                               | **BLOCKED**                                                          | Every alert rule exists as a script that exits non-zero; nothing receives it     |
-| Git remote + CI runner                          | **BLOCKED**                                                          | Supply a remote; the workflow files and local commands are ready                 |
-| Rate limiting / WAF at the edge                 | N/A here                                                             | Belongs to the public edge (P3-083)                                              |
-| Activepieces second team project                | Refused: `402 FEATURE_DISABLED` on the free plan                     | Licensing decision, not worked around                                            |
-| `ee` code in a commercial SaaS                  | Unresolved                                                           | Requires vendor confirmation; not assumed                                        |
-| Code steps: no network/filesystem/env           | Unchanged and re-verified                                            | A product decision, not a bug to fix                                             |
-| Webhook `authType`                              | Supported (`none`/`basic`/`header`/`hmac`) but **default is `none`** | Set `header` or `hmac` on any internet-facing flow before Gate E closes          |
-| Schedule DST / missed-run / local-hour firing   | NOT RUN                                                              | Needs a controlled clock or a multi-day window                                   |
-| Redis/PostgreSQL/object-storage outage recovery | NOT RUN                                                              | Needs a disposable stack                                                         |
+| Item                                                                    | State                                                                                                                                                                     | Owner action                                                                                                |
+| ----------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------- |
+| Public staging hostname + DNS control                                   | **BLOCKED**                                                                                                                                                               | Supply a domain/subdomain and DNS `A`/`AAAA` access                                                         |
+| TLS certificate + renewal                                               | **BLOCKED**                                                                                                                                                               | Supply an ACME account or a certificate; then P3-072/073/074/164 become testable                            |
+| External-client webhook verification                                    | **BLOCKED**                                                                                                                                                               | Requires a publicly reachable host; this is a workstation                                                   |
+| Alert destination                                                       | **BLOCKED**                                                                                                                                                               | Every alert rule exists as a script that exits non-zero; nothing receives it                                |
+| Git remote + CI runner                                                  | **BLOCKED**                                                                                                                                                               | Supply a remote; the workflow files and local commands are ready                                            |
+| Rate limiting / WAF at the edge                                         | N/A here                                                                                                                                                                  | Belongs to the public edge (P3-083)                                                                         |
+| Activepieces second team project                                        | Refused: `402 FEATURE_DISABLED` on the free plan                                                                                                                          | Licensing decision, not worked around                                                                       |
+| `ee` code in a commercial SaaS                                          | Unresolved                                                                                                                                                                | Requires vendor confirmation; not assumed                                                                   |
+| Code steps: no network/filesystem/env                                   | Unchanged and re-verified                                                                                                                                                 | A product decision, not a bug to fix                                                                        |
+| A fresh deployment is not ready for trigger flows until its pieces sync | Measured on a from-zero rebuild: `/api/v1/health` green, `piece_metadata` still filling past 2000 rows, webhook/schedule flow creation returns `piece_metadata_not_found` | Gate customer traffic on a piece readiness probe, not on `/api/v1/health` (runbook §1.1, observability §4a) |
+| Webhook `authType`                                                      | Supported (`none`/`basic`/`header`/`hmac`) but **default is `none`**                                                                                                      | Set `header` or `hmac` on any internet-facing flow before Gate E closes                                     |
+| Schedule DST / missed-run / local-hour firing                           | NOT RUN                                                                                                                                                                   | Needs a controlled clock or a multi-day window                                                              |
+| Redis/PostgreSQL/object-storage outage recovery                         | NOT RUN                                                                                                                                                                   | Needs a disposable stack                                                                                    |
 
 ## H. Phase 3 acceptance decision
 
@@ -216,7 +223,7 @@ supports the claim.
 | **F** | Scheduled triggers           | **PASS**    | A real scheduled run executes on a worker with no HTTP request; survives an app restart; disable/re-enable honoured; dispatch lag measured at 73 s. DST, missed-run and local-hour firing are NOT RUN and listed as such                    |
 | **G** | Security                     | **PASS**    | All Phase 2 denials still deny, re-proven in Phase 3; `STRICT` retained with a one-host exemption; no broad CIDR; no public DB/Redis/worker/Docker ports; hardening and limits verified. Residual risks above are medium/low and documented |
 | **H** | Observability and operations | **PASS**    | Worker and queue health visible; backlog alert thresholds fire and clear; logs redacted; deploy, scale, drain and rollback runbooks exist; a failure/recovery exercise is evidenced                                                         |
-| **I** | Reproducibility and handover | **PASS**    | Suites repeatable; clean `down -v` rebuild documented and performed; config validation passes; all 180 IDs reported; no Phase 4 work started                                                                                                |
+| **I** | Reproducibility and handover | **PASS**    | Suites repeatable; the disposable stack was destroyed and rebuilt from zero and the full suite passed on it (E5, 174/174); config validation passes; all 180 IDs reported; no Phase 4 work started                                          |
 
 **Phase 4 may begin, with one constraint:** nothing customer-facing may depend on
 public webhook ingress until Gate E closes. Gate E is blocked on resources only the
