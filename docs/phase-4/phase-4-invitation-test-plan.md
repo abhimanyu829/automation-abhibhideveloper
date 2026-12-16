@@ -107,16 +107,37 @@ consuming the verification link, unlike every other case.
 
 A six-case suite was written and run (INV-131, INV-132, INV-135, INV-136, INV-140,
 INV-147), driving the entire lifecycle through product routes with no direct membership
-inserts. All six failed identically — `expected 429 to be 202` — at the **first**
-registration, and they failed again after a five-minute wait.
+inserts. All six reported failure, twice, including after a five-minute wait.
 
-Cause: registration is rate limited by
-`this.rateLimits.sensitiveBucket('registration', email, context.ip)` in
-`apps/api/src/auth/auth.service.ts:344`, backed by a **fixed-window** counter in the shared
-Redis. A burst of account creation cannot be done: the design needed two or three
-registrations per case, which exhausts the cap, and the counters were already warm from the
-full integration run that had executed minutes earlier. This is the limiter doing its job, not
-a product defect — `REG-012` exists precisely to prove it refuses.
+**The diagnosis below is provisional and was partly wrong.** The run output that was read was
+`Select-Object -Last 30`, so only the final two failures were captured. Those two showed
+`expected 429 to be 202` at registration. The first four failures were never actually examined,
+and `Tests 6 failed` does not mean all six failed the same way. The next attempt must capture
+full output to a file before drawing any conclusion about causation.
+
+What is now established about the limiter, by reading the code rather than inferring from a
+tail:
+
+- `sensitiveBucket(operation, subject, ip)` builds its key as
+  `saas:rl:sensitive:<operation>:<hashSecret(subject)>:<ipSegment(ip)>` and takes its policy
+  from `config.auth.sensitiveRateLimit` (`apps/api/src/auth/rate-limit.service.ts`).
+- Registration calls it with `('registration', email, context.ip)`
+  (`apps/api/src/auth/auth.service.ts:344`).
+- Defaults are **5 attempts per 900 seconds**, from
+  `AUTH_SENSITIVE_RATE_LIMIT_ATTEMPTS` and `AUTH_SENSITIVE_RATE_LIMIT_WINDOW_SECONDS`
+  (`apps/api/src/config/parse-env.ts:738-749`). Only `rate-limit.test.ts` overrides them.
+- The limiter **fails closed**: an unanswered counter is treated as refusal, not permission,
+  with a 1000 ms store timeout.
+
+That key includes the hashed email, and every account in the attempt used a unique address, so
+a per-account collision cannot explain a refusal on the *first* registration of a fresh
+address. Two candidate explanations remain, and only the first is cheap to settle:
+
+1. **Store unavailable, failing closed.** A 1 s store timeout hit during a 9 s run under
+   concurrent load would refuse every registration irrespective of key. The harness does wait
+   for `CacheService.ready()` in `beforeAll`, which makes this less likely but not impossible.
+2. **A separate limiter on the registration route**, keyed by IP alone rather than through
+   `sensitiveBucket`. Not yet investigated.
 
 The file was deleted rather than committed failing. A red file in the tree breaks the suite,
 and a skipped file would misrepresent coverage; an absent file with an accurate record is the
@@ -125,12 +146,14 @@ create/accept status semantics were all verified before writing them.
 
 Next attempt, in order:
 
-1. Register the accounts once in `beforeAll` and share them, so each case creates only an
-   invitation and never an account.
-2. Confirm whether `context.ip` is populated under supertest. If it is, the IP axis is the
-   binding constraint and per-email isolation does not help.
-3. If the budget is still too small, raise it for the test environment through existing
-   configuration — never by weakening the production validation — and record that in an ADR.
+1. Re-run and capture the **complete** output to a file; classify all six failures individually
+   instead of reading the tail.
+2. Settle the two candidate causes above, starting with whether the store answered.
+3. Register the accounts once in `beforeAll` and share them, so each case creates only an
+   invitation and never an account — this is good practice regardless of the cause, because it
+   keeps the suite far below any legitimate limit.
+4. Only if a genuine, unavoidable budget problem remains, raise it for the test environment
+   through configuration and record that in an ADR — never by weakening production validation.
 
 ## What this does not fix
 
