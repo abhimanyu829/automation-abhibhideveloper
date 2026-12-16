@@ -305,13 +305,15 @@ integer('AP_STORAGE_HOST_PORT', { min: 1, max: 65535, required: false });
 // ── Separation from the SaaS platform ──────────────────────────────────────
 // A copied value here is the most likely way this deployment stops being a
 // separate system, so it is checked rather than trusted.
-const SAAS_SECRETS = new Set([
-  'saas_app_local_dev_pw',
-  'saas_migrator_local_dev_pw',
-  'saas_redis_local_dev_pw',
-  'saas_local_secret_dev_only',
-  'postgres_local_dev_only',
-]);
+//
+// The test is a *shape*, not a list of the SaaS stack's literal local-development
+// values. Writing those values here would copy credentials into a file that is
+// supposed to contain none (P1-INF-009 fails on exactly that), and a list can
+// only ever catch the values someone remembered to add. The Phase 1 local
+// conventionally shapes development credentials as `*_local_dev*` / `*_dev_only`,
+// so any value following that shape — including one invented later — is rejected,
+// while the hex secrets `ap:setup-env` generates never match it.
+const SAAS_LOCAL_DEV_SHAPED = /local[_]?dev|dev[_]only/i;
 for (const key of [
   'AP_POSTGRES_PASSWORD',
   'AP_POSTGRES_SUPERUSER_PASSWORD',
@@ -321,10 +323,10 @@ for (const key of [
   'AP_ENCRYPTION_KEY',
 ]) {
   const value = get(key);
-  if (value && SAAS_SECRETS.has(value)) {
+  if (value && SAAS_LOCAL_DEV_SHAPED.test(value)) {
     fail(
       key,
-      'is a SaaS platform credential; Activepieces must not share credentials with the SaaS stack',
+      'looks like a SaaS platform local-development credential; Activepieces must not share credentials with the SaaS stack',
     );
   }
 }
