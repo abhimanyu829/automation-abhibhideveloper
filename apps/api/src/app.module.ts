@@ -11,6 +11,8 @@ import {
   type ObservabilityService,
 } from './observability/observability.module';
 import { HealthModule } from './health/health.module';
+import { AuditModule } from './audit/audit.module';
+import { MailModule } from './mail/mail.module';
 
 /**
  * Root module of the SaaS API.
@@ -38,6 +40,8 @@ export class AppModule {
         LoggingModule.forRoot(logger),
         ObservabilityModule.forRoot(observability),
         DatabaseModule,
+        AuditModule,
+        MailModule,
         CacheModule,
         StorageModule,
         HealthModule,
