@@ -19,6 +19,8 @@ import { requestIdMiddleware } from './common/middleware/request-id.middleware';
 import { createRequestLoggingMiddleware } from './common/middleware/request-logging.middleware';
 import { createSecurityHeadersMiddleware } from './common/middleware/security-headers.middleware';
 import { createBodyParserErrorHandler } from './common/middleware/body-parser-error-handler';
+import { CSRF_HEADER_NAME } from './auth/csrf';
+import { TENANT_ID_HEADER, WORKSPACE_ID_HEADER } from './authorization/selectors';
 import { StorageService } from './storage/storage.service';
 
 /** API route prefix without the leading slash, as Nest's setGlobalPrefix expects. */
@@ -130,7 +132,19 @@ export async function createApplication(
     origin: [...config.api.allowedOrigins],
     credentials: true,
     methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
-    allowedHeaders: ['content-type', 'authorization', REQUEST_ID_HEADER],
+    // An allowlist, not a relaxation: adding a header here only says the browser may
+    // *offer* it. Every one of these is still validated on the request — the CSRF header
+    // against the session-bound cookie, the tenant and workspace headers against current
+    // membership. Without them a cross-origin browser cannot pass preflight at all, so no
+    // state-changing request and no tenant-scoped request is even attempted.
+    allowedHeaders: [
+      'content-type',
+      'authorization',
+      REQUEST_ID_HEADER,
+      CSRF_HEADER_NAME,
+      TENANT_ID_HEADER,
+      WORKSPACE_ID_HEADER,
+    ],
     exposedHeaders: [REQUEST_ID_HEADER],
     maxAge: 600,
     optionsSuccessStatus: 204,
