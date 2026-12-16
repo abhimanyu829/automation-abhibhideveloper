@@ -15,12 +15,19 @@ import { AuditModule } from './audit/audit.module';
 import { AuthModule } from './auth/auth.module';
 import { AuthorizationModule } from './authorization/authorization.module';
 import { MailModule } from './mail/mail.module';
+import { TenancyModule } from './tenancy/tenancy.module';
+import { InvitationsModule } from './invitations/invitations.module';
 
 /**
  * Root module of the SaaS API.
  *
- * Phase 1 wiring only: configuration, logging, the three infrastructure clients,
+ * Phase 1 wiring: configuration, logging, the three infrastructure clients,
  * observability seams, and health endpoints.
+ *
+ * Phase 4 adds the tenant, workspace and invitation route trees. They are registered
+ * here — not merely injected by tests through `bootstrap`'s `extraModules` seam — so
+ * that a real server actually mounts them. Registering them only in tests left the
+ * whole Phase 4 API unrouted in production while the suite stayed green.
  *
  * Future business modules (identity, tenants, workspaces, authorization,
  * Activepieces adapter, templates, AI control, billing, entitlements, usage,
@@ -48,6 +55,8 @@ export class AppModule {
         StorageModule,
         AuthModule,
         AuthorizationModule,
+        TenancyModule,
+        InvitationsModule,
         HealthModule,
       ],
     };

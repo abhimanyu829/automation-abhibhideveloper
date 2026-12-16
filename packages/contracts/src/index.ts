@@ -705,3 +705,215 @@ export const updateWorkspaceMemberRequestSchema = z
   .strict();
 
 export type UpdateWorkspaceMemberRequest = z.infer<typeof updateWorkspaceMemberRequestSchema>;
+
+// ─────────────────────────────────────────────────────────────────────────────
+// Phase 4 — invitation contracts (INV-131…150)
+//
+// An invitation is a single-use bearer grant. Three rules are encoded here rather
+// than trusted to the handlers:
+//
+//  1. **No authority in the body.** Neither create schema accepts `tenantId`,
+//     `workspaceId`, `invitedBy`, `token`, `status` or `expiresAt`: the tenant and
+//     workspace come from the path (and are re-verified by the guards), the token is
+//     minted server-side, and the lifetime is a server constant. `.strict()` turns an
+//     attempt to send one into a visible 400.
+//  2. **The role names a scope.** There are two create schemas because there are two
+//     role catalogues, and `tenant_owner` is absent from both: ownership is transferred
+//     through its own audited flow, never granted by an invitation (ADR-012 §4).
+//  3. **The token only ever travels one way.** It appears in an invite request schema
+//     nowhere, and in the acceptance schema only as input. No response schema below
+//     has a token field, so a token cannot be echoed back by accident.
+// ─────────────────────────────────────────────────────────────────────────────
+
+/** `invitations.scope` (0002 `invitations_scope_valid`). */
+export const INVITATION_SCOPES = ['tenant', 'workspace'] as const;
+
+export type InvitationScope = (typeof INVITATION_SCOPES)[number];
+
+/** `invitations.status` (0002 `invitations_status_valid`). */
+export const INVITATION_STATUSES = ['pending', 'accepted', 'revoked', 'expired'] as const;
+
+export type InvitationStatus = (typeof INVITATION_STATUSES)[number];
+
+/**
+ * Every role an invitation row may name: the whole tenant and workspace catalogues.
+ *
+ * `tenant_owner` is listed because the *column* can hold it (it is a foreign key to
+ * `roles`), which keeps the response schema able to describe a row this API did not
+ * create. It is still not assignable: see `ASSIGNABLE_TENANT_ROLES` and the two create
+ * schemas, where it cannot be sent at all.
+ */
+export const INVITATION_ROLE_IDS = [
+  'tenant_owner',
+  'tenant_admin',
+  'tenant_member',
+  'workspace_admin',
+  'workspace_editor',
+  'workspace_operator',
+  'workspace_viewer',
+] as const;
+
+export type InvitationRoleId = (typeof INVITATION_ROLE_IDS)[number];
+
+/** An invitation token is 32 random bytes in base64url: 43 characters, no padding. */
+export const INVITATION_TOKEN_MIN_LENGTH = 43;
+export const INVITATION_TOKEN_MAX_LENGTH = 43;
+
+/**
+ * Shape of a token the API will even look up.
+ *
+ * Checked before any statement runs, so a malformed value cannot become a driver error
+ * or an extra round trip. Because the lookup is by SHA-256 of the value, a syntactically
+ * valid token that exists on no row answers exactly as a malformed one.
+ */
+export const INVITATION_TOKEN_PATTERN = /^[A-Za-z0-9_-]{43}$/u;
+
+export const invitationTokenSchema = z
+  .string()
+  .trim()
+  .length(INVITATION_TOKEN_MIN_LENGTH)
+  .regex(INVITATION_TOKEN_PATTERN, 'Not an invitation token');
+
+/** Upper bound on a return path. Long enough for a deep link, short enough to bound a URL. */
+export const RETURN_PATH_MAX_LENGTH = 2048;
+
+/**
+ * True only for a path that stays on this origin.
+ *
+ * "Relative" is the rule, and it is stricter than a protocol allowlist on purpose: an
+ * allowlist has to enumerate every deployment's UI origin, while a relative path cannot
+ * name a second origin at all. The two classic escapes are refused explicitly —
+ * protocol-relative `//host` (which a browser reads as another host) and a leading
+ * backslash, which some clients normalise into a slash. Percent-encoding is decoded
+ * best-effort before the check so `/%2F%2Fhost` cannot slip through, and control
+ * characters are refused because this value can end up in a `Location` header.
+ */
+export function isSafeReturnPath(value: string): boolean {
+  if (value.length === 0 || value.length > RETURN_PATH_MAX_LENGTH) {
+    return false;
+  }
+  if (/[\u0000-\u001f\u007f]/u.test(value)) {
+    return false;
+  }
+  let decoded = value;
+  try {
+    decoded = decodeURIComponent(value);
+  } catch {
+    // A value that cannot be decoded is not trusted; the raw form is checked below.
+    decoded = value;
+  }
+  for (const candidate of [value, decoded]) {
+    if (!candidate.startsWith('/') || candidate.startsWith('//') || candidate.includes('\\')) {
+      return false;
+    }
+  }
+  return true;
+}
+
+/** A return path a client may ask to be redirected to after accepting. */
+export const returnPathSchema = z
+  .string()
+  .trim()
+  .max(RETURN_PATH_MAX_LENGTH)
+  .refine(isSafeReturnPath, { message: 'Return path must be a path on this origin' });
+
+/** Invite somebody into the tenant itself. `tenant_owner` is not assignable here. */
+export const createTenantInvitationRequestSchema = z
+  .object({
+    email: emailSchema,
+    role: z.enum(ASSIGNABLE_TENANT_ROLES),
+  })
+  .strict();
+
+export type CreateTenantInvitationRequest = z.infer<typeof createTenantInvitationRequestSchema>;
+
+/** Invite somebody into one workspace. The tenant comes from the path. */
+export const createWorkspaceInvitationRequestSchema = z
+  .object({
+    email: emailSchema,
+    role: z.enum(WORKSPACE_ROLE_IDS),
+  })
+  .strict();
+
+export type CreateWorkspaceInvitationRequest = z.infer<
+  typeof createWorkspaceInvitationRequestSchema
+>;
+
+/** Change the role a *pending* invitation offers. The token is reissued, so this is not free. */
+export const updateTenantInvitationRequestSchema = z
+  .object({ role: z.enum(ASSIGNABLE_TENANT_ROLES) })
+  .strict();
+
+export type UpdateTenantInvitationRequest = z.infer<typeof updateTenantInvitationRequestSchema>;
+
+export const updateWorkspaceInvitationRequestSchema = z
+  .object({ role: z.enum(WORKSPACE_ROLE_IDS) })
+  .strict();
+
+export type UpdateWorkspaceInvitationRequest = z.infer<
+  typeof updateWorkspaceInvitationRequestSchema
+>;
+
+/**
+ * Accept an invitation.
+ *
+ * The token is the authority; `returnPath` is a *preference* the server validates and may
+ * replace, never a destination it trusts. There is deliberately no `tenantId`,
+ * `workspaceId`, `userId` or `email`: the token is bound to one target, and the account is
+ * the verified session, so nothing in the body can retarget the grant.
+ */
+export const acceptInvitationRequestSchema = z
+  .object({
+    token: invitationTokenSchema,
+    returnPath: returnPathSchema.optional(),
+  })
+  .strict();
+
+export type AcceptInvitationRequest = z.infer<typeof acceptInvitationRequestSchema>;
+
+/**
+ * A pending or finished invitation, as an administrator sees it.
+ *
+ * No token, no hash, no link: an administrator can revoke or resend, and neither needs
+ * the bearer value. `email` is the normalised address the invitation was addressed to,
+ * which the inviter supplied in the first place.
+ */
+export const invitationSchema = z.object({
+  id: z.string().uuid(),
+  scope: z.enum(INVITATION_SCOPES),
+  workspaceId: z.string().uuid().nullable(),
+  email: z.string().max(EMAIL_MAX_LENGTH),
+  role: z.enum(INVITATION_ROLE_IDS),
+  status: z.enum(INVITATION_STATUSES),
+  createdAt: z.string().datetime(),
+  expiresAt: z.string().datetime(),
+  revokedAt: z.string().datetime().nullable(),
+  acceptedAt: z.string().datetime().nullable(),
+});
+
+export type Invitation = z.infer<typeof invitationSchema>;
+
+export const invitationListResponseSchema = z.object({
+  invitations: z.array(invitationSchema).max(200),
+});
+
+export type InvitationListResponse = z.infer<typeof invitationListResponseSchema>;
+
+/**
+ * What acceptance yields.
+ *
+ * The membership is named by the tenant the token was bound to and, for a
+ * workspace-scope invitation, the workspace it named. `redirectPath` is always a
+ * same-origin path (see `isSafeReturnPath`), so a client may navigate to it without
+ * re-checking, and it is the only field in this schema a client influenced.
+ */
+export const acceptInvitationResponseSchema = z.object({
+  tenantId: z.string().uuid(),
+  tenantName: z.string().min(1).max(TENANT_NAME_MAX_LENGTH),
+  workspaceId: z.string().uuid().nullable(),
+  role: z.enum(INVITATION_ROLE_IDS),
+  membershipStatus: z.literal('active'),
+  redirectPath: z.string().max(RETURN_PATH_MAX_LENGTH).refine(isSafeReturnPath),
+});
+
+export type AcceptInvitationResponse = z.infer<typeof acceptInvitationResponseSchema>;
