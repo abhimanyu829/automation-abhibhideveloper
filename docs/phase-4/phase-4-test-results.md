@@ -10,7 +10,7 @@ test exists, not that it was individually re-verified in this document.
 
 | Suite | Command | Files | Result | Exit |
 | --- | --- | --- | --- | --- |
-| API integration | `cd apps/api && pnpm --silent vitest run --config vitest.integration.config.ts` | Test Files  15 passed (15) | Tests  243 passed (243) | 0 |
+| API integration | `cd apps/api && pnpm --silent vitest run --config vitest.integration.config.ts` | Test Files  15 passed (15) | Tests  244 passed (244) | 0 |
 | API unit | `cd apps/api && pnpm --silent vitest run --config vitest.unit.config.ts` | Test Files  23 passed (23) | Tests  330 passed (330) | 0 |
 | Web | `cd apps/web && pnpm --silent vitest run` | Test Files  8 passed (8) | Tests  71 passed (71) | 0 |
 | Root typecheck | `pnpm --quiet typecheck` | n/a | no TS diagnostics emitted | 0 |
@@ -22,8 +22,8 @@ runtime database role `saas_app`, not the migrator and not a superuser.
 ## Catalogue result
 
 - Catalogue size: 240
-- Passing (a test names the ID, suite green): 179
-- Not executed: 61
+- Passing (a test names the ID, suite green): 180
+- Not executed: 60
 
 ## Summary by category
 
@@ -39,7 +39,7 @@ runtime database role `saas_app`, not the migrator and not a superuser.
 | Workspace lifecycle and boundaries | 20 | 20 | 0 |
 | Invitations and memberships | 0 | 20 | 20 |
 | RBAC and authorization | 20 | 20 | 0 |
-| Tenant context and RLS | 14 | 20 | 6 |
+| Tenant context and RLS | 15 | 20 | 5 |
 | Audit and platform staff separation | 9 | 10 | 1 |
 | Application and API security | 3 | 20 | 17 |
 | Resilience, concurrency, migration | 0 | 10 | 10 |
@@ -72,7 +72,6 @@ counted as skipped-and-accepted.
 | INV-148 | No test names this scenario. The invitation slice exists, typechecks and is mounted by the production module graph as of commit `56e370d`, but it has no test file at all, so none of its behaviour is verified. | yes | Write `apps/api/test/integration/invitations.test.ts` with one case per ID, asserting the implemented behaviour including the denial paths. | invitations |
 | INV-149 | No test names this scenario. The invitation slice exists, typechecks and is mounted by the production module graph as of commit `56e370d`, but it has no test file at all, so none of its behaviour is verified. | yes | Write `apps/api/test/integration/invitations.test.ts` with one case per ID, asserting the implemented behaviour including the denial paths. | invitations |
 | INV-150 | No test names this scenario. The invitation slice exists, typechecks and is mounted by the production module graph as of commit `56e370d`, but it has no test file at all, so none of its behaviour is verified. | yes | Write `apps/api/test/integration/invitations.test.ts` with one case per ID, asserting the implemented behaviour including the denial paths. | invitations |
-| RLS-175 | No test performs a cross-tenant DELETE as the runtime role. Read, insert and update isolation are covered by RLS-171…174; delete is the one verb with no case. | yes | Add a delete-isolation case: `withTransaction` under tenant A context, DELETE targeting a tenant B row, assert the refusal or zero rows and that the row survives under tenant B context. | database / RLS policy |
 | RLS-183 | Table-owner behaviour under FORCE ROW LEVEL SECURITY is not demonstrated by a test, and neither is the claim that the application path does not depend on owner bypass. | yes | Assert the observed owner-scoped access behaviour, and assert the runtime role is not the table owner (`select tableowner from pg_tables`). | database / role model |
 | RLS-184 | No test demonstrates mechanically that a superuser or BYPASSRLS role is prohibited for runtime. | yes | Assert `rolsuper = false` and `rolbypassrls = false` for `saas_app`, and record why RLS therefore applies to it. | database / role model |
 | RLS-187 | No test establishes background-job context from a trusted persisted record. The transaction helper exists; a job-shaped caller is untested. | yes | Add a case that reads the tenant id from a persisted row and then performs a scoped write, asserting success. | database / transaction |
@@ -271,7 +270,8 @@ counted as skipped-and-accepted.
 | RLS-171 | P4-RLS-171 a tenant context sees only its own rows (apps/api/test/integration/tenant-scope.test.ts) |
 | RLS-172 | P4-RLS-172 another tenant’s rows are invisible even when their ids are known (apps/api/test/integration/tenant-scope.test.ts) |
 | RLS-173 | P4-RLS-173 cross-tenant INSERT is rejected by the policy (apps/api/test/integration/tenant-scope.test.ts) |
-| RLS-174 | P4-RLS-174/175 cross-tenant UPDATE and DELETE affect no rows (apps/api/test/integration/tenant-scope.test.ts) |
+| RLS-174 | P4-RLS-174 cross-tenant UPDATE affects no rows (apps/api/test/integration/tenant-scope.test.ts) |
+| RLS-175 | P4-RLS-175 cross-tenant DELETE affects no rows and the row survives (apps/api/test/integration/tenant-scope.test.ts) |
 | RLS-176 | P4-RLS-176 without a tenant context, only self-visibility remains and writes are refused (apps/api/test/integration/tenant-scope.test.ts) |
 | RLS-177 | P4-RLS-177 a malformed tenant context raises instead of defaulting (apps/api/test/integration/tenant-scope.test.ts) |
 | RLS-178 | P4-RLS-178 a forged tenant id with no membership is refused (apps/api/test/integration/authorization.test.ts) |

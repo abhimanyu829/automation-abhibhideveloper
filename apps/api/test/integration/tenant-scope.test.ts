@@ -202,7 +202,7 @@ describe('tenant scope and RLS (P4-RLS)', () => {
     }
   });
 
-  it('P4-RLS-174/175 cross-tenant UPDATE and DELETE affect no rows', async () => {
+  it('P4-RLS-174 cross-tenant UPDATE affects no rows', async () => {
     const a = fixtureAt(0);
     const b = fixtureAt(1);
     const client = await database.connect();
@@ -210,23 +210,48 @@ describe('tenant scope and RLS (P4-RLS)', () => {
       const result = await withTransaction(
         client,
         { userId: a.userId, tenantId: a.tenantId },
+        async (tx) =>
+          tx.query('update workspaces set name = $1 where tenant_id = $2', ['hijacked', b.tenantId]),
+      );
+
+      expect(result.rowCount).toBe(0);
+    } finally {
+      client.release();
+    }
+  });
+
+  /**
+   * Split out from the former combined 174/175 case so the DELETE verb has a test that names
+   * it. `rowCount` alone only proves the statement matched nothing at the moment it ran, so
+   * this re-reads the row afterwards under tenant B's own context and proves it survived.
+   */
+  it('P4-RLS-175 cross-tenant DELETE affects no rows and the row survives', async () => {
+    const a = fixtureAt(0);
+    const b = fixtureAt(1);
+    const client = await database.connect();
+    try {
+      const removed = await withTransaction(
+        client,
+        { userId: a.userId, tenantId: a.tenantId },
         async (tx) => ({
-          update: await tx.query('update workspaces set name = $1 where tenant_id = $2', [
-            'hijacked',
+          memberships: await tx.query('delete from tenant_memberships where tenant_id = $1', [
             b.tenantId,
           ]),
-          remove: await tx.query('delete from tenant_memberships where tenant_id = $1', [
-            b.tenantId,
-          ]),
-          removeWorkspace: await tx.query('delete from workspaces where tenant_id = $1', [
-            b.tenantId,
-          ]),
+          workspaces: await tx.query('delete from workspaces where tenant_id = $1', [b.tenantId]),
         }),
       );
 
-      expect(result.update.rowCount).toBe(0);
-      expect(result.remove.rowCount).toBe(0);
-      expect(result.removeWorkspace.rowCount).toBe(0);
+      expect(removed.memberships.rowCount).toBe(0);
+      expect(removed.workspaces.rowCount).toBe(0);
+
+      const survived = await withTransaction(
+        client,
+        { userId: b.userId, tenantId: b.tenantId },
+        async (tx) =>
+          tx.query<{ id: string }>('select id from workspaces where tenant_id = $1', [b.tenantId]),
+      );
+
+      expect(survived.rows.map((row) => row.id)).toContain(b.workspaceId);
     } finally {
       client.release();
     }

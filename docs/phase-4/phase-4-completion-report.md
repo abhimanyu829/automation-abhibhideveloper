@@ -8,12 +8,12 @@ change, tenants, workspaces, tenant and workspace membership, a central permissi
 catalogue, invitation-based onboarding, database row-level security with transaction-local
 tenant context, structured audit events, and a minimal web UI that calls the real API.
 
-Four executed suites back this report: API integration 243/243 across 15 files, API unit
+Four executed suites back this report: API integration 244/244 across 15 files, API unit
 330/330 across 23 files, web 71/71 across 8 files, and a root typecheck that emitted no
-diagnostics. 179 of the 240 required catalogue scenarios have a test that names them.
+diagnostics. 180 of the 240 required catalogue scenarios have a test that names them.
 
 Phase 4 is **not** complete. Two acceptance gates fail. Invitations are implemented and
-routed but have no test at all, ownership transfer does not exist, and 61 catalogue
+routed but have no test at all, ownership transfer does not exist, and 60 catalogue
 scenarios are unexecuted. Details are in section 17 and in `phase-4-test-results.md`.
 
 The most consequential finding of the phase was not a missing feature. It was that the
@@ -35,7 +35,7 @@ the fix is guarded by a test which was verified in both directions.
 - Gate E — Platform staff separation: holds.
 - Gate F — Operations and audit: holds, with `AUD-200` (audit-write failure behaviour)
   unexecuted.
-- Gate G — Test evidence: **fails**. 61 of 240 catalogue scenarios have no executed test.
+- Gate G — Test evidence: **fails**. 60 of 240 catalogue scenarios have no executed test.
 - Gate H — Activepieces boundary: holds. No Phase 5 work has started and automation
   bindings are restricted to `unassigned` / `not_provisioned`.
 
@@ -228,10 +228,9 @@ is neither owner nor `BYPASSRLS`, so policies actually bind it.
 
 Evidence: `RLS-171…190` exercise reads, inserts, updates, absent and malformed context,
 forged selectors, pooled-connection reuse, exception rollback and direct SQL enumeration
-under the real runtime role. Covered: RLS-171, 172, 173, 174, 176, 177, 178, 179, 180, 181,
-182, 185, 186, 190. Not covered: RLS-175 (delete isolation), RLS-183 and RLS-184 (owner and
-bypass-role documentation), RLS-187 and RLS-188 (background-job context), RLS-189
-(pagination parity).
+under the real runtime role. Covered: RLS-171, 172, 173, 174, 175, 176, 177, 178, 179, 180,
+181, 182, 185, 186, 190. Not covered: RLS-183 and RLS-184 (what owner and bypass roles do to
+the policies), RLS-187 and RLS-188 (background-job context), RLS-189 (pagination parity).
 
 One known defect: `/auth/me` can never report a suspended tenant membership, because the
 membership query inner-joins `tenants` and the `tenants` SELECT policy hides non-active
@@ -323,7 +322,7 @@ Residual findings, all recorded rather than closed:
 
 ## 17. Test catalogue results
 
-Measured: 179 of 240 catalogue scenarios have a test that names them; 61 do not. Per-ID
+Measured: 180 of 240 catalogue scenarios have a test that names them; 60 do not. Per-ID
 status, reason, release-blocking verdict, remediation and owning module for every
 non-passing scenario are in `phase-4-test-results.md`, generated from the coverage matrix.
 
@@ -341,7 +340,7 @@ By category:
 | Workspace lifecycle and boundaries (WSP) | 20 | 20 |
 | Invitations and memberships (INV) | 0 | 20 |
 | RBAC and authorization (RBAC) | 20 | 20 |
-| Tenant context and RLS (RLS) | 14 | 20 |
+| Tenant context and RLS (RLS) | 15 | 20 |
 | Audit and platform staff separation (AUD) | 9 | 10 |
 | Application and API security (SEC) | 3 | 20 |
 | Resilience, concurrency, migration (OPS) | 0 | 10 |
@@ -359,9 +358,9 @@ The four largest gaps, each release blocking:
 - **OPS-221…230.** Migration to a clean database, to a copy of the existing schema,
   interruption and recovery, rollback or forward-fix, and dependency-outage behaviour.
   Owner: database / operations.
-- **RLS-175, 183, 184, 187, 188, 189 and AUD-200.** Delete isolation, owner and bypass-role
-  documentation, background-job context, pagination parity, and audit-write-failure
-  behaviour. Owner: database / audit.
+- **RLS-183, 184, 187, 188, 189 and AUD-200.** What owner and bypass roles do to the
+  policies, background-job context, pagination parity, and audit-write-failure behaviour.
+  Owner: database / audit.
 
 Corrected test assumptions, preserved as the brief requires:
 
@@ -373,6 +372,14 @@ Corrected test assumptions, preserved as the brief requires:
   feature modules were reachable only via the test-only `extraModules` seam. Fixed at
   `56e370d` and guarded by `module-wiring.test.ts`, verified both ways (2 failed with the fix
   reverted, 2 passed with it).
+
+- `RLS-175` was reported as uncovered while its assertions already existed: the DELETE
+  isolation cases were folded into a single test titled `P4-RLS-174/175`, so the ID never
+  appeared on its own. The case was split in two and the DELETE test strengthened to re-read
+  the row under its own tenant afterwards, because `rowCount 0` only proves the statement
+  matched nothing at the time it ran. RLS-183/184 remain genuinely uncovered in part — the
+  prohibition is asserted by RLS-185, but what the owner and bypass roles actually do to the
+  policies is not demonstrated.
 
 These were false-positive test assumptions, not product failures, and are recorded as such.
 
@@ -438,11 +445,11 @@ To continue:
    `phase-4-test-results.md` and `phase-4-known-issues.md` first.
 2. Bring up the stack and confirm the baseline still holds before changing anything:
    `cd apps/api && pnpm --silent vitest run --config vitest.integration.config.ts` should
-   report `Tests 243 passed (243)` over 15 files, and the unit config 330 over 23 files.
+   report `Tests 244 passed (244)` over 15 files, and the unit config 330 over 23 files.
 3. Close Gate C in this order: implement ownership transfer as a single transaction with
    step-up, then write `apps/api/test/integration/invitations.test.ts` for INV-131…150,
    then prove the last-owner invariant under concurrent transfer (TEN-109, OPS-229).
-4. Close the RLS and audit gaps: RLS-175, 183, 184, 187, 188, 189 and AUD-200.
+4. Close the RLS and audit gaps: RLS-183, 184, 187, 188, 189 and AUD-200.
 5. Close the SEC matrix and the OPS migration matrix.
 6. Re-run all suites, regenerate `phase-4-test-results.md` with
    `node scripts/report/phase4-test-results.mjs`, and only then reassess the gates.

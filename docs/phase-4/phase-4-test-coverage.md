@@ -6,8 +6,8 @@ the pass/fail evidence for a given run is in `phase-4-test-results.md`, which re
 command and its output for that run.
 
 - Catalogue size: 240 scenarios
-- Referenced by at least one test: 179
-- Not referenced: 61
+- Referenced by at least one test: 180
+- Not referenced: 60
 
 ## Summary by category
 
@@ -23,7 +23,7 @@ command and its output for that run.
 | Workspace lifecycle and boundaries | 20 | 20 | — |
 | Invitations and memberships | 0 | 20 | INV-131, INV-132, INV-133, INV-134, INV-135, INV-136, INV-137, INV-138, INV-139, INV-140, INV-141, INV-142, INV-143, INV-144, INV-145, INV-146, INV-147, INV-148, INV-149, INV-150 |
 | RBAC and authorization | 20 | 20 | — |
-| Tenant context and RLS | 14 | 20 | RLS-175, RLS-183, RLS-184, RLS-187, RLS-188, RLS-189 |
+| Tenant context and RLS | 15 | 20 | RLS-183, RLS-184, RLS-187, RLS-188, RLS-189 |
 | Audit and platform staff separation | 9 | 10 | AUD-200 |
 | Application and API security | 3 | 20 | SEC-201, SEC-202, SEC-203, SEC-204, SEC-205, SEC-208, SEC-209, SEC-210, SEC-211, SEC-212, SEC-214, SEC-215, SEC-216, SEC-217, SEC-218, SEC-219, SEC-220 |
 | Resilience, concurrency, migration | 0 | 10 | OPS-221, OPS-222, OPS-223, OPS-224, OPS-225, OPS-226, OPS-227, OPS-228, OPS-229, OPS-230 |
@@ -258,8 +258,8 @@ command and its output for that run.
 | RLS-171 | P4-RLS-171 a tenant context sees only its own rows (apps/api/test/integration/tenant-scope.test.ts) |
 | RLS-172 | P4-RLS-172 another tenant’s rows are invisible even when their ids are known (apps/api/test/integration/tenant-scope.test.ts) |
 | RLS-173 | P4-RLS-173 cross-tenant INSERT is rejected by the policy (apps/api/test/integration/tenant-scope.test.ts) |
-| RLS-174 | P4-RLS-174/175 cross-tenant UPDATE and DELETE affect no rows (apps/api/test/integration/tenant-scope.test.ts) |
-| RLS-175 | **NOT COVERED** |
+| RLS-174 | P4-RLS-174 cross-tenant UPDATE affects no rows (apps/api/test/integration/tenant-scope.test.ts) |
+| RLS-175 | P4-RLS-175 cross-tenant DELETE affects no rows and the row survives (apps/api/test/integration/tenant-scope.test.ts) |
 | RLS-176 | P4-RLS-176 without a tenant context, only self-visibility remains and writes are refused (apps/api/test/integration/tenant-scope.test.ts) |
 | RLS-177 | P4-RLS-177 a malformed tenant context raises instead of defaulting (apps/api/test/integration/tenant-scope.test.ts) |
 | RLS-178 | P4-RLS-178 a forged tenant id with no membership is refused (apps/api/test/integration/authorization.test.ts) |
