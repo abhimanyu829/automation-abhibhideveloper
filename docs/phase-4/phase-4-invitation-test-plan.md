@@ -139,6 +139,13 @@ address. Two candidate explanations remain, and only the first is cheap to settl
 2. **A separate limiter on the registration route**, keyed by IP alone rather than through
    `sensitiveBucket`. Not yet investigated.
 
+Evidence gathered since, which largely rules out the first: `test/integration/auth.test.ts`
+was run alone immediately afterwards and passed **26/26** in 23 s while registering roughly
+twenty accounts through the same endpoints. Registration and its limiter therefore work in a
+normal run, and the refusal was specific to the abandoned suite rather than to the product or
+the store. That leaves a fault in the suite itself or an IP-keyed limiter as the explanation,
+to be settled by a re-run with complete output.
+
 The file was deleted rather than committed failing. A red file in the tree breaks the suite,
 and a skipped file would misrepresent coverage; an absent file with an accurate record is the
 honest state. The six cases were otherwise ready: the routes, the four strict schemas and the
