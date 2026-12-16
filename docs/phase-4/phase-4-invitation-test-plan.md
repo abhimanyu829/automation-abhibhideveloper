@@ -1,7 +1,7 @@
 # Phase 4 — invitation test plan (INV-131…150)
 
-Status: **not started as tests.** No file named `apps/api/test/integration/invitations.test.ts`
-exists, so all 20 INV scenarios count as unexecuted and Gate C fails on that basis plus the
+Status: **six of twenty scenarios are now covered.** `apps/api/test/integration/invitations-lifecycle.test.ts`
+passes 6/6 (INV-131, 132, 135, 136, 140, 147). The other fourteen remain unexecuted, so Gate C still fails on that basis plus the
 absent ownership-transfer workflow. This document records the surface that was verified by
 reading the code, so the next attempt does not rediscover it, and states exactly what remains
 unknown.

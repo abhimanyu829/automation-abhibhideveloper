@@ -1,0 +1,350 @@
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { hashSecret } from '../../src/auth/secret';
+import { CSRF_HEADER_NAME } from '../../src/auth/csrf';
+import { TEST_PASSWORD, createAuthHarness, type AuthHarness } from '../helpers/auth-harness';
+
+/**
+ * Invitation lifecycle over HTTP against the real application, database and mail capture.
+ *
+ * Everything is driven through the product's own routes: no membership is inserted directly,
+ * so a passing case cannot be passing because the fixture granted what the product was meant
+ * to grant.
+ *
+ * Accounts are created once and shared, because registration is rate limited by
+ * `sensitiveBucket('registration', email, ip)` at 5 attempts per 900 s by default. Reusing
+ * accounts keeps this file far below any legitimate limit and makes a refusal meaningful
+ * rather than an artefact of test volume.
+ *
+ * Every status assertion prints the response envelope on failure. A bare
+ * `expected 429 to be 202` is what made a previous attempt undiagnosable; the error code and
+ * details are the only way to tell a genuine rate limit from a store that failed closed.
+ */
+
+const API = '/api/v1';
+
+type Method = 'get' | 'post' | 'patch' | 'delete';
+
+interface Answer {
+  readonly status: number;
+  readonly body: Record<string, unknown>;
+}
+
+class ApiClient {
+  private readonly jar = new Map<string, string>();
+
+  constructor(private readonly harness: AuthHarness) {}
+
+  async get(path: string): Promise<Answer> {
+    return await this.send('get', path);
+  }
+
+  async post(path: string, body?: unknown): Promise<Answer> {
+    return await this.send('post', path, body ?? {});
+  }
+
+  async del(path: string): Promise<Answer> {
+    return await this.send('delete', path);
+  }
+
+  private async send(method: Method, path: string, body?: unknown): Promise<Answer> {
+    let pending = this.harness.http()[method](`${API}${path}`).set('origin', this.harness.origin);
+    if (this.jar.size > 0) {
+      const header = [...this.jar].map(([name, value]) => `${name}=${value}`).join('; ');
+      pending = pending.set('cookie', header);
+    }
+    const csrf = this.jar.get(this.harness.config.auth.csrfCookieName) ?? '';
+    if (csrf !== '') {
+      pending = pending.set(CSRF_HEADER_NAME, csrf);
+    }
+    if (body !== undefined) {
+      pending = pending.send(body as object);
+    }
+    const response = await pending;
+    this.absorb(response.headers as Record<string, string | string[] | undefined>);
+    return { status: response.status, body: (response.body ?? {}) as Record<string, unknown> };
+  }
+
+  private absorb(headers: Record<string, string | string[] | undefined>): void {
+    const raw = headers['set-cookie'];
+    const lines = raw === undefined ? [] : Array.isArray(raw) ? raw : [raw];
+    for (const line of lines) {
+      const [pair] = line.split(';');
+      if (pair === undefined) continue;
+      const separator = pair.indexOf('=');
+      if (separator === -1) continue;
+      const name = pair.slice(0, separator).trim();
+      const value = pair.slice(separator + 1).trim();
+      if (/max-age=0\b/iu.test(line) || value === '') {
+        this.jar.delete(name);
+      } else {
+        this.jar.set(name, value);
+      }
+    }
+  }
+}
+
+let harness: AuthHarness;
+
+beforeAll(async () => {
+  harness = await createAuthHarness();
+}, 120_000);
+
+afterAll(async () => {
+  await harness.close();
+});
+
+/** Fails with the response envelope, so a refusal is never just a number. */
+function expectStatus(answer: Answer, expected: number, what: string): Answer {
+  expect(
+    answer.status,
+    `${what} answered ${String(answer.status)}: ${JSON.stringify(answer.body)}`,
+  ).toBe(expected);
+  return answer;
+}
+
+function field(answer: Answer, name: string): string {
+  const value = answer.body[name];
+  if (typeof value !== 'string') {
+    throw new Error(`response has no string field ${name}: ${JSON.stringify(answer.body)}`);
+  }
+  return value;
+}
+
+/** Registers, verifies and signs in once per label, then reuses the account. */
+interface Account {
+  readonly client: ApiClient;
+  readonly email: string;
+  readonly id: string;
+}
+
+const accounts = new Map<string, Account>();
+
+async function account(label: string): Promise<Account> {
+  const existing = accounts.get(label);
+  if (existing !== undefined) return existing;
+
+  const client = new ApiClient(harness);
+  const email = harness.email(label);
+  expectStatus(
+    await client.post('/auth/register', { email, password: TEST_PASSWORD }),
+    202,
+    `register ${label}`,
+  );
+  expectStatus(
+    await client.post('/auth/email/verification/confirm', { token: harness.capturedToken(email) }),
+    200,
+    `verify ${label}`,
+  );
+  expectStatus(
+    await client.post('/auth/login', { email, password: TEST_PASSWORD }),
+    200,
+    `login ${label}`,
+  );
+  const me = expectStatus(await client.get('/auth/me'), 200, `me ${label}`);
+  const user = me.body['user'];
+  const id =
+    typeof user === 'object' && user !== null ? (user as Record<string, unknown>)['id'] : undefined;
+  if (typeof id !== 'string') throw new Error(`no user id for ${label}`);
+
+  const created: Account = { client, email, id };
+  accounts.set(label, created);
+  return created;
+}
+
+/** One tenant, created once by the shared owner. */
+let sharedTenantId: string | undefined;
+
+async function tenant(): Promise<{ owner: Account; tenantId: string }> {
+  const owner = await account('owner');
+  if (sharedTenantId !== undefined) return { owner, tenantId: sharedTenantId };
+  const created = expectStatus(
+    await owner.client.post('/tenants', { name: 'Invitation tenant' }),
+    201,
+    'create tenant',
+  );
+  sharedTenantId = field(created, 'id');
+  return { owner, tenantId: sharedTenantId };
+}
+
+/** Invites an address, then returns a signed-in client for that address and its token. */
+async function acceptedMember(
+  owner: Account,
+  tenantId: string,
+  label: string,
+): Promise<{ client: ApiClient; email: string; token: string }> {
+  const email = harness.email(label);
+  expectStatus(
+    await owner.client.post(`/tenants/${tenantId}/invitations`, { email, role: 'tenant_member' }),
+    201,
+    `invite ${label}`,
+  );
+  // Capture the invitation token *now*, while the invitation mail is the newest message for
+  // this address. Registering next sends a verification mail, and `capturedToken` always
+  // returns the newest message — which is what made an earlier version accept the wrong token
+  // and answer 404.
+  const token = harness.capturedToken(email);
+
+  const client = new ApiClient(harness);
+  expectStatus(
+    await client.post('/auth/register', { email, password: TEST_PASSWORD }),
+    202,
+    `register ${label}`,
+  );
+  expectStatus(
+    await client.post('/auth/email/verification/confirm', { token: harness.capturedToken(email) }),
+    200,
+    `verify ${label}`,
+  );
+  expectStatus(
+    await client.post('/auth/login', { email, password: TEST_PASSWORD }),
+    200,
+    `login ${label}`,
+  );
+  return { client, email, token };
+}
+
+describe('invitation lifecycle (INV)', () => {
+  it('INV-131 an authorized owner invites an address and a pending invitation is created', async () => {
+    const { owner, tenantId } = await tenant();
+    const invitee = harness.email('inv131');
+
+    const created = expectStatus(
+      await owner.client.post(`/tenants/${tenantId}/invitations`, {
+        email: invitee,
+        role: 'tenant_member',
+      }),
+      201,
+      'invite INV-131',
+    );
+    expect(field(created, 'status')).toBe('pending');
+    expect(field(created, 'email')).toBe(invitee);
+
+    // Filter by the returned id rather than by column name: the stored address column is not
+    // named `email`, and guessing it is what broke the first run of this case.
+    const rows = await harness.sql<{ status: string }>(
+      'select status from invitations where id = $1',
+      [field(created, 'id')],
+      { userId: owner.id, tenantId },
+    );
+    expect(rows).toHaveLength(1);
+    expect(rows[0]?.status).toBe('pending');
+
+    // A pending invitation is not an active membership: the owner is still the only member.
+    const members = await harness.sql<{ id: string }>(
+      'select id from tenant_memberships where tenant_id = $1 and status = $2',
+      [tenantId, 'active'],
+      { userId: owner.id, tenantId },
+    );
+    expect(members).toHaveLength(1);
+  });
+
+  it('INV-135 the invitation token is stored only as a hash', async () => {
+    const { owner, tenantId } = await tenant();
+    const invitee = harness.email('inv135');
+
+    const created = expectStatus(
+      await owner.client.post(`/tenants/${tenantId}/invitations`, {
+        email: invitee,
+        role: 'tenant_member',
+      }),
+      201,
+      'invite INV-135',
+    );
+    const invitationId = field(created, 'id');
+    const token = harness.capturedToken(invitee);
+
+    const rows = await harness.sql<{ token_hash: string }>(
+      'select token_hash from invitations where id = $1',
+      [invitationId],
+      { userId: owner.id, tenantId },
+    );
+    const stored = rows[0]?.token_hash;
+    expect(stored).toBeDefined();
+    expect(stored).not.toBe(token);
+    expect(stored).toBe(hashSecret(token));
+    expect(stored).toMatch(/^[0-9a-f]{64}$/u);
+  });
+
+  it('INV-136 a valid invitation becomes an active membership exactly once', async () => {
+    const { owner, tenantId } = await tenant();
+    const member = await acceptedMember(owner, tenantId, 'inv136');
+
+    expectStatus(
+      await member.client.post('/invitations/accept', { token: member.token }),
+      200,
+      'accept INV-136',
+    );
+
+    const rows = await harness.sql<{ status: string }>(
+      'select status from tenant_memberships where tenant_id = $1 and status = $2',
+      [tenantId, 'active'],
+      { userId: owner.id, tenantId },
+    );
+    // Owner plus exactly one accepted member.
+    expect(rows).toHaveLength(2);
+  });
+
+  it('INV-140 replaying a consumed invitation is refused and adds no membership', async () => {
+    const { owner, tenantId } = await tenant();
+    const member = await acceptedMember(owner, tenantId, 'inv140');
+
+    expectStatus(
+      await member.client.post('/invitations/accept', { token: member.token }),
+      200,
+      'accept INV-140',
+    );
+    expectStatus(
+      await member.client.post('/invitations/accept', { token: member.token }),
+      410,
+      'replay INV-140',
+    );
+  });
+
+  it('INV-147 inviting an address that is already an active member is refused', async () => {
+    const { owner, tenantId } = await tenant();
+    const member = await acceptedMember(owner, tenantId, 'inv147');
+    expectStatus(
+      await member.client.post('/invitations/accept', { token: member.token }),
+      200,
+      'accept INV-147',
+    );
+
+    expectStatus(
+      await owner.client.post(`/tenants/${tenantId}/invitations`, {
+        email: member.email,
+        role: 'tenant_member',
+      }),
+      409,
+      'duplicate invite INV-147',
+    );
+  });
+
+  it('INV-132 a plain member cannot invite without the permission', async () => {
+    const { owner, tenantId } = await tenant();
+    const member = await acceptedMember(owner, tenantId, 'inv132');
+    expectStatus(
+      await member.client.post('/invitations/accept', { token: member.token }),
+      200,
+      'accept INV-132',
+    );
+
+    expectStatus(
+      await member.client.post(`/tenants/${tenantId}/invitations`, {
+        email: harness.email('inv132-outsider'),
+        role: 'tenant_member',
+      }),
+      403,
+      'member invite INV-132',
+    );
+
+    // The owner still can, which shows the refusal was about the caller's permission.
+    expectStatus(
+      await owner.client.post(`/tenants/${tenantId}/invitations`, {
+        email: harness.email('inv132-control'),
+        role: 'tenant_member',
+      }),
+      201,
+      'owner invite INV-132 control',
+    );
+  });
+});

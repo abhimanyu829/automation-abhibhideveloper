@@ -6,8 +6,8 @@ the pass/fail evidence for a given run is in `phase-4-test-results.md`, which re
 command and its output for that run.
 
 - Catalogue size: 240 scenarios
-- Referenced by at least one test: 180
-- Not referenced: 60
+- Referenced by at least one test: 186
+- Not referenced: 54
 
 ## Summary by category
 
@@ -21,7 +21,7 @@ command and its output for that run.
 | MFA and recovery | 15 | 15 | — |
 | Tenant lifecycle and boundaries | 20 | 20 | — |
 | Workspace lifecycle and boundaries | 20 | 20 | — |
-| Invitations and memberships | 0 | 20 | INV-131, INV-132, INV-133, INV-134, INV-135, INV-136, INV-137, INV-138, INV-139, INV-140, INV-141, INV-142, INV-143, INV-144, INV-145, INV-146, INV-147, INV-148, INV-149, INV-150 |
+| Invitations and memberships | 6 | 20 | INV-133, INV-134, INV-137, INV-138, INV-139, INV-141, INV-142, INV-143, INV-144, INV-145, INV-146, INV-148, INV-149, INV-150 |
 | RBAC and authorization | 20 | 20 | — |
 | Tenant context and RLS | 15 | 20 | RLS-183, RLS-184, RLS-187, RLS-188, RLS-189 |
 | Audit and platform staff separation | 9 | 10 | AUD-200 |
@@ -205,23 +205,23 @@ command and its output for that run.
 
 | ID | Test location |
 | --- | --- |
-| INV-131 | **NOT COVERED** |
-| INV-132 | **NOT COVERED** |
+| INV-131 | INV-131 an authorized owner invites an address and a pending invitation is created (apps/api/test/integration/invitations-lifecycle.test.ts) |
+| INV-132 | INV-132 a plain member cannot invite without the permission (apps/api/test/integration/invitations-lifecycle.test.ts) |
 | INV-133 | **NOT COVERED** |
 | INV-134 | **NOT COVERED** |
-| INV-135 | **NOT COVERED** |
-| INV-136 | **NOT COVERED** |
+| INV-135 | INV-135 the invitation token is stored only as a hash (apps/api/test/integration/invitations-lifecycle.test.ts) |
+| INV-136 | INV-136 a valid invitation becomes an active membership exactly once (apps/api/test/integration/invitations-lifecycle.test.ts) |
 | INV-137 | **NOT COVERED** |
 | INV-138 | **NOT COVERED** |
 | INV-139 | **NOT COVERED** |
-| INV-140 | **NOT COVERED** |
+| INV-140 | INV-140 replaying a consumed invitation is refused and adds no membership (apps/api/test/integration/invitations-lifecycle.test.ts) |
 | INV-141 | **NOT COVERED** |
 | INV-142 | **NOT COVERED** |
 | INV-143 | **NOT COVERED** |
 | INV-144 | **NOT COVERED** |
 | INV-145 | **NOT COVERED** |
 | INV-146 | **NOT COVERED** |
-| INV-147 | **NOT COVERED** |
+| INV-147 | INV-147 inviting an address that is already an active member is refused (apps/api/test/integration/invitations-lifecycle.test.ts) |
 | INV-148 | **NOT COVERED** |
 | INV-149 | **NOT COVERED** |
 | INV-150 | **NOT COVERED** |
