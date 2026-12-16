@@ -346,3 +346,36 @@ export const mfaEnrollmentResponseSchema = z.object({
   manualEntryKey: z.string().max(128),
   recoveryCodes: z.array(z.string().max(32)).max(20),
 });
+
+/**
+ * Regenerating recovery codes needs the same step-up proof as disabling MFA, so it
+ * reuses that request shape instead of declaring a second, subtly different one.
+ */
+export const mfaRecoveryCodesRegenerateRequestSchema = mfaDisableRequestSchema;
+
+/** Recovery codes, shown once when they are minted. Never readable again afterwards. */
+export const mfaRecoveryCodesResponseSchema = z.object({
+  recoveryCodes: z.array(z.string().max(32)).max(20),
+});
+
+/**
+ * Acknowledgement of a request whose answer is deliberately identical for every input.
+ *
+ * Registration, "resend verification" and "forgot password" must not reveal whether an
+ * account exists, so they answer with this fixed body and nothing else.
+ */
+export const acceptedResponseSchema = z.object({ status: z.literal('accepted') });
+
+export type AcceptedResponse = z.infer<typeof acceptedResponseSchema>;
+
+/** Registration acknowledgement. Registration never signs the caller in. */
+export const registrationAcceptedResponseSchema = z.object({
+  status: z.literal('pending_verification'),
+});
+
+export type RegistrationAcceptedResponse = z.infer<typeof registrationAcceptedResponseSchema>;
+
+/** Confirmation that a single-use email token was consumed. */
+export const emailVerifiedResponseSchema = z.object({ status: z.literal('verified') });
+
+export type EmailVerifiedResponse = z.infer<typeof emailVerifiedResponseSchema>;
