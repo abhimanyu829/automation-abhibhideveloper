@@ -56,6 +56,10 @@ an incident would be discovered by a customer.
 
 `437` API unit, `12` route integration tests for the Activepieces surface, `98` web tests (27 of them
 embed-specific), `72` repository guards. Full detail and the one flaky failure in `test-results.md`.
+Stage 5.9 re-ran everything against the finished tree: web and repository suites green, the load baseline
+(100 users / 10 tenants, 0 failures, bounded connections), the dependency audit, and the image-verification
+check `OPS-230`. Figures and the Phase 4 coverage number (238/240, `RLS-187`/`RLS-188` deferred) are in
+`phase-5-stage-5.9-regression-and-verification.md`.
 
 ### Documentation
 
