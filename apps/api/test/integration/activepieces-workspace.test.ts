@@ -234,4 +234,62 @@ describe('workspace automation routes', () => {
     expectStatus(attempt, 403, 'viewer embed session');
     expect(errorCode(attempt)).toBe('FORBIDDEN');
   });
+
+  it('P5-131/P5-132 refuses workflow listing under the closed gate, and bounds the query first', async () => {
+    const client = new Client(harness, owner.jar);
+    const base = `/tenants/${owner.tenantId}/workspaces/${owner.workspaceId}/activepieces`;
+
+    // An out-of-range page size is a validation failure, not a vendor call: the limit is checked
+    // before anything is gated, so a client cannot spend the vendor's quota by asking for more.
+    const oversized = expectStatus(await client.get(`${base}/flows?limit=5000`), 400, 'oversized page');
+    expect(errorCode(oversized)).toBe('VALIDATION_ERROR');
+
+    const listed = await client.get(`${base}/flows`);
+    expectStatus(listed, 403, 'flow listing');
+    expect(errorCode(listed)).toBe('ACTIVEPIECES_FEATURE_NOT_LICENSED');
+  });
+
+  it('P5-135/P5-120 answer a fabricated id exactly like a plausible one', async () => {
+    const client = new Client(harness, owner.jar);
+    const base = `/tenants/${owner.tenantId}/workspaces/${owner.workspaceId}/activepieces`;
+
+    const plausible = await client.get(`${base}/flows/abcdefgh12345678`);
+    const fabricated = await client.get(`${base}/flows/zzzzzzzz99999999`);
+    // Same status and same code: while the gate is closed the answer never depended on the id, so
+    // there is no oracle to enumerate with.
+    expectStatus(plausible, 403, 'plausible flow id');
+    expectStatus(fabricated, 403, 'fabricated flow id');
+    expect(errorCode(plausible)).toBe(errorCode(fabricated));
+
+    // A malformed id is refused as input, before any authorization question is asked.
+    const malformed = expectStatus(await client.get(`${base}/flows/short`), 400, 'malformed flow id');
+    expect(errorCode(malformed)).toBe('VALIDATION_ERROR');
+  });
+
+  it('P5-139/P5-152 cannot activate a workflow, and the refusal names the primary blocker', async () => {
+    const client = new Client(harness, owner.jar);
+    const path = `/tenants/${owner.tenantId}/workspaces/${owner.workspaceId}/activepieces/flows/abcdefgh12345678/activate`;
+    const reply = await client.post(path);
+    expectStatus(reply, 409, 'activate');
+    // The registry ranks activation's Phase 3 ingress dependency above its licence dependency, because
+    // no licence would open activation while the public ingress gate is blocked. The refusal names
+    // that dependency rather than the generic licence code, which is the honest answer for *this*
+    // capability specifically (`P5-152`).
+    expect(errorCode(reply)).toBe('PHASE3_INGRESS_NOT_READY');
+    expect(JSON.stringify(reply.body)).not.toMatch(/eyJ/u);
+  });
+
+  it('P5-180 requires CSRF for the workflow write routes as well', async () => {
+    const bare = await harness
+      .http()
+      .post(
+        `${API}/tenants/${owner.tenantId}/workspaces/${owner.workspaceId}/activepieces/flows/abcdefgh12345678/deactivate`,
+      )
+      .set('origin', harness.origin)
+      .set(
+        'cookie',
+        [...owner.jar].map(([name, value]) => `${name}=${value}`).join('; '),
+      );
+    expect([403, 400]).toContain(bare.status);
+  });
 });

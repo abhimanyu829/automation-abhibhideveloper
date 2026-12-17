@@ -11,6 +11,7 @@ import { parseActivepiecesEnvironment } from './activepieces.config';
 import { ActivepiecesController } from './activepieces.controller';
 import { ActivepiecesEmbedSessionService, ACTIVEPIECES_SIGNING_KEY_RESOLVER, createDefaultSigningKeyResolver } from './activepieces.embed-session.service';
 import { ActivepiecesWorkspaceService } from './activepieces.workspace.service';
+import { ActivepiecesWorkflowService } from './activepieces.workflow.service';
 import { AutomationSigningKeyStore } from './activepieces.signing-keys';
 import {
   ACTIVEPIECES_ADAPTER,
@@ -72,6 +73,7 @@ export class ActivepiecesModule {
         AutomationBindingService,
         AutomationIdentityService,
         ActivepiecesWorkspaceService,
+        ActivepiecesWorkflowService,
       ],
       exports: [
         ACTIVEPIECES_CONFIG,
@@ -83,6 +85,7 @@ export class ActivepiecesModule {
         AutomationBindingService,
         AutomationIdentityService,
         ActivepiecesWorkspaceService,
+        ActivepiecesWorkflowService,
       ],
     };
   }

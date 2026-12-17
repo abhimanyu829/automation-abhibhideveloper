@@ -1065,6 +1065,16 @@ export const activepiecesFlowListQuerySchema = z
 
 export type ActivepiecesFlowListQuery = z.infer<typeof activepiecesFlowListQuerySchema>;
 
+export const activepiecesRunListQuerySchema = activepiecesFlowListQuerySchema
+  .extend({
+    // Narrowing to one flow is an optimization, never an authorization: the flow is still resolved
+    // against the workspace's project.
+    flowId: activepiecesIdSchema.optional(),
+  })
+  .strict();
+
+export type ActivepiecesRunListQuery = z.infer<typeof activepiecesRunListQuerySchema>;
+
 export const activepiecesFlowSummarySchema = z.object({
   id: activepiecesIdSchema,
   displayName: z.string().max(256),

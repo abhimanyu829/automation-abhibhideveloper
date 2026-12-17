@@ -1,11 +1,24 @@
-import { Controller, Get, HttpCode, HttpStatus, Inject, Post, UseGuards } from '@nestjs/common';
+import { Controller, Get, HttpCode, HttpStatus, Inject, Param, Post, Query, UseGuards } from '@nestjs/common';
 import { ApiOperation, ApiResponse, ApiTags } from '@nestjs/swagger';
 import {
   activepiecesCapabilitiesResponseSchema,
   activepiecesEmbedSessionResponseSchema,
+  activepiecesFlowListQuerySchema,
+  activepiecesFlowListResponseSchema,
+  activepiecesFlowSummarySchema,
+  activepiecesIdSchema,
+  activepiecesRunListQuerySchema,
+  activepiecesRunListResponseSchema,
+  activepiecesRunSummarySchema,
   activepiecesStatusResponseSchema,
   type ActivepiecesCapabilitiesResponse,
   type ActivepiecesEmbedSessionResponse,
+  type ActivepiecesFlowListQuery,
+  type ActivepiecesFlowListResponse,
+  type ActivepiecesFlowSummary,
+  type ActivepiecesRunListQuery,
+  type ActivepiecesRunListResponse,
+  type ActivepiecesRunSummary,
   type ActivepiecesStatusResponse,
 } from '@saas/contracts';
 import { AuthGuard } from '../../auth/auth.guard';
@@ -15,7 +28,9 @@ import { rateLimited } from '../../auth/auth-errors';
 import { AUTHORIZATION_GUARDS } from '../../authorization/authorization.module';
 import type { WorkspaceContext } from '../../authorization/contexts';
 import { CurrentWorkspaceContext, RequirePermission, TenantScoped } from '../../authorization/decorators';
+import { ZodValidationPipe } from '../../common/pipes/zod-validation.pipe';
 import { ActivepiecesWorkspaceService } from './activepieces.workspace.service';
+import { ActivepiecesWorkflowService } from './activepieces.workflow.service';
 
 /**
  * The workspace automation surface.
@@ -40,6 +55,7 @@ import { ActivepiecesWorkspaceService } from './activepieces.workspace.service';
 export class ActivepiecesController {
   constructor(
     @Inject(ActivepiecesWorkspaceService) private readonly automation: ActivepiecesWorkspaceService,
+    @Inject(ActivepiecesWorkflowService) private readonly workflows: ActivepiecesWorkflowService,
     @Inject(RateLimitService) private readonly rateLimits: RateLimitService,
   ) {}
 
@@ -83,5 +99,93 @@ export class ActivepiecesController {
       throw rateLimited(decision.retryAfterSeconds);
     }
     return activepiecesEmbedSessionResponseSchema.parse(await this.automation.embedSession(context));
+  }
+
+  // ---------------------------------------------------------------------------------------------
+  // Workflow and run routes (Stage 5.6). Every one of them is a refusal on this deployment; the
+  // routes exist so the contract has a shape and so the gates are in one place rather than being
+  // added later, per route, by whoever needs the feature first.
+  // ---------------------------------------------------------------------------------------------
+
+  @Get('flows')
+  @UseGuards(AuthGuard, ...AUTHORIZATION_GUARDS)
+  @TenantScoped()
+  @RequirePermission('workspace.read')
+  @ApiOperation({ summary: 'List workflows in the workspace project' })
+  @ApiResponse({ status: 403, description: 'Licence or capability refusal' })
+  async listFlows(
+    @CurrentWorkspaceContext() context: WorkspaceContext,
+    @Query(new ZodValidationPipe(activepiecesFlowListQuerySchema, 'query')) query: ActivepiecesFlowListQuery,
+  ): Promise<ActivepiecesFlowListResponse> {
+    return activepiecesFlowListResponseSchema.parse(await this.workflows.listFlows(context, query));
+  }
+
+  @Get('flows/:flowId')
+  @UseGuards(AuthGuard, ...AUTHORIZATION_GUARDS)
+  @TenantScoped()
+  @RequirePermission('workspace.read')
+  @ApiOperation({ summary: 'Read one workflow’s metadata' })
+  @ApiResponse({ status: 403, description: 'Licence or capability refusal' })
+  async getFlow(
+    @CurrentWorkspaceContext() context: WorkspaceContext,
+    @Param('flowId', new ZodValidationPipe(activepiecesIdSchema, 'flowId')) flowId: string,
+  ): Promise<ActivepiecesFlowSummary> {
+    return activepiecesFlowSummarySchema.parse(await this.workflows.getFlow(context, flowId));
+  }
+
+  @Get('runs')
+  @UseGuards(AuthGuard, ...AUTHORIZATION_GUARDS)
+  @TenantScoped()
+  @RequirePermission('workspace.read')
+  @ApiOperation({ summary: 'List runs in the workspace project' })
+  @ApiResponse({ status: 403, description: 'Licence or capability refusal' })
+  async listRuns(
+    @CurrentWorkspaceContext() context: WorkspaceContext,
+    @Query(new ZodValidationPipe(activepiecesRunListQuerySchema, 'query')) query: ActivepiecesRunListQuery,
+  ): Promise<ActivepiecesRunListResponse> {
+    const flowId = query.flowId ?? null;
+    return activepiecesRunListResponseSchema.parse(await this.workflows.listRuns(context, flowId));
+  }
+
+  @Get('runs/:runId')
+  @UseGuards(AuthGuard, ...AUTHORIZATION_GUARDS)
+  @TenantScoped()
+  @RequirePermission('workspace.read')
+  @ApiOperation({ summary: 'Read one run’s status and timing' })
+  @ApiResponse({ status: 403, description: 'Licence or capability refusal' })
+  async getRun(
+    @CurrentWorkspaceContext() context: WorkspaceContext,
+    @Param('runId', new ZodValidationPipe(activepiecesIdSchema, 'runId')) runId: string,
+  ): Promise<ActivepiecesRunSummary> {
+    return activepiecesRunSummarySchema.parse(await this.workflows.getRun(context, runId));
+  }
+
+  @Post('flows/:flowId/activate')
+  @UseGuards(AuthGuard, CsrfGuard, ...AUTHORIZATION_GUARDS)
+  @TenantScoped()
+  @RequirePermission('workspace.update')
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({ summary: 'Activate a workflow (blocked until Phase 3 Gate E passes)' })
+  @ApiResponse({ status: 403, description: 'Licence refusal' })
+  @ApiResponse({ status: 409, description: 'Activation disabled, or Phase 3 ingress not ready' })
+  async activateFlow(
+    @CurrentWorkspaceContext() context: WorkspaceContext,
+    @Param('flowId', new ZodValidationPipe(activepiecesIdSchema, 'flowId')) flowId: string,
+  ): Promise<never> {
+    return this.workflows.activate(context, flowId);
+  }
+
+  @Post('flows/:flowId/deactivate')
+  @UseGuards(AuthGuard, CsrfGuard, ...AUTHORIZATION_GUARDS)
+  @TenantScoped()
+  @RequirePermission('workspace.update')
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({ summary: 'Deactivate a workflow' })
+  @ApiResponse({ status: 403, description: 'Licence or capability refusal' })
+  async deactivateFlow(
+    @CurrentWorkspaceContext() context: WorkspaceContext,
+    @Param('flowId', new ZodValidationPipe(activepiecesIdSchema, 'flowId')) flowId: string,
+  ): Promise<never> {
+    return this.workflows.deactivate(context, flowId);
   }
 }
