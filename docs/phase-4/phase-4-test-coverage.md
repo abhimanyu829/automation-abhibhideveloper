@@ -6,8 +6,8 @@ the pass/fail evidence for a given run is in `phase-4-test-results.md`, which re
 command and its output for that run.
 
 - Catalogue size: 240 scenarios
-- Referenced by at least one test: 229
-- Not referenced: 11
+- Referenced by at least one test: 233
+- Not referenced: 7
 
 ## Summary by category
 
@@ -26,7 +26,7 @@ command and its output for that run.
 | Tenant context and RLS | 16 | 20 | RLS-183, RLS-184, RLS-187, RLS-188 |
 | Audit and platform staff separation | 10 | 10 | — |
 | Application and API security | 19 | 20 | SEC-217 |
-| Resilience, concurrency, migration | 4 | 10 | OPS-221, OPS-222, OPS-223, OPS-224, OPS-228, OPS-230 |
+| Resilience, concurrency, migration | 8 | 10 | OPS-228, OPS-230 |
 | Activepieces boundary and licensing guard | 10 | 10 | — |
 
 ## Per-ID evidence
@@ -320,10 +320,10 @@ command and its output for that run.
 
 | ID | Test location |
 | --- | --- |
-| OPS-221 | **NOT COVERED** |
-| OPS-222 | **NOT COVERED** |
-| OPS-223 | **NOT COVERED** |
-| OPS-224 | **NOT COVERED** |
+| OPS-221 | OPS-221 the documented command creates the complete schema in a clean database (apps/api/test/integration/migration-lifecycle.test.ts) |
+| OPS-222 | OPS-222 a real backup restores into a throwaway database with the data intact (apps/api/test/integration/migration-lifecycle.test.ts) |
+| OPS-223 | OPS-223 an interrupted migration leaves no partial schema and re-runs to completion (apps/api/test/integration/migration-lifecycle.test.ts) |
+| OPS-224 | OPS-224 drift is detected, and the documented remedy clears it (apps/api/test/integration/migration-lifecycle.test.ts) |
 | OPS-225 | OPS-225 a database outage during tenant creation leaves no partial tenant, owner or workspace (apps/api/test/integration/authorization-outage.test.ts) |
 | OPS-226 | OPS-226 an instance that cannot reach Redis refuses to start instead of serving unprotected (apps/api/test/integration/cache-outage.test.ts)<br>OPS-226 no bucket is allowed while the store reports unavailable (apps/api/test/integration/cache-outage.test.ts) |
 | OPS-227 | OPS-227 the outage leaves invite and verify state accurate and retryable (apps/api/test/integration/mail-outage.test.ts) |

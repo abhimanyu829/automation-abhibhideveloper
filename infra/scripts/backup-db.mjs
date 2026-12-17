@@ -14,7 +14,7 @@ import { createHash } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { parseArgs } from 'node:util';
-import { composeExec, fail, loadLocalEnvironment, log, repoRoot, setting } from './lib/common.mjs';
+import { composeExec, dockerCapture, fail, loadLocalEnvironment, log, repoRoot, setting } from './lib/common.mjs';
 
 loadLocalEnvironment();
 
@@ -28,7 +28,6 @@ const { values } = parseArgs({
 });
 
 const database = values.database ?? setting('BACKUP_DATABASE', 'saas');
-const migratorRole = setting('SAAS_MIGRATOR_ROLE', 'saas_migrator');
 const backupDir = path.resolve(repoRoot, setting('BACKUP_DIR', './artifacts/backups'));
 
 if (process.env['NODE_ENV'] === 'production') {
@@ -44,14 +43,32 @@ const defaultName = `${database}-${stamp}.dump`;
 const target =
   values.output === undefined ? path.join(backupDir, defaultName) : path.resolve(values.output);
 
-log(`Backing up database "${database}" as role "${migratorRole}"...`);
+// The dump is taken with a recovery role, not with the schema owner.
+//
+// Phase 4 put `FORCE ROW LEVEL SECURITY` on every tenant-owned table, and that applies to the
+// table owner as well. `saas_migrator` therefore reads zero tenant rows and `pg_dump` refuses
+// the dump outright (42501 "query would be affected by row-level security policy"). Loosening
+// the policies to make the backup work would trade the isolation the product depends on for an
+// operational convenience, so the operation moves to the role that already exists for recovery:
+// the same administrative role `restore-db.mjs` uses to create and drop scratch databases.
+//
+// This is a recovery-operator action with a wider view of the data by design. Staging and
+// production must supply a dedicated recovery role through BACKUP_ROLE (or RESTORE_ADMIN_ROLE)
+// rather than reusing the bootstrap superuser.
+const backupRole = setting(
+  'BACKUP_ROLE',
+  setting('RESTORE_ADMIN_ROLE', process.env['POSTGRES_USER'] ?? 'postgres'),
+);
+
+log(`Backing up database "${database}" as role "${backupRole}"...`);
+log('(a recovery role, used because forced row-level security hides tenant rows from the owner)');
 
 const dump = composeExec(
   'postgres',
   [
     'pg_dump',
     '--username',
-    migratorRole,
+    backupRole,
     '--dbname',
     database,
     '--format=custom',
@@ -77,10 +94,18 @@ fs.writeFileSync(target, artifact);
 const checksum = createHash('sha256').update(artifact).digest('hex');
 
 // Verify the archive is readable before declaring success.
-const listing = composeExec('postgres', ['pg_restore', '--list'], {
-  input: artifact,
-  encoding: 'utf8',
-});
+//
+// The archive is copied into the container and listed from a file rather than piped through
+// stdin: at a realistic size (a real development database produces several megabytes) writing
+// the whole archive into `spawnSync`'s input fails with an EOF from the child, which looked
+// like a corrupt backup and was not one.
+const remotePath = `/tmp/${path.basename(target)}.verify`;
+const copied = dockerCapture(['compose', 'cp', target, `postgres:${remotePath}`], { encoding: 'utf8' });
+if (copied.status !== 0) {
+  fail(`could not copy the archive into the container for verification: ${String(copied.stderr).trim()}`);
+}
+const listing = composeExec('postgres', ['pg_restore', '--list', remotePath], { encoding: 'utf8' });
+composeExec('postgres', ['rm', '-f', remotePath], { encoding: 'utf8' });
 if (listing.status !== 0) {
   fail(`the produced archive cannot be read by pg_restore: ${String(listing.stderr).trim()}`);
 }

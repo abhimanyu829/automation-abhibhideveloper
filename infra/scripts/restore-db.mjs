@@ -19,7 +19,7 @@ import { createHash } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { parseArgs } from 'node:util';
-import { composeExec, fail, loadLocalEnvironment, log, setting } from './lib/common.mjs';
+import { composeExec, dockerCapture, fail, loadLocalEnvironment, log, setting } from './lib/common.mjs';
 
 loadLocalEnvironment();
 
@@ -113,14 +113,70 @@ if (create.status !== 0) {
   );
 }
 
+// The restore writes with the recovery role for the same reason the backup reads with it: the
+// archive contains tenant rows, and `FORCE ROW LEVEL SECURITY` applies to the table owner, so
+// `saas_migrator` cannot insert them. `--no-owner` keeps the objects with their original owner.
 log('Restoring archive...');
+// The archive is copied into the container and restored from a file. Piping it through
+// `spawnSync` input fails with a child EOF once the artifact reaches a realistic size, which
+// presented as a failed restore of a perfectly good backup.
+const remotePath = `/tmp/${path.basename(resolvedInput)}.restore`;
+const copied = dockerCapture(['compose', 'cp', resolvedInput, `postgres:${remotePath}`], {
+  encoding: 'utf8',
+});
+if (copied.status !== 0) {
+  fail(`could not copy the archive into the container: ${String(copied.stderr).trim()}`);
+}
 const restore = composeExec(
   'postgres',
-  ['pg_restore', '--username', migratorRole, '--dbname', database, '--no-owner', '--exit-on-error'],
-  { input: artifact, maxBuffer: 1024 * 1024 * 1024 },
+  [
+    'pg_restore',
+    '--username',
+    adminRole,
+    '--dbname',
+    database,
+    '--no-owner',
+    '--exit-on-error',
+    remotePath,
+  ],
+  { encoding: 'utf8', maxBuffer: 1024 * 1024 * 1024 },
 );
+composeExec('postgres', ['rm', '-f', remotePath], { encoding: 'utf8' });
 if (restore.status !== 0) {
   fail(`pg_restore failed: ${String(restore.stderr).trim()}`);
+}
+
+// Ownership is normalised before the grants.
+//
+// The restore runs as the recovery role (forced row-level security prevents the schema owner
+// from inserting tenant rows), and `--no-owner` therefore leaves every restored object owned by
+// the recovery role. Production has them owned by the migration role, and the grants below can
+// only be issued by an owner, so the restored database is put back into the shape the
+// migrations produce before anything else touches it.
+const ownership = composeExec('postgres', [
+  'psql',
+  '--username',
+  adminRole,
+  '--dbname',
+  database,
+  '--no-psqlrc',
+  '--set',
+  'ON_ERROR_STOP=1',
+  '--command',
+  `do $$
+   declare item record;
+   begin
+     for item in select tablename from pg_tables where schemaname = 'public' loop
+       execute format('alter table public.%I owner to %I', item.tablename, '${migratorRole}');
+     end loop;
+     for item in select sequence_name from information_schema.sequences where sequence_schema = 'public' loop
+       execute format('alter sequence public.%I owner to %I', item.sequence_name, '${migratorRole}');
+     end loop;
+   end
+   $$;`,
+]);
+if (ownership.status !== 0) {
+  fail(`could not restore object ownership to "${migratorRole}": ${String(ownership.stderr).trim()}`);
 }
 
 // Grants are re-applied explicitly: the runtime role's privileges are part of the

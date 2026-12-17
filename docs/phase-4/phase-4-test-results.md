@@ -10,7 +10,7 @@ test exists, not that it was individually re-verified in this document.
 
 | Suite | Command | Files | Result | Exit |
 | --- | --- | --- | --- | --- |
-| API integration | `cd apps/api && pnpm --silent vitest run --config vitest.integration.config.ts` | Test Files  23 passed (23) | Tests  301 passed (301) | 0 |
+| API integration | `cd apps/api && pnpm --silent vitest run --config vitest.integration.config.ts` | Test Files  25 passed (25) | Tests  307 passed (307) | 0 |
 | API unit | `cd apps/api && pnpm --silent vitest run --config vitest.unit.config.ts` | Test Files  23 passed (23) | Tests  333 passed (333) | 0 |
 | Web | `cd apps/web && pnpm --silent vitest run` | Test Files  8 passed (8) | Tests  71 passed (71) | 0 |
 | Root typecheck | `pnpm --quiet typecheck` | n/a | no TS diagnostics emitted | 0 |
@@ -22,8 +22,8 @@ runtime database role `saas_app`, not the migrator and not a superuser.
 ## Catalogue result
 
 - Catalogue size: 240
-- Passing (a test names the ID, suite green): 229
-- Not executed: 11
+- Passing (a test names the ID, suite green): 233
+- Not executed: 7
 
 ## Summary by category
 
@@ -42,7 +42,7 @@ runtime database role `saas_app`, not the migrator and not a superuser.
 | Tenant context and RLS | 16 | 20 | 4 |
 | Audit and platform staff separation | 10 | 10 | 0 |
 | Application and API security | 19 | 20 | 1 |
-| Resilience, concurrency, migration | 4 | 10 | 6 |
+| Resilience, concurrency, migration | 8 | 10 | 2 |
 | Activepieces boundary and licensing guard | 10 | 10 | 0 |
 
 ## Not executed — reasons, verdicts and remediation
@@ -57,10 +57,6 @@ counted as skipped-and-accepted.
 | RLS-187 | No test establishes background-job context from a trusted persisted record. The transaction helper exists; a job-shaped caller is untested. | yes | Add a case that reads the tenant id from a persisted row and then performs a scoped write, asserting success. | database / transaction |
 | RLS-188 | No test shows that a tenant id taken from an untrusted payload is refused. This is the contrast case to RLS-187 and neither exists. | yes | Add the untrusted-payload case: a forged or non-member tenant id must not establish context and must affect zero rows. | database / transaction |
 | SEC-217 | No dependency-scanner gate is recorded. There is no CI remote, which is an owner-side blocker. | yes | Run a dependency audit as part of the release gate and record the result, remediating or explicitly accepting each finding. | build / CI (blocked: no git remote) |
-| OPS-221 | Not executed. These require applying migrations to a clean database, to a copy of the Phase 1–3 schema, and interrupting a migration mid-flight, none of which is automated here. | yes | Automate the migration matrix against disposable databases, then assert the documented recovery and forward-fix procedures. | database / operations |
-| OPS-222 | Not executed. These require applying migrations to a clean database, to a copy of the Phase 1–3 schema, and interrupting a migration mid-flight, none of which is automated here. | yes | Automate the migration matrix against disposable databases, then assert the documented recovery and forward-fix procedures. | database / operations |
-| OPS-223 | Not executed. These require applying migrations to a clean database, to a copy of the Phase 1–3 schema, and interrupting a migration mid-flight, none of which is automated here. | yes | Automate the migration matrix against disposable databases, then assert the documented recovery and forward-fix procedures. | database / operations |
-| OPS-224 | Not executed. These require applying migrations to a clean database, to a copy of the Phase 1–3 schema, and interrupting a migration mid-flight, none of which is automated here. | yes | Automate the migration matrix against disposable databases, then assert the documented recovery and forward-fix procedures. | database / operations |
 | OPS-228 | Not executed. These require applying migrations to a clean database, to a copy of the Phase 1–3 schema, and interrupting a migration mid-flight, none of which is automated here. | yes | Automate the migration matrix against disposable databases, then assert the documented recovery and forward-fix procedures. | database / operations |
 | OPS-230 | Not executed. These require applying migrations to a clean database, to a copy of the Phase 1–3 schema, and interrupting a migration mid-flight, none of which is automated here. | yes | Automate the migration matrix against disposable databases, then assert the documented recovery and forward-fix procedures. | database / operations |
 
@@ -283,6 +279,10 @@ counted as skipped-and-accepted.
 | SEC-218 | SEC-218 hardening headers are present on Phase 4 responses, including refusals (apps/api/test/integration/api-security.test.ts) |
 | SEC-219 | SEC-219 a transfer without a step-up proof is refused (apps/api/test/integration/ownership-transfer.test.ts) |
 | SEC-220 | SEC-220 a session that works on a healthy instance is refused when the database is gone (apps/api/test/integration/authorization-outage.test.ts)<br>SEC-220 a write is refused rather than committed into a default tenant (apps/api/test/integration/authorization-outage.test.ts) |
+| OPS-221 | OPS-221 the documented command creates the complete schema in a clean database (apps/api/test/integration/migration-lifecycle.test.ts) |
+| OPS-222 | OPS-222 a real backup restores into a throwaway database with the data intact (apps/api/test/integration/migration-lifecycle.test.ts) |
+| OPS-223 | OPS-223 an interrupted migration leaves no partial schema and re-runs to completion (apps/api/test/integration/migration-lifecycle.test.ts) |
+| OPS-224 | OPS-224 drift is detected, and the documented remedy clears it (apps/api/test/integration/migration-lifecycle.test.ts) |
 | OPS-225 | OPS-225 a database outage during tenant creation leaves no partial tenant, owner or workspace (apps/api/test/integration/authorization-outage.test.ts) |
 | OPS-226 | OPS-226 an instance that cannot reach Redis refuses to start instead of serving unprotected (apps/api/test/integration/cache-outage.test.ts)<br>OPS-226 no bucket is allowed while the store reports unavailable (apps/api/test/integration/cache-outage.test.ts) |
 | OPS-227 | OPS-227 the outage leaves invite and verify state accurate and retryable (apps/api/test/integration/mail-outage.test.ts) |

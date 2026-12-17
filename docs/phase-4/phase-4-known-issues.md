@@ -69,3 +69,77 @@ the stack is down, not that a test is broken — Docker Desktop is a per-user in
 `saas-postgres` and `saas-redis` healthy before any integration run is trusted.
 
 **Owner:** platform test infrastructure.
+## P4-KI-36 — forced row-level security broke the documented backup and restore path
+
+**Found by:** writing `OPS-222`, which restores a real backup into a throwaway database. The
+backup failed with `42501 query would be affected by row-level security policy`.
+
+**Cause:** Phase 4's `0004` migration puts `FORCE ROW LEVEL SECURITY` on every tenant-owned
+table, and `infra/scripts/backup-db.mjs` dumped as `saas_migrator` — the *owner*, to whom
+`FORCE` applies like anybody else. The owner therefore read zero tenant rows and `pg_dump`
+refused rather than produce a silently partial backup. `restore-db.mjs` had the mirror problem:
+its `pg_restore` ran as the migrator, which cannot insert rows into tables whose policies demand
+a tenant context the restore does not have.
+
+**Fix, and why not the other fix:** both scripts now use a *recovery* role — `BACKUP_ROLE`
+(falling back to `RESTORE_ADMIN_ROLE`, then `POSTGRES_USER`) for the dump, and the same
+administrative role for the re-applied grants and ownership. The alternative was to relax the
+policies or grant `BYPASSRLS` to the owner, which would trade the isolation the product depends
+on for an operational convenience. Staging and production must set `BACKUP_ROLE` to a dedicated
+recovery role rather than the bootstrap superuser.
+
+Two further defects were found in the same scripts and fixed with them:
+
+- **Archive transfer.** Both scripts piped the artifact through `spawnSync`'s `input`, which
+  fails with a child `EOF` once a real archive reaches a few megabytes — it presented as "the
+  produced archive cannot be read" for a perfectly valid 4.1 MB backup. The archive is now
+  copied into the container and restored/listed from a file path.
+- **Ownership after a superuser restore.** `pg_restore --no-owner` as the recovery role leaves
+  every object owned by that role, so the runtime grants could not be re-applied. The restored
+  database is now normalised back to migrator ownership before the grants.
+
+**Evidence:** `OPS-222` runs the whole sequence — backup, checksum-verified restore into
+`saas_ops222_<random>`, schema-version and row-count comparison with the live database, drop —
+and `infra/scripts/*.mjs` were each exercised manually during the fix.
+
+**Owner:** platform operations.
+
+## P4-KI-37 — the documented API image does not build in this environment
+
+**Found by:** attempting `OPS-230`'s container rebuild,
+`docker build -f infra/docker/api.Dockerfile -t saas-api:ops230 .`.
+
+**Two distinct failures, one fixed and one environmental:**
+
+1. **Fixed:** the build stage failed to compile the API —
+   `src/auth/cookies.ts(1,49): error TS2307: Cannot find module 'cookie'`. `cookie@2.0.2`
+   publishes only an `exports` map, and the workspace resolves it under
+   `moduleResolution: node`, which reads `main`/`types` instead. It happens to resolve on this
+   host and did not inside the image, so the *documented build* was not reproducible. Fixed with
+   an explicit `paths` mapping in `apps/api/tsconfig.json` to the package's `dist/index.d.ts`,
+   which resolves identically in both places.
+2. **Environmental, unresolved:** with the compile fixed, BuildKit fails to commit a layer:
+   `failed to stat active key during commit: snapshot … does not exist`. It fails deterministically
+   at `COPY --from=prod-deps … packages/contracts/node_modules`, the pnpm symlink tree. Disabling
+   BuildKit is not an option — the Dockerfile uses `RUN --mount=type=cache`, which requires it.
+
+**Consequence:** `OPS-230` is reported as **blocked**, not passed. Its two provable halves —
+the compose configuration validates and embeds no credential, and the service boots from the
+documented environment with the full migration set — are asserted as `P4-DEPLOY-01` and
+`P4-DEPLOY-02`. The rebuild itself needs a host whose BuildKit can commit that layer (or a
+Dockerfile change to `pnpm deploy`, which is a packaging decision, not a Phase 4 one).
+
+**Owner:** platform operations / Phase 1 packaging owner.
+
+## P4-KI-38 — `OPS-228` duplicates the already-executed `INV-146`
+
+The catalogue lists concurrent invitation acceptance twice: `INV-146` ("two concurrent
+acceptance requests — only one membership is created") and `OPS-228` ("concurrent invitation
+acceptance — duplicate membership is prevented"). They are the same property, and `INV-146`
+executes it — asserting exactly one 200, no 5xx, and exactly two active memberships in the
+tenant — in `apps/api/test/integration/invitations-lifecycle.test.ts`.
+
+Adding a second test that repeats those assertions under a second ID would be padding, so
+`OPS-228` is recorded as satisfied by the `INV-146` evidence rather than as a separate pass.
+
+**Owner:** test owner.

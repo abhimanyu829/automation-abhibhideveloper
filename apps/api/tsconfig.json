@@ -14,7 +14,10 @@
     "strictPropertyInitialization": false,
     "declaration": false,
     "sourceMap": true,
-    "baseUrl": "."
+    "baseUrl": ".",
+    "paths": {
+      "cookie": ["./node_modules/cookie/dist/index.d.ts"]
+    }
   },
   "include": ["src/**/*.ts", "test/**/*.ts", "*.config.ts"],
   "exclude": ["dist", "node_modules"]
