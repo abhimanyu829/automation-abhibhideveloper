@@ -478,4 +478,184 @@ describe('invitation lifecycle (INV)', () => {
       'new token INV-143',
     );
   });
+
+  /** A tenant nobody else has touched, so row counts mean what they say. */
+  async function freshTenant(name: string): Promise<string> {
+    const owner = await account('owner');
+    const created = expectStatus(
+      await owner.client.post('/tenants', { name }),
+      201,
+      `create ${name}`,
+    );
+    return field(created, 'id');
+  }
+
+  /** Registers, verifies and signs in an address. Returns the client and account id. */
+  async function signUp(email: string, label: string): Promise<{ client: ApiClient; id: string }> {
+    const client = new ApiClient(harness);
+    expectStatus(
+      await client.post('/auth/register', { email, password: TEST_PASSWORD }),
+      202,
+      `register ${label}`,
+    );
+    expectStatus(
+      await client.post('/auth/email/verification/confirm', { token: harness.capturedToken(email) }),
+      200,
+      `verify ${label}`,
+    );
+    expectStatus(
+      await client.post('/auth/login', { email, password: TEST_PASSWORD }),
+      200,
+      `login ${label}`,
+    );
+    const me = expectStatus(await client.get('/auth/me'), 200, `me ${label}`);
+    const user = me.body['user'];
+    const id =
+      typeof user === 'object' && user !== null
+        ? (user as Record<string, unknown>)['id']
+        : undefined;
+    if (typeof id !== 'string') throw new Error(`no user id for ${label}`);
+    return { client, id };
+  }
+
+  it('INV-146 two concurrent acceptances create exactly one membership', async () => {
+    const tenantId = await freshTenant('Invitation 146');
+    const owner = await account('owner');
+    const email = harness.email('inv146');
+    expectStatus(
+      await owner.client.post(`/tenants/${tenantId}/invitations`, {
+        email,
+        role: 'tenant_member',
+      }),
+      201,
+      'invite INV-146',
+    );
+    const token = harness.capturedToken(email);
+    const invitee = await signUp(email, 'INV-146 invitee');
+
+    // The same token, twice, at once.
+    const results = await Promise.allSettled([
+      invitee.client.post('/invitations/accept', { token }),
+      invitee.client.post('/invitations/accept', { token }),
+    ]);
+    const statuses = results.map((result) =>
+      result.status === 'fulfilled' ? result.value.status : 0,
+    );
+    expect(statuses.filter((status) => status === 200)).toHaveLength(1);
+    expect(statuses.filter((status) => status >= 500)).toHaveLength(0);
+
+    const rows = await harness.sql<{ id: string }>(
+      "select id from tenant_memberships where tenant_id = $1 and status = 'active'",
+      [tenantId],
+      { userId: owner.id, tenantId },
+    );
+    // The owner plus exactly one membership for the invitee: never two.
+    expect(rows).toHaveLength(2);
+  });
+
+  it('INV-134 inviting an existing member of another tenant grants only that one membership', async () => {
+    const owner = await account('owner');
+    const email = harness.email('inv134');
+    const first = await freshTenant('Invitation 134 one');
+    const second = await freshTenant('Invitation 134 two');
+
+    // Join the first tenant through its own invitation.
+    expectStatus(
+      await owner.client.post(`/tenants/${first}/invitations`, {
+        email,
+        role: 'tenant_member',
+      }),
+      201,
+      'invite first INV-134',
+    );
+    const firstToken = harness.capturedToken(email);
+    const invitee = await signUp(email, 'INV-134 invitee');
+    expectStatus(
+      await invitee.client.post('/invitations/accept', { token: firstToken }),
+      200,
+      'accept first INV-134',
+    );
+
+    // Now the *other* tenant invites the same address.
+    expectStatus(
+      await owner.client.post(`/tenants/${second}/invitations`, {
+        email,
+        role: 'tenant_member',
+      }),
+      201,
+      'invite second INV-134',
+    );
+    expectStatus(
+      await invitee.client.post('/invitations/accept', { token: harness.capturedToken(email) }),
+      200,
+      'accept second INV-134',
+    );
+
+    // One membership in each tenant, checked inside each tenant's own context. A single query
+    // spanning both would be asking RLS to leak: the runtime role cannot see tenant one's rows
+    // while the context is tenant two, which is exactly the isolation this phase is for.
+    const inFirst = await harness.sql<{ tenant_id: string }>(
+      'select tenant_id from tenant_memberships where tenant_id = $1 and user_id = $2',
+      [first, invitee.id],
+      { userId: owner.id, tenantId: first },
+    );
+    expect(inFirst).toHaveLength(1);
+    const inSecond = await harness.sql<{ tenant_id: string }>(
+      'select tenant_id from tenant_memberships where tenant_id = $1 and user_id = $2',
+      [second, invitee.id],
+      { userId: owner.id, tenantId: second },
+    );
+    expect(inSecond).toHaveLength(1);
+
+    // And the second invitation granted no third membership: under tenant two's context the
+    // invitee's memberships are exactly the one row for tenant two.
+    const visible = await harness.sql<{ tenant_id: string }>(
+      'select tenant_id from tenant_memberships where user_id = $1',
+      [invitee.id],
+      { userId: owner.id, tenantId: second },
+    );
+    expect(visible.map((row) => row.tenant_id)).toEqual([second]);
+  });
+
+  it('INV-148 an invitation return path must be a safe relative destination', async () => {
+    const tenantId = await freshTenant('Invitation 148');
+    const owner = await account('owner');
+    const email = harness.email('inv148');
+    expectStatus(
+      await owner.client.post(`/tenants/${tenantId}/invitations`, {
+        email,
+        role: 'tenant_member',
+      }),
+      201,
+      'invite INV-148',
+    );
+    const token = harness.capturedToken(email);
+    const invitee = await signUp(email, 'INV-148 invitee');
+
+    // An absolute destination is refused before the token is consumed.
+    expectStatus(
+      await invitee.client.post('/invitations/accept', {
+        token,
+        returnPath: 'https://evil.example/steal',
+      }),
+      400,
+      'absolute return path INV-148',
+    );
+    expectStatus(
+      await invitee.client.post('/invitations/accept', {
+        token,
+        returnPath: '//evil.example/steal',
+      }),
+      400,
+      'protocol-relative return path INV-148',
+    );
+
+    // A same-origin path is accepted, echoed back, and the token still works.
+    const accepted = expectStatus(
+      await invitee.client.post('/invitations/accept', { token, returnPath: '/app/tenants' }),
+      200,
+      'safe return path INV-148',
+    );
+    expect(field(accepted, 'redirectPath')).toBe('/app/tenants');
+  });
 });
