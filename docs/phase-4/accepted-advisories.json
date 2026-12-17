@@ -1,0 +1,11 @@
+{
+  "$comment": [
+    "Advisories that were found by the dependency scan and deliberately accepted.",
+    "The gate is scripts/security/dependency-audit.mjs; it fails on any finding that is not",
+    "listed here, and it refuses an entry with no justification or no review date. An entry",
+    "with a missing or thin justification is a configuration error, not an acceptance.",
+    "Nothing is accepted at the time of writing: the scan of the installed tree reports no",
+    "known vulnerabilities across 588 direct, dev and optional dependencies."
+  ],
+  "accepted": []
+}

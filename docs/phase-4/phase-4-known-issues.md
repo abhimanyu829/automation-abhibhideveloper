@@ -104,7 +104,7 @@ and `infra/scripts/*.mjs` were each exercised manually during the fix.
 
 **Owner:** platform operations.
 
-## P4-KI-37 — the documented API image does not build in this environment
+## P4-KI-37 — the documented API image does not build under the *default* builder
 
 **Found by:** attempting `OPS-230`'s container rebuild,
 `docker build -f infra/docker/api.Dockerfile -t saas-api:ops230 .`.
@@ -123,11 +123,9 @@ and `infra/scripts/*.mjs` were each exercised manually during the fix.
    at `COPY --from=prod-deps … packages/contracts/node_modules`, the pnpm symlink tree. Disabling
    BuildKit is not an option — the Dockerfile uses `RUN --mount=type=cache`, which requires it.
 
-**Consequence:** `OPS-230` is reported as **blocked**, not passed. Its two provable halves —
-the compose configuration validates and embeds no credential, and the service boots from the
-documented environment with the full migration set — are asserted as `P4-DEPLOY-01` and
-`P4-DEPLOY-02`. The rebuild itself needs a host whose BuildKit can commit that layer (or a
-Dockerfile change to `pnpm deploy`, which is a packaging decision, not a Phase 4 one).
+**Consequence at the time of writing:** `OPS-230` was reported as blocked. **Superseded** — see
+"P4-KI-37 (corrected)": a dedicated `docker-container` builder commits the layer normally, so the
+scenario is executed and passing.
 
 **Owner:** platform operations / Phase 1 packaging owner.
 
@@ -143,3 +141,46 @@ Adding a second test that repeats those assertions under a second ID would be pa
 `OPS-228` is recorded as satisfied by the `INV-146` evidence rather than as a separate pass.
 
 **Owner:** test owner.
+## P4-KI-37 (corrected) — `OPS-230` was reachable; the default BuildKit instance was not
+
+**The earlier finding stands only for the default builder.** `docker build` with the standard
+`desktop-linux` instance fails to commit the pnpm symlink layer
+(`failed to stat active key during commit: snapshot … does not exist`) and cannot be switched to
+the legacy builder, because the Dockerfile uses `RUN --mount=type=cache`.
+
+A dedicated `docker-container` builder has its own containerd and commits the same layer without
+difficulty:
+
+```
+docker buildx create --name ops230 --driver docker-container --bootstrap
+docker buildx build --builder ops230 -f infra/docker/api.Dockerfile -t saas-api:ops230 --load .
+```
+
+That build then produced a working image, and `infra/scripts/verify-api-image.mjs` now proves the
+whole scenario: the image bakes in no credential and no `.env`, it starts against the real compose
+stack with configuration supplied at run time, and it answers `/api/v1/health/ready` with 200
+(`database: ok`). `OPS-230` is therefore **executed and passing**, not blocked.
+
+**Owner:** platform operations.
+
+## P4-KI-39 — the production image cannot run in development mode
+
+**Observed:** starting `saas-api:ops230` with `NODE_ENV=development` exits immediately with
+`Failed to start API: unable to determine transport target for "pino-pretty"`. The logger enables
+the pretty transport whenever the environment is `development`, and `pino-pretty` is a
+development dependency that the multi-stage build deliberately keeps out of the runtime layer.
+
+**Why it is not a defect to paper over:** the image is correct to omit a formatting library from
+production, and the logger is correct to format for humans in development. The combination only
+appears when a production artifact is started in a development environment — which is a smoke
+test, not a deployment. The verification script therefore starts the container in the documented
+`test` environment: not production-like (so it does not ask configuration validation to approve
+the local development secrets this stack actually runs on) and not `development` (so it uses the
+structured JSON logging the image really emits).
+
+**Note for operators:** a `staging`-mode boot of the same image is refused by configuration
+validation until the local development secrets are replaced by generated ones and `MAIL_DRIVER`
+is `smtp` — `SEC-215`/`SEC-216` and the mail blocker in this report are the same facts, observed
+again from a container.
+
+**Owner:** platform operations.

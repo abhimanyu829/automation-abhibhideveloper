@@ -6,8 +6,8 @@ the pass/fail evidence for a given run is in `phase-4-test-results.md`, which re
 command and its output for that run.
 
 - Catalogue size: 240 scenarios
-- Referenced by at least one test: 233
-- Not referenced: 7
+- Referenced by at least one test: 237
+- Not referenced: 3
 
 ## Summary by category
 
@@ -23,10 +23,10 @@ command and its output for that run.
 | Workspace lifecycle and boundaries | 20 | 20 | — |
 | Invitations and memberships | 20 | 20 | — |
 | RBAC and authorization | 20 | 20 | — |
-| Tenant context and RLS | 16 | 20 | RLS-183, RLS-184, RLS-187, RLS-188 |
+| Tenant context and RLS | 18 | 20 | RLS-187, RLS-188 |
 | Audit and platform staff separation | 10 | 10 | — |
-| Application and API security | 19 | 20 | SEC-217 |
-| Resilience, concurrency, migration | 8 | 10 | OPS-228, OPS-230 |
+| Application and API security | 20 | 20 | — |
+| Resilience, concurrency, migration | 9 | 10 | OPS-228 |
 | Activepieces boundary and licensing guard | 10 | 10 | — |
 
 ## Per-ID evidence
@@ -267,8 +267,8 @@ command and its output for that run.
 | RLS-180 | P4-RLS-180 a workspace in another tenant is refused while tenant A is active (apps/api/test/integration/authorization.test.ts) |
 | RLS-181 | P4-RLS-181 a pooled connection does not carry the previous tenant into the next request (apps/api/test/integration/tenant-scope.test.ts) |
 | RLS-182 | P4-RLS-182 a rolled-back transaction leaves no tenant context behind (apps/api/test/integration/tenant-scope.test.ts) |
-| RLS-183 | **NOT COVERED** |
-| RLS-184 | **NOT COVERED** |
+| RLS-183 | RLS-183 the table owner is still filtered by the policies (apps/api/test/integration/rls-role-behaviour.test.ts) |
+| RLS-184 | RLS-184 a superuser bypasses the policies, which is why it is prohibited at runtime (apps/api/test/integration/rls-role-behaviour.test.ts) |
 | RLS-185 | P4-RLS-185 the runtime role is neither superuser, BYPASSRLS, nor a table owner (apps/api/test/integration/tenant-scope.test.ts) |
 | RLS-186 | P4-RLS-186 a mismatched (tenant_id, workspace_id) pair can never yield a membership row (apps/api/test/integration/authorization.test.ts) |
 | RLS-187 | **NOT COVERED** |
@@ -311,7 +311,7 @@ command and its output for that run.
 | SEC-214 | SEC-214 logs of Phase 4 flows contain no credential, token or session secret (apps/api/test/integration/api-security.test.ts) |
 | SEC-215 | SEC-215 production refuses to start without the identity values it depends on (apps/api/test/unit/config.test.ts) |
 | SEC-216 | SEC-216 a secret published in the repository is refused in a production-like environment (apps/api/test/unit/config.test.ts) |
-| SEC-217 | **NOT COVERED** |
+| SEC-217 | SEC-217 the gate passes the installed dependency graph (apps/api/test/integration/dependency-audit.test.ts)<br>SEC-217 the gate fails on an unaccepted advisory and names it (apps/api/test/integration/dependency-audit.test.ts)<br>SEC-217 every accepted advisory carries an id, a justification and a review date (apps/api/test/integration/dependency-audit.test.ts) |
 | SEC-218 | SEC-218 hardening headers are present on Phase 4 responses, including refusals (apps/api/test/integration/api-security.test.ts) |
 | SEC-219 | SEC-219 a transfer without a step-up proof is refused (apps/api/test/integration/ownership-transfer.test.ts) |
 | SEC-220 | SEC-220 a session that works on a healthy instance is refused when the database is gone (apps/api/test/integration/authorization-outage.test.ts)<br>SEC-220 a write is refused rather than committed into a default tenant (apps/api/test/integration/authorization-outage.test.ts) |
@@ -329,7 +329,7 @@ command and its output for that run.
 | OPS-227 | OPS-227 the outage leaves invite and verify state accurate and retryable (apps/api/test/integration/mail-outage.test.ts) |
 | OPS-228 | **NOT COVERED** |
 | OPS-229 | OPS-229 a removal racing a transfer still leaves exactly one owner (apps/api/test/integration/ownership-transfer.test.ts) |
-| OPS-230 | **NOT COVERED** |
+| OPS-230 | OPS-230 the documented image builds, carries no credential and boots ready (apps/api/test/integration/container-rebuild.test.ts) |
 
 ### Activepieces boundary and licensing guard
 

@@ -10,7 +10,7 @@ test exists, not that it was individually re-verified in this document.
 
 | Suite | Command | Files | Result | Exit |
 | --- | --- | --- | --- | --- |
-| API integration | `cd apps/api && pnpm --silent vitest run --config vitest.integration.config.ts` | Test Files  25 passed (25) | Tests  307 passed (307) | 0 |
+| API integration | `cd apps/api && pnpm --silent vitest run --config vitest.integration.config.ts` | Test Files  28 passed (28) | Tests  313 passed (313) | 0 |
 | API unit | `cd apps/api && pnpm --silent vitest run --config vitest.unit.config.ts` | Test Files  23 passed (23) | Tests  333 passed (333) | 0 |
 | Web | `cd apps/web && pnpm --silent vitest run` | Test Files  8 passed (8) | Tests  71 passed (71) | 0 |
 | Root typecheck | `pnpm --quiet typecheck` | n/a | no TS diagnostics emitted | 0 |
@@ -22,8 +22,8 @@ runtime database role `saas_app`, not the migrator and not a superuser.
 ## Catalogue result
 
 - Catalogue size: 240
-- Passing (a test names the ID, suite green): 233
-- Not executed: 7
+- Passing (a test names the ID, suite green): 237
+- Not executed: 3
 
 ## Summary by category
 
@@ -39,10 +39,10 @@ runtime database role `saas_app`, not the migrator and not a superuser.
 | Workspace lifecycle and boundaries | 20 | 20 | 0 |
 | Invitations and memberships | 20 | 20 | 0 |
 | RBAC and authorization | 20 | 20 | 0 |
-| Tenant context and RLS | 16 | 20 | 4 |
+| Tenant context and RLS | 18 | 20 | 2 |
 | Audit and platform staff separation | 10 | 10 | 0 |
-| Application and API security | 19 | 20 | 1 |
-| Resilience, concurrency, migration | 8 | 10 | 2 |
+| Application and API security | 20 | 20 | 0 |
+| Resilience, concurrency, migration | 9 | 10 | 1 |
 | Activepieces boundary and licensing guard | 10 | 10 | 0 |
 
 ## Not executed — reasons, verdicts and remediation
@@ -52,13 +52,9 @@ counted as skipped-and-accepted.
 
 | ID | Reason | Release-blocking | Remediation | Owner |
 | --- | --- | --- | --- | --- |
-| RLS-183 | Table-owner behaviour under FORCE ROW LEVEL SECURITY is not demonstrated by a test, and neither is the claim that the application path does not depend on owner bypass. | yes | Assert the observed owner-scoped access behaviour, and assert the runtime role is not the table owner (`select tableowner from pg_tables`). | database / role model |
-| RLS-184 | No test demonstrates mechanically that a superuser or BYPASSRLS role is prohibited for runtime. | yes | Assert `rolsuper = false` and `rolbypassrls = false` for `saas_app`, and record why RLS therefore applies to it. | database / role model |
 | RLS-187 | No test establishes background-job context from a trusted persisted record. The transaction helper exists; a job-shaped caller is untested. | yes | Add a case that reads the tenant id from a persisted row and then performs a scoped write, asserting success. | database / transaction |
 | RLS-188 | No test shows that a tenant id taken from an untrusted payload is refused. This is the contrast case to RLS-187 and neither exists. | yes | Add the untrusted-payload case: a forged or non-member tenant id must not establish context and must affect zero rows. | database / transaction |
-| SEC-217 | No dependency-scanner gate is recorded. There is no CI remote, which is an owner-side blocker. | yes | Run a dependency audit as part of the release gate and record the result, remediating or explicitly accepting each finding. | build / CI (blocked: no git remote) |
 | OPS-228 | Not executed. These require applying migrations to a clean database, to a copy of the Phase 1–3 schema, and interrupting a migration mid-flight, none of which is automated here. | yes | Automate the migration matrix against disposable databases, then assert the documented recovery and forward-fix procedures. | database / operations |
-| OPS-230 | Not executed. These require applying migrations to a clean database, to a copy of the Phase 1–3 schema, and interrupting a migration mid-flight, none of which is automated here. | yes | Automate the migration matrix against disposable databases, then assert the documented recovery and forward-fix procedures. | database / operations |
 
 ## Passing — per-ID evidence
 
@@ -246,6 +242,8 @@ counted as skipped-and-accepted.
 | RLS-180 | P4-RLS-180 a workspace in another tenant is refused while tenant A is active (apps/api/test/integration/authorization.test.ts) |
 | RLS-181 | P4-RLS-181 a pooled connection does not carry the previous tenant into the next request (apps/api/test/integration/tenant-scope.test.ts) |
 | RLS-182 | P4-RLS-182 a rolled-back transaction leaves no tenant context behind (apps/api/test/integration/tenant-scope.test.ts) |
+| RLS-183 | RLS-183 the table owner is still filtered by the policies (apps/api/test/integration/rls-role-behaviour.test.ts) |
+| RLS-184 | RLS-184 a superuser bypasses the policies, which is why it is prohibited at runtime (apps/api/test/integration/rls-role-behaviour.test.ts) |
 | RLS-185 | P4-RLS-185 the runtime role is neither superuser, BYPASSRLS, nor a table owner (apps/api/test/integration/tenant-scope.test.ts) |
 | RLS-186 | P4-RLS-186 a mismatched (tenant_id, workspace_id) pair can never yield a membership row (apps/api/test/integration/authorization.test.ts) |
 | RLS-189 | RLS-189 a page, its total and a scoped count agree for each tenant (apps/api/test/integration/rls-pagination.test.ts)<br>RLS-189 an offset past the end reports the same total and returns no rows (apps/api/test/integration/rls-pagination.test.ts)<br>RLS-189 pagination bounds and unknown parameters are refused, not silently ignored (apps/api/test/integration/rls-pagination.test.ts) |
@@ -276,6 +274,7 @@ counted as skipped-and-accepted.
 | SEC-214 | SEC-214 logs of Phase 4 flows contain no credential, token or session secret (apps/api/test/integration/api-security.test.ts) |
 | SEC-215 | SEC-215 production refuses to start without the identity values it depends on (apps/api/test/unit/config.test.ts) |
 | SEC-216 | SEC-216 a secret published in the repository is refused in a production-like environment (apps/api/test/unit/config.test.ts) |
+| SEC-217 | SEC-217 the gate passes the installed dependency graph (apps/api/test/integration/dependency-audit.test.ts)<br>SEC-217 the gate fails on an unaccepted advisory and names it (apps/api/test/integration/dependency-audit.test.ts)<br>SEC-217 every accepted advisory carries an id, a justification and a review date (apps/api/test/integration/dependency-audit.test.ts) |
 | SEC-218 | SEC-218 hardening headers are present on Phase 4 responses, including refusals (apps/api/test/integration/api-security.test.ts) |
 | SEC-219 | SEC-219 a transfer without a step-up proof is refused (apps/api/test/integration/ownership-transfer.test.ts) |
 | SEC-220 | SEC-220 a session that works on a healthy instance is refused when the database is gone (apps/api/test/integration/authorization-outage.test.ts)<br>SEC-220 a write is refused rather than committed into a default tenant (apps/api/test/integration/authorization-outage.test.ts) |
@@ -287,6 +286,7 @@ counted as skipped-and-accepted.
 | OPS-226 | OPS-226 an instance that cannot reach Redis refuses to start instead of serving unprotected (apps/api/test/integration/cache-outage.test.ts)<br>OPS-226 no bucket is allowed while the store reports unavailable (apps/api/test/integration/cache-outage.test.ts) |
 | OPS-227 | OPS-227 the outage leaves invite and verify state accurate and retryable (apps/api/test/integration/mail-outage.test.ts) |
 | OPS-229 | OPS-229 a removal racing a transfer still leaves exactly one owner (apps/api/test/integration/ownership-transfer.test.ts) |
+| OPS-230 | OPS-230 the documented image builds, carries no credential and boots ready (apps/api/test/integration/container-rebuild.test.ts) |
 | APB-231 | APB-231 the SaaS schema holds no Activepieces table and the API opens one database (apps/api/test/integration/automation-boundary.test.ts) |
 | APB-232 | APB-232 no Activepieces administrative credential is reachable from the browser (apps/api/test/integration/automation-boundary.test.ts) |
 | APB-233 | APB-233 no Activepieces API call or project creation exists in Phase 4 code (apps/api/test/integration/automation-boundary.test.ts) |

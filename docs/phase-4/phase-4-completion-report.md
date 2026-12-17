@@ -8,9 +8,9 @@ change, tenants, workspaces, tenant and workspace membership, a central permissi
 catalogue, invitation-based onboarding, database row-level security with transaction-local
 tenant context, structured audit events, and a minimal web UI that calls the real API.
 
-Four executed suites back this report: API integration 307/307 across 25 files, API unit
+Four executed suites back this report: API integration 313/313 across 28 files, API unit
 333/333 across 23 files, web 71/71 across 8 files, and a root typecheck that emitted no
-diagnostics. 233 of the 240 required catalogue scenarios have a test that names them.
+diagnostics. 237 of the 240 required catalogue scenarios have a test that names them.
 
 Phase 4 is **not** complete. One acceptance gate fails. The invitation lifecycle is covered
 end to end — all twenty INV scenarios, including the mail-provider outage, which runs against
@@ -41,10 +41,13 @@ the fix is guarded by a test which was verified in both directions.
   races a transfer). All twenty invitation scenarios are executed, including the mail outage:
   `INV-149` boots an application with `MAIL_DRIVER=disabled`, where the create answers 503
   `MAIL_UNAVAILABLE` and the invitation is left revoked rather than pending.
-- Gate D — Authorization and isolation: holds for the implemented surface; four RLS
-  scenarios remain unexecuted (section 17). Pagination parity is now proven: the page, its
-  `total` and a direct scoped count must agree, and an offset past the end still reports the
-  tenant's total (`RLS-189`).
+- Gate D — Authorization and isolation: holds. Every direct-SQL isolation case runs as the
+  runtime role, the pooled-connection cases prove no context survives a request or a rollback,
+  and the privileged-role cases are measured rather than assumed: the owner is filtered by
+  `FORCE`, a superuser bypasses everything, and the runtime role can do neither. Pagination
+  parity is proven too — the page, its `total` and a direct scoped count must agree, and an
+  offset past the end still reports the tenant's total (`RLS-189`). The only RLS scenarios
+  without evidence (`RLS-187`/`188`) concern background jobs, which this phase does not have.
 - Gate E — Platform staff separation: holds.
 - Gate F — Operations and audit: holds, with the recovery path now *executed* rather than
   described: `OPS-221`…`OPS-224` create disposable databases, apply the migrations, interrupt
@@ -53,10 +56,15 @@ the fix is guarded by a test which was verified in both directions.
   recovery scripts (`P4-KI-36`), both fixed. `AUD-200` proves that a security-critical
   transition aborts when its audit record cannot be written, and
   `SEC-220`/`OPS-225`/`OPS-226` prove fail-closed behaviour of a database or Redis outage.
-- Gate G — Test evidence: **fails**. 7 of 240 catalogue scenarios have no executed test:
-  `OPS-228` (the same property as the executed `INV-146`), `OPS-230` (blocked by the container
-  engine here, `P4-KI-37`), `RLS-183`/`184` (need a privileged credential the rules forbid
-  hardcoding) and `SEC-217` (needs a CI runner).
+- Gate G — Test evidence: **fails**, on three scenarios that no code change can close:
+  `OPS-228` (the same property as the executed `INV-146`, `P4-KI-38`) and `RLS-187`/`188`
+  (they describe a background-job path Phase 4 does not have). The previously blocked
+  `RLS-183`/`184` are now executed by connecting as the real table owner and as the bootstrap
+  superuser with credentials read from the ignored local configuration, and `SEC-217` by running
+  the scan locally instead of waiting for a CI runner — the gate it feeds can be shown to fail,
+  which is what "explicitly accepted" requires. `OPS-230` is executed end to end: the image is
+  built through a dedicated builder, proven credential-free, started against the compose stack,
+  and answered ready.
 - Gate H — Activepieces boundary: holds. No Phase 5 work has started and automation
   bindings are restricted to `unassigned` / `not_provisioned`.
 
@@ -415,7 +423,7 @@ Residual findings, all recorded rather than closed:
 
 ## 17. Test catalogue results
 
-Measured: 233 of 240 catalogue scenarios have a test that names them; 7 do not. Per-ID
+Measured: 237 of 240 catalogue scenarios have a test that names them; 3 do not. Per-ID
 status, reason, release-blocking verdict, remediation and owning module for every
 non-passing scenario are in `phase-4-test-results.md`, generated from the coverage matrix.
 
@@ -433,10 +441,10 @@ By category:
 | Workspace lifecycle and boundaries (WSP) | 20 | 20 |
 | Invitations and memberships (INV) | 20 | 20 |
 | RBAC and authorization (RBAC) | 20 | 20 |
-| Tenant context and RLS (RLS) | 16 | 20 |
+| Tenant context and RLS (RLS) | 18 | 20 |
 | Audit and platform staff separation (AUD) | 10 | 10 |
-| Application and API security (SEC) | 19 | 20 |
-| Resilience, concurrency, migration (OPS) | 8 | 10 |
+| Application and API security (SEC) | 20 | 20 |
+| Resilience, concurrency, migration (OPS) | 9 | 10 |
 | Activepieces boundary and licensing guard (APB) | 10 | 10 |
 
 The migration and recovery group was executed this round rather than described: `OPS-221`
@@ -450,23 +458,34 @@ piped the archive through `spawnSync` input — which are fixed as `P4-KI-36`.
 
 The remaining gaps:
 
+The privileged-role and dependency questions, previously written off as unreachable, are now
+measured rather than argued:
+
+- **`RLS-183`/`RLS-184`** connect as the real table owner and as the bootstrap superuser — with
+  the credentials read from the ignored local configuration, exactly as §13.1 permits, and never
+  written down. The owner is filtered by the policies (`FORCE` applies to owners), a superuser
+  sees every tenant's rows with no context at all, and the runtime role is neither superuser nor
+  `BYPASSRLS` and owns no public table. That contrast is the reason the deployment rule exists,
+  and it is now evidence instead of prose.
+- **`SEC-217`** is a real gate (`scripts/security/dependency-audit.mjs`) over the installed graph:
+  588 direct, dev and optional dependencies, no advisories, and a positive control that feeds it a
+  synthetic high-severity finding and watches it fail and name the advisory. An acceptance must
+  carry a justification and a review date in `docs/phase-4/accepted-advisories.json`, which is
+  empty because nothing is currently accepted.
+- **`OPS-230`** is executed: `infra/scripts/verify-api-image.mjs` builds the documented image,
+  proves it bakes in no credential and no `.env`, starts it against the compose stack and polls
+  readiness to 200. The default BuildKit instance on this host cannot commit the pnpm layer; a
+  dedicated `docker-container` builder can, which is a host fact, not a product change.
+- **RLS-187, 188.** Background-job tenant context. Phase 4 has no background job at all — a grep
+  for schedulers, interval loops and queue processors across `apps/api/src` matches nothing — so
+  there is no trusted job record to establish context from and no untrusted payload to reject.
+  The only worker pool in the system belongs to the Phase 2/3 Activepieces deployment, which
+  never writes SaaS tenant tables (APB-231 measures that). Release blocking only in the sense
+  that the case cannot pass until a later phase introduces jobs; when it does, the rule is
+  already written down: context comes from the persisted job record, never from the payload.
+  Owner: the phase that introduces background work.
 - **OPS-228.** The same property as the executed `INV-146`; a second test would be padding, so it
   is recorded as satisfied by that evidence (`P4-KI-38`). Owner: test.
-- **OPS-230.** The container rebuild was attempted and cannot complete on this host: the API
-  image's TypeScript failure was found and fixed, but BuildKit then fails to commit the pnpm
-  layer (`P4-KI-37`). The provable halves of the scenario are asserted as `P4-DEPLOY-01` and
-  `P4-DEPLOY-02`. Release blocking until a host that can build the image runs it. Owner: platform
-  operations.
-- **RLS-183, 184, 187, 188.** What the table-owner and `BYPASSRLS` roles do to the policies,
-  and background-job tenant context. RLS-183/184 cannot be executed without hardcoding a
-  privileged credential, which §13.1 forbids — but the prohibition is not left as a promise:
-  `RLS-185` measures that the runtime role is neither superuser, `BYPASSRLS`, nor a table
-  owner, and §7 of the migration runbook states which role owns what. RLS-187/188 describe a
-  background-job path this phase does not have: the only worker pool in the system belongs to
-  the Phase 2/3 Activepieces deployment, which never writes the SaaS tenant tables (APB-231
-  measures that). Owner: database.
-- **SEC-217.** A dependency scan needs a runner with registry access; there is no git remote, so
-  it is blocked rather than skipped.
 
 Corrected test assumptions, preserved as the brief requires:
 
@@ -525,10 +544,9 @@ per request, which is the most likely first bottleneck under load.
 
 Release blocking:
 
-1. 7 catalogue scenarios unexecuted (Gate G): OPS-228, OPS-230, RLS-183, 184, 187, 188 and
-   `SEC-217`. Three of the seven cannot be closed by any code change: `OPS-228` duplicates an
-   executed test, `OPS-230` needs a host whose container engine can build the image, and
-   `SEC-217` needs a CI runner.
+1. 3 catalogue scenarios unexecuted (Gate G): OPS-228, RLS-187 and RLS-188. None of the three can
+   be closed by a code change in this phase: `OPS-228` duplicates an executed test, and
+   `RLS-187`/`188` describe a background-job path that Phase 4 does not have.
 2. The documented recovery scripts were wrong until this round (`P4-KI-36`). The backup dumped as
    the schema owner, which forced RLS hides tenant rows from, and both scripts piped the archive
    through `spawnSync` input, which fails at a realistic size. Both are fixed and `OPS-222`
@@ -571,7 +589,10 @@ To continue:
    `phase-4-test-results.md` and `phase-4-known-issues.md` first.
 2. Bring up the stack and confirm the baseline still holds before changing anything:
    `cd apps/api && pnpm --silent vitest run --config vitest.integration.config.ts` should
-   report `Tests 307 passed (307)` over 25 files, and the unit config 333 over 23 files. The
+   report `Tests 313 passed (313)` over 28 files, and the unit config 333 over 23 files. Two of
+   those files need more than the compose stack: `container-rebuild.test.ts` builds and boots the
+   documented image (minutes on a cold layer cache), and `dependency-audit.test.ts` needs registry
+   access. The
    Activepieces regression suite is `pnpm --silent vitest run --config
    tests/vitest.activepieces.config.ts` from the repository root: 174 over 14 files, about 20
    minutes, and it needs the `activepieces` compose project healthy.
@@ -586,7 +607,10 @@ To continue:
    suites own that ground: `test/integration/migration-lifecycle.test.ts` and
    `test/integration/deployment-config.test.ts`. They create and drop their own databases, so
    run them without a shared-database assumption.
-5. Close `SEC-217` by adding the dependency-scan job once a git remote exists.
+5. Gate the build on `node scripts/security/dependency-audit.mjs` (exit code is the gate) and
+   smoke-test a rebuilt image with `node infra/scripts/verify-api-image.mjs`, which builds,
+   starts, polls readiness and cleans up. The CI wiring for both is still blocked by the missing
+   git remote; the commands are not.
 6. Re-run all suites, regenerate `phase-4-test-results.md` with
    `node scripts/report/phase4-test-results.mjs`, and only then reassess the gates.
 

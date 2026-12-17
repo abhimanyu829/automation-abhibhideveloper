@@ -20,8 +20,8 @@ const RUNS = [
   {
     suite: 'API integration',
     command: 'cd apps/api && pnpm --silent vitest run --config vitest.integration.config.ts',
-    files: 'Test Files  25 passed (25)',
-    tests: 'Tests  307 passed (307)',
+    files: 'Test Files  28 passed (28)',
+    tests: 'Tests  313 passed (313)',
     exit: 0,
   },
   {
