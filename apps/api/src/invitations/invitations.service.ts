@@ -14,7 +14,8 @@ import {
   type InvitationStatus,
 } from '@saas/contracts';
 import { AuditService } from '../audit/audit.service';
-import { mailUnavailable } from '../auth/auth-errors';
+import { mailUnavailable, rateLimited } from '../auth/auth-errors';
+import { RateLimitService } from '../auth/rate-limit.service';
 import { normaliseEmail } from '../auth/secret';
 import { ValidationFailedError } from '../common/errors/validation-failed.error';
 import { ROOT_LOGGER } from '../common/logging/logging.module';
@@ -91,6 +92,9 @@ export class InvitationsService {
     @Inject(APP_CONFIG) private readonly config: AppConfig,
     @Inject(AuditService) private readonly audit: AuditService,
     @Inject(MailService) private readonly mail: MailService,
+    // The invitation budget lives beside the credential budgets because both are abuse
+    // controls on the same infrastructure (ADR-006 on explicit class-typed tokens).
+    @Inject(RateLimitService) private readonly rateLimits: RateLimitService,
     // Explicit token for a class-typed dependency: the test transform does not emit
     // `design:paramtypes`, so a bare class type would arrive `undefined` (ADR-006).
     @Inject(DatabaseService) private readonly database: DatabaseService,
@@ -122,6 +126,7 @@ export class InvitationsService {
     target: InvitationTarget,
     input: { readonly email: string; readonly role: InvitationRoleId },
   ): Promise<Invitation> {
+    await this.enforceInvitationBudget(target);
     const role = this.roleForScope(target.scope, input.role);
     const email = normaliseEmail(input.email);
     const issued = issueInvitationToken();
@@ -148,6 +153,34 @@ export class InvitationsService {
 
     await this.deliver(target, created, issued);
     return created.invitation;
+  }
+
+  /**
+   * Refuses to send more invitation mail than one administrator's budget allows (SEC-212).
+   *
+   * Checked before any row is written, so a refused attempt leaves no invitation, no
+   * superseded token and no audit trail claiming a grant existed. The refusal fails closed:
+   * when the rate-limit store cannot answer, `consume` reports `store_unavailable` and the
+   * attempt is refused rather than waved through, because an unbounded mail relay is exactly
+   * what an unavailable limiter would otherwise permit.
+   */
+  private async enforceInvitationBudget(target: InvitationTarget): Promise<void> {
+    const decision = await this.rateLimits.consume(
+      this.rateLimits.invitationBucket(target.tenantId, target.actorUserId),
+    );
+    if (decision.allowed) {
+      return;
+    }
+    this.logger.warn(
+      {
+        tenantId: target.tenantId,
+        actorId: target.actorUserId,
+        basis: decision.basis === 'store_unavailable' ? 'rate_limit_unavailable' : 'rate_limited',
+        retryAfterSeconds: decision.retryAfterSeconds,
+      },
+      'invitation refused by rate limit',
+    );
+    throw rateLimited(decision.retryAfterSeconds);
   }
 
   /**

@@ -6,8 +6,8 @@ the pass/fail evidence for a given run is in `phase-4-test-results.md`, which re
 command and its output for that run.
 
 - Catalogue size: 240 scenarios
-- Referenced by at least one test: 203
-- Not referenced: 37
+- Referenced by at least one test: 217
+- Not referenced: 23
 
 ## Summary by category
 
@@ -25,7 +25,7 @@ command and its output for that run.
 | RBAC and authorization | 20 | 20 | — |
 | Tenant context and RLS | 15 | 20 | RLS-183, RLS-184, RLS-187, RLS-188, RLS-189 |
 | Audit and platform staff separation | 9 | 10 | AUD-200 |
-| Application and API security | 4 | 20 | SEC-201, SEC-202, SEC-203, SEC-204, SEC-205, SEC-208, SEC-209, SEC-210, SEC-211, SEC-212, SEC-214, SEC-215, SEC-216, SEC-217, SEC-218, SEC-220 |
+| Application and API security | 18 | 20 | SEC-217, SEC-220 |
 | Resilience, concurrency, migration | 2 | 10 | OPS-221, OPS-222, OPS-223, OPS-224, OPS-225, OPS-226, OPS-228, OPS-230 |
 | Activepieces boundary and licensing guard | 3 | 10 | APB-231, APB-232, APB-233, APB-234, APB-235, APB-239, APB-240 |
 
@@ -295,24 +295,24 @@ command and its output for that run.
 
 | ID | Test location |
 | --- | --- |
-| SEC-201 | **NOT COVERED** |
-| SEC-202 | **NOT COVERED** |
-| SEC-203 | **NOT COVERED** |
-| SEC-204 | **NOT COVERED** |
-| SEC-205 | **NOT COVERED** |
+| SEC-201 | SEC-201 injection payloads in every user-controlled text field are stored as data (apps/api/test/integration/api-security.test.ts) |
+| SEC-202 | SEC-202 mass-assignment fields are refused and cannot move authority (apps/api/test/integration/api-security.test.ts) |
+| SEC-203 | SEC-203 every tenant resource family refuses a cross-tenant identifier (apps/api/test/integration/api-security.test.ts) |
+| SEC-204 | SEC-204 a foreign workspace id is refused inside an owned tenant path (apps/api/test/integration/api-security.test.ts) |
+| SEC-205 | SEC-205 a substituted tenant id is refused in the path, the body, the query and the header (apps/api/test/integration/api-security.test.ts) |
 | SEC-206 | SEC-206 allows the CSRF header a trusted origin must send on a state-changing request (apps/api/test/integration/cors.test.ts) |
 | SEC-207 | SEC-207 allows the tenant and workspace selector headers a trusted origin must send (apps/api/test/integration/cors.test.ts)<br>SEC-207 grants no credentialed access to an untrusted origin (apps/api/test/integration/cors.test.ts)<br>SEC-207 never reflects an arbitrary origin back as an allowlist entry (apps/api/test/integration/cors.test.ts) |
-| SEC-208 | **NOT COVERED** |
-| SEC-209 | **NOT COVERED** |
-| SEC-210 | **NOT COVERED** |
-| SEC-211 | **NOT COVERED** |
-| SEC-212 | **NOT COVERED** |
+| SEC-208 | SEC-208 production refuses a wildcard origin, so credentialed CORS cannot be opened (apps/api/test/unit/config.test.ts) |
+| SEC-209 | SEC-209 an XSS payload in a display field is stored verbatim and never served as HTML (apps/api/test/integration/api-security.test.ts) |
+| SEC-210 | SEC-210 a redirect target supplied by the client is refused on every entry point (apps/api/test/integration/api-security.test.ts) |
+| SEC-211 | SEC-211 oversized bodies and absurd URLs are bounded (apps/api/test/integration/api-security.test.ts) |
+| SEC-212 | SEC-212 registration is bounded per address and the refusal names a retry (apps/api/test/integration/api-security.test.ts)<br>SEC-212 invitation creation is bounded, and a refused invitation writes nothing (apps/api/test/integration/api-security.test.ts) |
 | SEC-213 | SEC-213 refuses to emit a code that is not in the public catalogue (apps/api/test/unit/exception-mapper-codes.test.ts)<br>SEC-213 still collapses an unstructured 5xx to INTERNAL_ERROR (apps/api/test/unit/exception-mapper-codes.test.ts)<br>SEC-213 does not let a structured 4xx code drift outside the catalogue (apps/api/test/unit/exception-mapper-codes.test.ts) |
-| SEC-214 | **NOT COVERED** |
-| SEC-215 | **NOT COVERED** |
-| SEC-216 | **NOT COVERED** |
+| SEC-214 | SEC-214 logs of Phase 4 flows contain no credential, token or session secret (apps/api/test/integration/api-security.test.ts) |
+| SEC-215 | SEC-215 production refuses to start without the identity values it depends on (apps/api/test/unit/config.test.ts) |
+| SEC-216 | SEC-216 a secret published in the repository is refused in a production-like environment (apps/api/test/unit/config.test.ts) |
 | SEC-217 | **NOT COVERED** |
-| SEC-218 | **NOT COVERED** |
+| SEC-218 | SEC-218 hardening headers are present on Phase 4 responses, including refusals (apps/api/test/integration/api-security.test.ts) |
 | SEC-219 | SEC-219 a transfer without a step-up proof is refused (apps/api/test/integration/ownership-transfer.test.ts) |
 | SEC-220 | **NOT COVERED** |
 

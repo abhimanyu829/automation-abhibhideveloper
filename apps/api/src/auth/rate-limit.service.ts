@@ -214,6 +214,22 @@ export class RateLimitService {
   }
 
   /**
+   * Bucket for invitation mail, keyed by tenant and the administrator who asked.
+   *
+   * Keyed by actor rather than by client IP because creating an invitation is an authenticated
+   * action taken by a known member: the abuse this bounds is one administrator turning the
+   * tenant into a mail relay, and an attacker with that session can change IP freely. The
+   * tenant is part of the key so one busy tenant cannot exhaust another's budget, and both
+   * identifiers are hashed so no address or account id reaches a Redis key listing.
+   */
+  invitationBucket(tenantId: string, actorUserId: string): RateLimitBucket {
+    return {
+      key: `${KEY_NAMESPACE}sensitive:invitation-create:${hashSecret(tenantId)}:${hashSecret(actorUserId)}`,
+      policy: this.config.auth.invitationRateLimit,
+    };
+  }
+
+  /**
    * Runs a store call, turning every failure into the `unavailable` marker plus exactly
    * one warning. A store that is not ready is not even asked: waiting on a dead socket
    * would spend the request budget on a connection that cannot answer.

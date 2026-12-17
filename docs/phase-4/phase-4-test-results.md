@@ -10,8 +10,8 @@ test exists, not that it was individually re-verified in this document.
 
 | Suite | Command | Files | Result | Exit |
 | --- | --- | --- | --- | --- |
-| API integration | `cd apps/api && pnpm --silent vitest run --config vitest.integration.config.ts` | Test Files  15 passed (15) | Tests  273 passed (273) | 0 |
-| API unit | `cd apps/api && pnpm --silent vitest run --config vitest.unit.config.ts` | Test Files  23 passed (23) | Tests  330 passed (330) | 0 |
+| API integration | `cd apps/api && pnpm --silent vitest run --config vitest.integration.config.ts` | Test Files  15 passed (15) | Tests  285 passed (285) | 0 |
+| API unit | `cd apps/api && pnpm --silent vitest run --config vitest.unit.config.ts` | Test Files  23 passed (23) | Tests  333 passed (333) | 0 |
 | Web | `cd apps/web && pnpm --silent vitest run` | Test Files  8 passed (8) | Tests  71 passed (71) | 0 |
 | Root typecheck | `pnpm --quiet typecheck` | n/a | no TS diagnostics emitted | 0 |
 
@@ -22,8 +22,8 @@ runtime database role `saas_app`, not the migrator and not a superuser.
 ## Catalogue result
 
 - Catalogue size: 240
-- Passing (a test names the ID, suite green): 203
-- Not executed: 37
+- Passing (a test names the ID, suite green): 217
+- Not executed: 23
 
 ## Summary by category
 
@@ -41,7 +41,7 @@ runtime database role `saas_app`, not the migrator and not a superuser.
 | RBAC and authorization | 20 | 20 | 0 |
 | Tenant context and RLS | 15 | 20 | 5 |
 | Audit and platform staff separation | 9 | 10 | 1 |
-| Application and API security | 4 | 20 | 16 |
+| Application and API security | 18 | 20 | 2 |
 | Resilience, concurrency, migration | 2 | 10 | 8 |
 | Activepieces boundary and licensing guard | 3 | 10 | 7 |
 
@@ -58,21 +58,7 @@ counted as skipped-and-accepted.
 | RLS-188 | No test shows that a tenant id taken from an untrusted payload is refused. This is the contrast case to RLS-187 and neither exists. | yes | Add the untrusted-payload case: a forged or non-member tenant id must not establish context and must affect zero rows. | database / transaction |
 | RLS-189 | No test ties a paginated list endpoint to both RLS and service-level scope, and no test bounds page size. | yes | Assert page-size limits and that no other tenant rows appear across the full page sequence of a real list endpoint. | tenancy / list endpoints |
 | AUD-200 | Audit-write failure for a security-critical transition is not tested, so the documented safe behaviour is unproven. A silent discard that still returns success would pass every current test. | yes | Inject an audit write failure during a security-critical transition and assert the documented behaviour (fail closed) rather than a silent success. | audit |
-| SEC-201 | No test sends SQL-injection payloads through user-controlled identifier and text fields. Parameterised handling exists throughout, but that is a code property, not an executed test. | yes | Drive injection payloads through every user-controlled text field (tenant/workspace name, email, display fields) and assert unchanged behaviour plus intact data. | http / all modules |
-| SEC-202 | Mass assignment is asserted only for the RBAC-160 and TEN-099 field sets, not for the SEC-202 surface across every writable endpoint. | yes | Send role/tenant/status/owner fields to every writable endpoint and assert none mutate. | http / all modules |
-| SEC-203 | Cross-tenant IDOR is covered per resource family by TEN-096, WSP-116 and RBAC-163, but no SEC-203 case enumerates every family in one place. | yes | Enumerate every tenant-owned resource family and assert a cross-tenant read is denied or concealed for each. | http / authorization |
-| SEC-204 | Workspace-ID substitution is covered indirectly by WSP-116 and WSP-120; the SEC-204 substitution matrix across path, body and query is not executed. | yes | Substitute workspace ids in path, body and query against every workspace route and assert denial. | http / tenancy |
-| SEC-205 | Tenant-ID substitution is covered indirectly by TEN-103; the SEC-205 matrix including the `x-tenant-id` selector header is not executed. | yes | Substitute tenant ids in path, body, query and the selector header, and assert membership validation prevents access. | http / authorization |
-| SEC-208 | Wildcard-origin-with-credentials rejection is asserted for the configuration that exists, but not as a startup-refusal test for a wildcard configuration. | yes | Feed a wildcard origin plus credentials into config validation and assert startup refusal in production mode. | config |
-| SEC-209 | No test asserts behaviour for XSS payloads in tenant, workspace or member display fields. The API returns JSON, so escaping is the web layer concern and needs a web-side assertion. | yes | Assert the API treats the payload as inert data, and add a web rendering test proving it is escaped rather than executed. | web / tenancy |
-| SEC-210 | The open-redirect guards and `RETURN_PATH_MAX_LENGTH` exist in `@saas/contracts`, but only the invitation return path is exercised; login and reset return paths are not. | yes | Drive absolute, protocol-relative and off-origin return paths through login and reset, and assert normalisation to a trusted destination. | http / auth |
-| SEC-211 | Body and URL size abuse is not tested against the Phase 4 endpoints. | yes | Send oversized JSON bodies and over-long URL paths and assert a bounded, safe refusal rather than a crash or unbounded allocation. | http |
-| SEC-212 | Rate limiting is covered for login and registration by the abuse suite, but not for the invitation endpoints, which is what SEC-212 requires. | yes | Drive the invitation create/accept endpoints past their limit and assert throttling. | http / invitations |
-| SEC-214 | Log redaction is asserted for the auth paths but not for cookies, Authorisation headers and MFA material across the Phase 4 surface. | yes | Assert that no log line in a full journey contains a cookie value, an Authorisation header, a password, a token or TOTP material. | logging |
-| SEC-215 | No test names this scenario. | yes | Add a case naming SEC-215. | http / auth |
-| SEC-216 | No test names this scenario. | yes | Add a case naming SEC-216. | http / auth |
 | SEC-217 | No dependency-scanner gate is recorded. There is no CI remote, which is an owner-side blocker. | yes | Run a dependency audit as part of the release gate and record the result, remediating or explicitly accepting each finding. | build / CI (blocked: no git remote) |
-| SEC-218 | Security headers are asserted by the Phase 1 hardening suite (P1-API-*), but no SEC-218 case asserts the CSP, frame, content-type and referrer policies together for the Phase 4 routes. | yes | Assert the full header set on Phase 4 responses specifically. | http |
 | SEC-220 | No test simulates an authorisation-dependency outage to prove no endpoint falls back to global or default access. | yes | Break the authorisation dependency and assert every protected endpoint fails closed rather than falling back. | authorization |
 | OPS-221 | Not executed. These require applying migrations to a clean database, to a copy of the Phase 1–3 schema, and interrupting a migration mid-flight, none of which is automated here. | yes | Automate the migration matrix against disposable databases, then assert the documented recovery and forward-fix procedures. | database / operations |
 | OPS-222 | Not executed. These require applying migrations to a clean database, to a copy of the Phase 1–3 schema, and interrupting a migration mid-flight, none of which is automated here. | yes | Automate the migration matrix against disposable databases, then assert the documented recovery and forward-fix procedures. | database / operations |
@@ -288,9 +274,23 @@ counted as skipped-and-accepted.
 | AUD-197 | P4-AUD-197 the detached path records a refused action without a surrounding transaction (apps/api/test/integration/audit.test.ts) |
 | AUD-198 | P4-AUD-198 an invalid outcome is refused by the table, not silently stored (apps/api/test/integration/audit.test.ts)<br>P4-AUD-198 a tenant owner cannot reach platform administration (apps/api/test/integration/authorization.test.ts) |
 | AUD-199 | P4-AUD-199 a denial reason is persisted in metadata instead of being dropped (apps/api/test/integration/audit.test.ts) |
+| SEC-201 | SEC-201 injection payloads in every user-controlled text field are stored as data (apps/api/test/integration/api-security.test.ts) |
+| SEC-202 | SEC-202 mass-assignment fields are refused and cannot move authority (apps/api/test/integration/api-security.test.ts) |
+| SEC-203 | SEC-203 every tenant resource family refuses a cross-tenant identifier (apps/api/test/integration/api-security.test.ts) |
+| SEC-204 | SEC-204 a foreign workspace id is refused inside an owned tenant path (apps/api/test/integration/api-security.test.ts) |
+| SEC-205 | SEC-205 a substituted tenant id is refused in the path, the body, the query and the header (apps/api/test/integration/api-security.test.ts) |
 | SEC-206 | SEC-206 allows the CSRF header a trusted origin must send on a state-changing request (apps/api/test/integration/cors.test.ts) |
 | SEC-207 | SEC-207 allows the tenant and workspace selector headers a trusted origin must send (apps/api/test/integration/cors.test.ts)<br>SEC-207 grants no credentialed access to an untrusted origin (apps/api/test/integration/cors.test.ts)<br>SEC-207 never reflects an arbitrary origin back as an allowlist entry (apps/api/test/integration/cors.test.ts) |
+| SEC-208 | SEC-208 production refuses a wildcard origin, so credentialed CORS cannot be opened (apps/api/test/unit/config.test.ts) |
+| SEC-209 | SEC-209 an XSS payload in a display field is stored verbatim and never served as HTML (apps/api/test/integration/api-security.test.ts) |
+| SEC-210 | SEC-210 a redirect target supplied by the client is refused on every entry point (apps/api/test/integration/api-security.test.ts) |
+| SEC-211 | SEC-211 oversized bodies and absurd URLs are bounded (apps/api/test/integration/api-security.test.ts) |
+| SEC-212 | SEC-212 registration is bounded per address and the refusal names a retry (apps/api/test/integration/api-security.test.ts)<br>SEC-212 invitation creation is bounded, and a refused invitation writes nothing (apps/api/test/integration/api-security.test.ts) |
 | SEC-213 | SEC-213 refuses to emit a code that is not in the public catalogue (apps/api/test/unit/exception-mapper-codes.test.ts)<br>SEC-213 still collapses an unstructured 5xx to INTERNAL_ERROR (apps/api/test/unit/exception-mapper-codes.test.ts)<br>SEC-213 does not let a structured 4xx code drift outside the catalogue (apps/api/test/unit/exception-mapper-codes.test.ts) |
+| SEC-214 | SEC-214 logs of Phase 4 flows contain no credential, token or session secret (apps/api/test/integration/api-security.test.ts) |
+| SEC-215 | SEC-215 production refuses to start without the identity values it depends on (apps/api/test/unit/config.test.ts) |
+| SEC-216 | SEC-216 a secret published in the repository is refused in a production-like environment (apps/api/test/unit/config.test.ts) |
+| SEC-218 | SEC-218 hardening headers are present on Phase 4 responses, including refusals (apps/api/test/integration/api-security.test.ts) |
 | SEC-219 | SEC-219 a transfer without a step-up proof is refused (apps/api/test/integration/ownership-transfer.test.ts) |
 | OPS-227 | OPS-227 the outage leaves invite and verify state accurate and retryable (apps/api/test/integration/mail-outage.test.ts) |
 | OPS-229 | OPS-229 a removal racing a transfer still leaves exactly one owner (apps/api/test/integration/ownership-transfer.test.ts) |

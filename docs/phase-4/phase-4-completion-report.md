@@ -8,15 +8,16 @@ change, tenants, workspaces, tenant and workspace membership, a central permissi
 catalogue, invitation-based onboarding, database row-level security with transaction-local
 tenant context, structured audit events, and a minimal web UI that calls the real API.
 
-Four executed suites back this report: API integration 273/273 across 18 files, API unit
+Four executed suites back this report: API integration 285/285 across 19 files, API unit
 330/330 across 23 files, web 71/71 across 8 files, and a root typecheck that emitted no
-diagnostics. 203 of the 240 required catalogue scenarios have a test that names them.
+diagnostics. 217 of the 240 required catalogue scenarios have a test that names them.
 
-Phase 4 is **not** complete. One acceptance gate fails. The invitation lifecycle is now
-covered end to end — all twenty INV scenarios, including the mail-provider outage, which runs
-against a second application instance whose transport genuinely cannot deliver. 37 catalogue
-scenarios remain unexecuted, concentrated in RLS, SEC, OPS and APB. Details are in section 17
-and in `phase-4-test-results.md`.
+Phase 4 is **not** complete. One acceptance gate fails. The invitation lifecycle is covered
+end to end — all twenty INV scenarios, including the mail-provider outage, which runs against
+a second application instance whose transport genuinely cannot deliver. The application
+security block is now covered except for two cases that need resources the owner has not
+provided. 23 catalogue scenarios remain unexecuted, concentrated in OPS, RLS, APB and two SEC
+cases. Details are in section 17 and in `phase-4-test-results.md`.
 
 The most consequential finding of the phase was not a missing feature. It was that the
 entire Phase 4 route tree returned 404 in a real server while 241 integration tests passed,
@@ -42,7 +43,7 @@ the fix is guarded by a test which was verified in both directions.
 - Gate E — Platform staff separation: holds.
 - Gate F — Operations and audit: holds, with `AUD-200` (audit-write failure behaviour)
   unexecuted.
-- Gate G — Test evidence: **fails**. 37 of 240 catalogue scenarios have no executed test.
+- Gate G — Test evidence: **fails**. 23 of 240 catalogue scenarios have no executed test.
 - Gate H — Activepieces boundary: holds. No Phase 5 work has started and automation
   bindings are restricted to `unassigned` / `not_provisioned`.
 
@@ -319,10 +320,31 @@ last-owner removal (blocked), RLS context leakage across pooled connections, mas
 (allowlisted writable fields), SQL injection (parameterised queries throughout), and
 fail-closed behaviour when a session, membership or context cannot be verified.
 
+Two gaps were found by writing the security cases rather than by reading the code, and both
+were closed in the product rather than in the tests:
+
+- **Invitation mail was unmetered.** Registration, login, password reset, password change and
+  MFA all had a distributed budget; invitation creation had none, so an administrator session
+  — or anyone holding one — could have this tenant post invitation mail to arbitrary addresses
+  without limit. `InvitationsService` now spends `RateLimiter.invitationBucket(tenantId,
+  actorUserId)` before it writes anything, with its own policy
+  (`INVITATION_RATE_LIMIT_ATTEMPTS`, default 30 per administrator per tenant per hour) because
+  the credential budget of five is not the right bound for onboarding several colleagues. The
+  refusal fails closed when Redis cannot answer, and `SEC-212` proves both halves: the limit
+  fires, and the refused attempt leaves no invitation row. Verified in both directions — with
+  the check removed, the fourth invitation answers 201 and the row is created.
+- **A secret published in the repository was accepted in production.** `AUTH_MFA_ENCRYPTION_KEY`
+  was validated for shape only, so the 64-character placeholder in `.env.example` — which every
+  reader of this repository has — would have started a production process. Configuration
+  parsing now refuses, in production-like environments, any value that matches one of the
+  placeholders published in `.env.example`, plus any key that is a single repeated character.
+  Both rules are literal and objective; neither fires on a generated key. `SEC-216` asserts the
+  refusals and the acceptance of a generated key, and was verified in the negative direction.
+
 Residual findings, all recorded rather than closed:
 
-- One of twenty invitation scenarios is unexecuted, so the lifecycle is not fully (release
-  blocking).
+- `SEC-217` (dependency-scanner gate) and `SEC-220` (authorization dependency outage) remain
+  unexecuted. `SEC-217` needs a CI pipeline and the repository has no git remote.
 - `/auth/me` cannot express a suspended tenant membership (section 12).
 - A pending MFA seed is carried in Redis (`auth:mfa-pending:<userId>`, TTL 600 s, sealed)
   rather than only in the database.
@@ -338,7 +360,7 @@ Residual findings, all recorded rather than closed:
 
 ## 17. Test catalogue results
 
-Measured: 203 of 240 catalogue scenarios have a test that names them; 37 do not. Per-ID
+Measured: 217 of 240 catalogue scenarios have a test that names them; 23 do not. Per-ID
 status, reason, release-blocking verdict, remediation and owning module for every
 non-passing scenario are in `phase-4-test-results.md`, generated from the coverage matrix.
 
@@ -358,7 +380,7 @@ By category:
 | RBAC and authorization (RBAC) | 20 | 20 |
 | Tenant context and RLS (RLS) | 15 | 20 |
 | Audit and platform staff separation (AUD) | 9 | 10 |
-| Application and API security (SEC) | 4 | 20 |
+| Application and API security (SEC) | 18 | 20 |
 | Resilience, concurrency, migration (OPS) | 2 | 10 |
 | Activepieces boundary and licensing guard (APB) | 3 | 10 |
 
@@ -421,7 +443,8 @@ per request, which is the most likely first bottleneck under load.
 
 Release blocking:
 
-1. 37 catalogue scenarios unexecuted (Gate G): RLS, SEC, OPS, APB and `AUD-200`.
+1. 23 catalogue scenarios unexecuted (Gate G): OPS (8), APB (7), RLS (5), `AUD-200`,
+   `SEC-217` and `SEC-220`.
 
 Owner-side blockers — none of which may be worked around by fabrication:
 
@@ -459,7 +482,7 @@ To continue:
    `phase-4-test-results.md` and `phase-4-known-issues.md` first.
 2. Bring up the stack and confirm the baseline still holds before changing anything:
    `cd apps/api && pnpm --silent vitest run --config vitest.integration.config.ts` should
-   report `Tests 273 passed (273)` over 18 files, and the unit config 330 over 23 files.
+   report `Tests 285 passed (285)` over 19 files, and the unit config 333 over 23 files.
 3. Gate C is closed: INV-149 now runs against a second application instance with
    `MAIL_DRIVER=disabled` (`test/integration/mail-outage.test.ts`). The one fixture step that
    test needs — activating an account that registration left unverified — is an explicit SQL

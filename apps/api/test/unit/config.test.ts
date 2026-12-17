@@ -265,3 +265,67 @@ describe('configuration fixtures (P1-CFG, guard rail)', () => {
     expect(() => parseEnvironment(envWith({}, MINIMAL_ENV))).not.toThrow();
   });
 });
+
+describe('production secret and origin guards (SEC-208, SEC-215, SEC-216)', () => {
+  it('SEC-208 production refuses a wildcard origin, so credentialed CORS cannot be opened', () => {
+    const issues = issuesFrom(envWith({ WEB_ALLOWED_ORIGINS: '*' }, PRODUCTION_ENV));
+
+    expect(variables(issues)).toContain('WEB_ALLOWED_ORIGINS');
+
+    // The same value is accepted outside production. That direction matters: it proves this
+    // assertion is about the production refusal rather than about a fixture that never parses.
+    const local = parseEnvironment(envWith({ WEB_ALLOWED_ORIGINS: '*' }, MINIMAL_ENV));
+    expect(local.api.allowedOrigins).toEqual(['*']);
+  });
+
+  it('SEC-215 production refuses to start without the identity values it depends on', () => {
+    const missingKey = issuesFrom(envWith({ AUTH_MFA_ENCRYPTION_KEY: undefined }, PRODUCTION_ENV));
+    expect(variables(missingKey)).toContain('AUTH_MFA_ENCRYPTION_KEY');
+
+    const missingOrigins = issuesFrom(envWith({ WEB_ALLOWED_ORIGINS: undefined }, PRODUCTION_ENV));
+    expect(variables(missingOrigins)).toContain('WEB_ALLOWED_ORIGINS');
+
+    const missingBase = issuesFrom(envWith({ API_PUBLIC_BASE_URL: undefined }, PRODUCTION_ENV));
+    expect(variables(missingBase)).toContain('API_PUBLIC_BASE_URL');
+
+    // The untouched fixture still parses, so each refusal above is attributable to the value
+    // that was removed rather than to a production fixture that no longer satisfies the rules.
+    expect(() => parseEnvironment(PRODUCTION_ENV)).not.toThrow();
+  });
+
+  it('SEC-216 a secret published in the repository is refused in a production-like environment', () => {
+    const publishedKey = issuesFrom(
+      envWith({ AUTH_MFA_ENCRYPTION_KEY: 'a'.repeat(64) }, PRODUCTION_ENV),
+    );
+    expect(variables(publishedKey)).toContain('AUTH_MFA_ENCRYPTION_KEY');
+    expect(publishedKey.find((issue) => issue.variable === 'AUTH_MFA_ENCRYPTION_KEY')?.message).toMatch(
+      /published in \.env\.example/u,
+    );
+
+    // A single repeated character is refused even though it is not the published value: no
+    // generated AES-256 key looks like that. This is the second, independent rule.
+    const repeatedKey = issuesFrom(
+      envWith({ AUTH_MFA_ENCRYPTION_KEY: 'b'.repeat(64) }, PRODUCTION_ENV),
+    );
+    expect(variables(repeatedKey)).toContain('AUTH_MFA_ENCRYPTION_KEY');
+
+    const publishedDatabasePassword = issuesFrom(
+      envWith(
+        { DATABASE_URL: 'postgres://saas_app:saas_app_local_dev_pw@db.internal:5432/saas' },
+        PRODUCTION_ENV,
+      ),
+    );
+    expect(variables(publishedDatabasePassword)).toContain('DATABASE_URL');
+
+    // A generated key passes, which is what makes the three refusals above meaningful.
+    const generated = '9f2c4b7ae130d5c6084f2b9a7c1e35d8049ab6c2e7f315d9a0b8c6e2f4d7135a';
+    expect(() =>
+      parseEnvironment(envWith({ AUTH_MFA_ENCRYPTION_KEY: generated }, PRODUCTION_ENV)),
+    ).not.toThrow();
+
+    // Outside production the published value is the documented developer experience.
+    expect(() =>
+      parseEnvironment(envWith({ AUTH_MFA_ENCRYPTION_KEY: 'a'.repeat(64) }, MINIMAL_ENV)),
+    ).not.toThrow();
+  });
+});

@@ -86,6 +86,15 @@ export interface AppConfig {
     readonly emailLinkBaseUrl: string;
     readonly loginRateLimit: { readonly maxAttempts: number; readonly windowSeconds: number };
     readonly sensitiveRateLimit: { readonly maxAttempts: number; readonly windowSeconds: number };
+    /**
+     * How much invitation mail one administrator may cause.
+     *
+     * Separate from `sensitiveRateLimit` because the budgets defend different things: the
+     * sensitive one guards a credential decision (5 attempts), while this one caps an
+     * administrator who legitimately invites several colleagues but must not be able to
+     * turn the tenant into a mail relay aimed at strangers.
+     */
+    readonly invitationRateLimit: { readonly maxAttempts: number; readonly windowSeconds: number };
   };
   /**
    * Phase 4 mail delivery.
@@ -449,6 +458,60 @@ function readBucketName(
   return value;
 }
 
+/**
+ * Credential values that live in this repository, so they are not credentials at all.
+ *
+ * Every entry is the exact value published in `.env.example` for local development. A
+ * production-like deployment that starts with one of these is running on a secret every
+ * reader of the source tree knows, which is the configuration failure SEC-216 exists to
+ * catch. Checking by literal value rather than by a "looks weak" heuristic keeps the rule
+ * objective: it can name the reason, and it cannot fire on a generated key.
+ */
+const PUBLISHED_DEVELOPMENT_SECRETS: readonly { readonly description: string; readonly value: string }[] =
+  [
+    { description: 'local application database password', value: 'saas_app_local_dev_pw' },
+    { description: 'local migrator database password', value: 'saas_migrator_local_dev_pw' },
+    { description: 'local Redis password', value: 'saas_redis_local_dev_pw' },
+    { description: 'local object storage secret', value: 'saas_local_secret_dev_only' },
+    { description: 'local MFA encryption key', value: 'a'.repeat(64) },
+  ];
+
+/**
+ * Refuses published development secrets in a production-like environment.
+ *
+ * Two independent rules, both stated as facts rather than guesses:
+ *  1. a value that appears in `.env.example` verbatim, and
+ *  2. an encryption key that is one repeated character, which no generated key ever is.
+ */
+function rejectPublishedSecrets(
+  collector: IssueCollector,
+  isProductionLike: boolean,
+  values: readonly { readonly variable: string; readonly value: string | null }[],
+): void {
+  if (!isProductionLike) {
+    return;
+  }
+  for (const { variable, value } of values) {
+    if (value === null || value === '') {
+      continue;
+    }
+    const published = PUBLISHED_DEVELOPMENT_SECRETS.find((entry) => value.includes(entry.value));
+    if (published !== undefined) {
+      collector.add(
+        variable,
+        `uses the ${published.description} that is published in .env.example; production requires a generated secret`,
+      );
+      continue;
+    }
+    if (variable === 'AUTH_MFA_ENCRYPTION_KEY' && /^(.)\1+$/u.test(value)) {
+      collector.add(
+        variable,
+        'is a single repeated character, which is not a generated AES-256 key',
+      );
+    }
+  }
+}
+
 /** Throws a non-secret internal error when a validated value is unexpectedly absent. */
 function requireValue<T>(value: T | undefined | null, variable: string): T {
   if (value === undefined || value === null) {
@@ -715,6 +778,17 @@ export function parseEnvironment(env: EnvSource): AppConfig {
     pattern: /^[A-Za-z0-9._-]{1,32}$/u,
     patternHint: 'a short key identifier such as v1',
   });
+
+  // A secret that is published in this repository is not a secret. Checked for every
+  // environment-shaped value here so a production deployment cannot start with the local
+  // development credentials someone copied out of `.env.example` (SEC-216).
+  rejectPublishedSecrets(collector, isProductionLike, [
+    { variable: 'DATABASE_URL', value: rawValue(env, 'DATABASE_URL') ?? null },
+    { variable: 'REDIS_URL', value: rawValue(env, 'REDIS_URL') ?? null },
+    { variable: 'STORAGE_SECRET_ACCESS_KEY', value: rawValue(env, 'STORAGE_SECRET_ACCESS_KEY') ?? null },
+    { variable: 'MAIL_SMTP_PASSWORD', value: rawValue(env, 'MAIL_SMTP_PASSWORD') ?? null },
+    { variable: 'AUTH_MFA_ENCRYPTION_KEY', value: mfaEncryptionKey ?? null },
+  ]);
   const totpIssuer = readString(env, collector, 'AUTH_TOTP_ISSUER', {
     defaultValue: serviceName ?? 'SaaS Platform',
     maxLength: 64,
@@ -746,6 +820,18 @@ export function parseEnvironment(env: EnvSource): AppConfig {
     collector,
     'AUTH_SENSITIVE_RATE_LIMIT_WINDOW_SECONDS',
     { defaultValue: 900, min: 60, max: 86400 },
+  );
+  const invitationRateLimitMaxAttempts = readInteger(
+    env,
+    collector,
+    'INVITATION_RATE_LIMIT_ATTEMPTS',
+    { defaultValue: 30, min: 3, max: 500 },
+  );
+  const invitationRateLimitWindowSeconds = readInteger(
+    env,
+    collector,
+    'INVITATION_RATE_LIMIT_WINDOW_SECONDS',
+    { defaultValue: 3600, min: 60, max: 86400 },
   );
 
   // A secure cookie over plain http simply never comes back, so a mismatch is a
@@ -887,6 +973,13 @@ export function parseEnvironment(env: EnvSource): AppConfig {
         windowSeconds: requireValue(
           sensitiveRateLimitWindowSeconds,
           'AUTH_SENSITIVE_RATE_LIMIT_WINDOW_SECONDS',
+        ),
+      },
+      invitationRateLimit: {
+        maxAttempts: requireValue(invitationRateLimitMaxAttempts, 'INVITATION_RATE_LIMIT_ATTEMPTS'),
+        windowSeconds: requireValue(
+          invitationRateLimitWindowSeconds,
+          'INVITATION_RATE_LIMIT_WINDOW_SECONDS',
         ),
       },
     },

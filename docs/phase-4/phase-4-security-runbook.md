@@ -869,3 +869,24 @@ stops the process at startup (`ConfigurationError`) rather than degrading at run
 | After any incident               | §0.3 and §14                                          |
 | Infrastructure health            | `pnpm infra:status`, `docker compose logs --tail=200` |
 | Migration ledger                 | `pnpm db:status`                                      |
+
+## Abuse budgets that an operator may need to tune
+
+| Variable | Default | What it bounds |
+| --- | --- | --- |
+| `AUTH_LOGIN_RATE_LIMIT_ATTEMPTS` / `_WINDOW_SECONDS` | 10 / 300 s | failed logins per email and client IP |
+| `AUTH_SENSITIVE_RATE_LIMIT_ATTEMPTS` / `_WINDOW_SECONDS` | 5 / 900 s | registration, verification, password reset and change, MFA enrolment and verification, step-up |
+| `INVITATION_RATE_LIMIT_ATTEMPTS` / `_WINDOW_SECONDS` | 30 / 3600 s | invitation mail per administrator, per tenant |
+
+All three fail **closed**: when Redis cannot answer, the attempt is refused. Raising a limit to
+unblock a legitimate bulk onboarding is a deliberate, reviewable change; disabling the store
+is not, because an unavailable limiter would make the API an open mail relay.
+
+## Secrets that production refuses to start with
+
+Configuration parsing refuses any production-like start whose secrets match the placeholders
+published in `.env.example` (`saas_app_local_dev_pw`, `saas_migrator_local_dev_pw`,
+`saas_redis_local_dev_pw`, `saas_local_secret_dev_only`, and the 64-character `a` MFA key), and
+refuses an MFA encryption key that is a single repeated character. If a deployment fails to
+start with `AUTH_MFA_ENCRYPTION_KEY uses the local MFA encryption key that is published in
+.env.example`, generate a key (`openssl rand -hex 32`) instead of lowering the check.
