@@ -316,4 +316,49 @@ describe('audit events (P4-AUD)', () => {
       client.release();
     }
   });
+
+  it('AUD-200 a security-critical transition aborts when its audit record cannot be written', async () => {
+    const client = await database.connect();
+    const foreignTenant = randomUUID();
+    try {
+      // The transition and its record share one transaction, so the record failing must take
+      // the transition with it. The failure is a real engine refusal: the audit row names a
+      // tenant the context is not scoped to, which the INSERT policy rejects (AUD-196 uses the
+      // same refusal on its own).
+      await expect(
+        withTransaction(client, { userId, tenantId }, async (tx) => {
+          await tx.query(`update tenants set name = 'Should not survive' where id = $1`, [
+            tenantId,
+          ]);
+          await audit.record(tx, {
+            action: 'tenant.updated',
+            outcome: 'success',
+            actorId: userId,
+            tenantId: foreignTenant,
+            targetType: 'tenant',
+            targetId: tenantId,
+          });
+        }),
+      ).rejects.toMatchObject({ code: '42501' });
+
+      const rows = await withTransaction(client, { userId, tenantId }, async (tx) =>
+        tx.query<{ name: string }>('select name from tenants where id = $1', [tenantId]),
+      );
+      expect(
+        rows.rows.at(0)?.name,
+        'the rename survived an audit failure, so a transition was committed without its record',
+      ).toBe('Audit tenant');
+
+      // And no half-written record exists either: the failed insert left nothing behind.
+      const recorded = await withTransaction(client, { userId, tenantId }, async (tx) =>
+        tx.query<{ count: number }>(
+          "select count(*)::int as count from audit_events where action = 'tenant.updated'",
+          [],
+        ),
+      );
+      expect(recorded.rows.at(0)?.count).toBe(0);
+    } finally {
+      client.release();
+    }
+  });
 });

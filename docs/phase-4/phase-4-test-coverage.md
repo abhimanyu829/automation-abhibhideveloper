@@ -6,8 +6,8 @@ the pass/fail evidence for a given run is in `phase-4-test-results.md`, which re
 command and its output for that run.
 
 - Catalogue size: 240 scenarios
-- Referenced by at least one test: 217
-- Not referenced: 23
+- Referenced by at least one test: 229
+- Not referenced: 11
 
 ## Summary by category
 
@@ -23,11 +23,11 @@ command and its output for that run.
 | Workspace lifecycle and boundaries | 20 | 20 | — |
 | Invitations and memberships | 20 | 20 | — |
 | RBAC and authorization | 20 | 20 | — |
-| Tenant context and RLS | 15 | 20 | RLS-183, RLS-184, RLS-187, RLS-188, RLS-189 |
-| Audit and platform staff separation | 9 | 10 | AUD-200 |
-| Application and API security | 18 | 20 | SEC-217, SEC-220 |
-| Resilience, concurrency, migration | 2 | 10 | OPS-221, OPS-222, OPS-223, OPS-224, OPS-225, OPS-226, OPS-228, OPS-230 |
-| Activepieces boundary and licensing guard | 3 | 10 | APB-231, APB-232, APB-233, APB-234, APB-235, APB-239, APB-240 |
+| Tenant context and RLS | 16 | 20 | RLS-183, RLS-184, RLS-187, RLS-188 |
+| Audit and platform staff separation | 10 | 10 | — |
+| Application and API security | 19 | 20 | SEC-217 |
+| Resilience, concurrency, migration | 4 | 10 | OPS-221, OPS-222, OPS-223, OPS-224, OPS-228, OPS-230 |
+| Activepieces boundary and licensing guard | 10 | 10 | — |
 
 ## Per-ID evidence
 
@@ -273,7 +273,7 @@ command and its output for that run.
 | RLS-186 | P4-RLS-186 a mismatched (tenant_id, workspace_id) pair can never yield a membership row (apps/api/test/integration/authorization.test.ts) |
 | RLS-187 | **NOT COVERED** |
 | RLS-188 | **NOT COVERED** |
-| RLS-189 | **NOT COVERED** |
+| RLS-189 | RLS-189 a page, its total and a scoped count agree for each tenant (apps/api/test/integration/rls-pagination.test.ts)<br>RLS-189 an offset past the end reports the same total and returns no rows (apps/api/test/integration/rls-pagination.test.ts)<br>RLS-189 pagination bounds and unknown parameters are refused, not silently ignored (apps/api/test/integration/rls-pagination.test.ts) |
 | RLS-190 | P4-RLS-190 direct SQL cannot enumerate other tenants through self-visibility (apps/api/test/integration/authorization.test.ts)<br>P4-RLS-190 direct SQL cannot enumerate other tenants through self-visibility (apps/api/test/integration/tenant-scope.test.ts) |
 
 ### Audit and platform staff separation
@@ -289,7 +289,7 @@ command and its output for that run.
 | AUD-197 | P4-AUD-197 the detached path records a refused action without a surrounding transaction (apps/api/test/integration/audit.test.ts) |
 | AUD-198 | P4-AUD-198 an invalid outcome is refused by the table, not silently stored (apps/api/test/integration/audit.test.ts)<br>P4-AUD-198 a tenant owner cannot reach platform administration (apps/api/test/integration/authorization.test.ts) |
 | AUD-199 | P4-AUD-199 a denial reason is persisted in metadata instead of being dropped (apps/api/test/integration/audit.test.ts) |
-| AUD-200 | **NOT COVERED** |
+| AUD-200 | AUD-200 a security-critical transition aborts when its audit record cannot be written (apps/api/test/integration/audit.test.ts) |
 
 ### Application and API security
 
@@ -314,7 +314,7 @@ command and its output for that run.
 | SEC-217 | **NOT COVERED** |
 | SEC-218 | SEC-218 hardening headers are present on Phase 4 responses, including refusals (apps/api/test/integration/api-security.test.ts) |
 | SEC-219 | SEC-219 a transfer without a step-up proof is refused (apps/api/test/integration/ownership-transfer.test.ts) |
-| SEC-220 | **NOT COVERED** |
+| SEC-220 | SEC-220 a session that works on a healthy instance is refused when the database is gone (apps/api/test/integration/authorization-outage.test.ts)<br>SEC-220 a write is refused rather than committed into a default tenant (apps/api/test/integration/authorization-outage.test.ts) |
 
 ### Resilience, concurrency, migration
 
@@ -324,8 +324,8 @@ command and its output for that run.
 | OPS-222 | **NOT COVERED** |
 | OPS-223 | **NOT COVERED** |
 | OPS-224 | **NOT COVERED** |
-| OPS-225 | **NOT COVERED** |
-| OPS-226 | **NOT COVERED** |
+| OPS-225 | OPS-225 a database outage during tenant creation leaves no partial tenant, owner or workspace (apps/api/test/integration/authorization-outage.test.ts) |
+| OPS-226 | OPS-226 an instance that cannot reach Redis refuses to start instead of serving unprotected (apps/api/test/integration/cache-outage.test.ts)<br>OPS-226 no bucket is allowed while the store reports unavailable (apps/api/test/integration/cache-outage.test.ts) |
 | OPS-227 | OPS-227 the outage leaves invite and verify state accurate and retryable (apps/api/test/integration/mail-outage.test.ts) |
 | OPS-228 | **NOT COVERED** |
 | OPS-229 | OPS-229 a removal racing a transfer still leaves exactly one owner (apps/api/test/integration/ownership-transfer.test.ts) |
@@ -335,13 +335,13 @@ command and its output for that run.
 
 | ID | Test location |
 | --- | --- |
-| APB-231 | **NOT COVERED** |
-| APB-232 | **NOT COVERED** |
-| APB-233 | **NOT COVERED** |
-| APB-234 | **NOT COVERED** |
-| APB-235 | **NOT COVERED** |
+| APB-231 | APB-231 the SaaS schema holds no Activepieces table and the API opens one database (apps/api/test/integration/automation-boundary.test.ts) |
+| APB-232 | APB-232 no Activepieces administrative credential is reachable from the browser (apps/api/test/integration/automation-boundary.test.ts) |
+| APB-233 | APB-233 no Activepieces API call or project creation exists in Phase 4 code (apps/api/test/integration/automation-boundary.test.ts) |
+| APB-234 | APB-234 no cross-project or platform API key is read anywhere in Phase 4 (apps/api/test/integration/automation-boundary.test.ts) |
+| APB-235 | APB-235 no Activepieces source is vendored, and the deployment uses the published image (apps/api/test/integration/automation-boundary.test.ts) |
 | APB-236 | APB-236 a workspace is born with an `unassigned` binding and no project reference (apps/api/test/integration/tenancy.test.ts) |
 | APB-237 | APB-237 the database refuses a project reference and any provisioned state (apps/api/test/integration/tenancy.test.ts) |
 | APB-238 | APB-238 the API never reports a provisioned environment (apps/api/test/integration/tenancy.test.ts)<br>APB-238 accepts only the two unprovisioned states and a null project reference (apps/api/test/unit/tenancy.test.ts) |
-| APB-239 | **NOT COVERED** |
-| APB-240 | **NOT COVERED** |
+| APB-239 | APB-239 the Activepieces version stays pinned at 0.95.0 across both services (apps/api/test/integration/automation-boundary.test.ts) |
+| APB-240 | APB-240 the handover says provisioning belongs to the adapter phase (apps/api/test/integration/automation-boundary.test.ts) |

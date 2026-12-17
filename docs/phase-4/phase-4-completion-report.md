@@ -8,16 +8,17 @@ change, tenants, workspaces, tenant and workspace membership, a central permissi
 catalogue, invitation-based onboarding, database row-level security with transaction-local
 tenant context, structured audit events, and a minimal web UI that calls the real API.
 
-Four executed suites back this report: API integration 285/285 across 19 files, API unit
-330/330 across 23 files, web 71/71 across 8 files, and a root typecheck that emitted no
-diagnostics. 217 of the 240 required catalogue scenarios have a test that names them.
+Four executed suites back this report: API integration 301/301 across 23 files, API unit
+333/333 across 23 files, web 71/71 across 8 files, and a root typecheck that emitted no
+diagnostics. 229 of the 240 required catalogue scenarios have a test that names them.
 
 Phase 4 is **not** complete. One acceptance gate fails. The invitation lifecycle is covered
 end to end — all twenty INV scenarios, including the mail-provider outage, which runs against
-a second application instance whose transport genuinely cannot deliver. The application
-security block is now covered except for two cases that need resources the owner has not
-provided. 23 catalogue scenarios remain unexecuted, concentrated in OPS, RLS, APB and two SEC
-cases. Details are in section 17 and in `phase-4-test-results.md`.
+a second application instance whose transport genuinely cannot deliver. The Activepieces
+boundary is now covered in full (all ten APB scenarios, including an execution of the Phase 2
+and Phase 3 suites: 174/174), the audit block in full, and the application-security block
+except one case that needs a CI runner. 11 catalogue scenarios remain unexecuted, concentrated
+in OPS and RLS. Details are in section 17 and in `phase-4-test-results.md`.
 
 The most consequential finding of the phase was not a missing feature. It was that the
 entire Phase 4 route tree returned 404 in a real server while 241 integration tests passed,
@@ -38,18 +39,23 @@ the fix is guarded by a test which was verified in both directions.
   races a transfer). All twenty invitation scenarios are executed, including the mail outage:
   `INV-149` boots an application with `MAIL_DRIVER=disabled`, where the create answers 503
   `MAIL_UNAVAILABLE` and the invitation is left revoked rather than pending.
-- Gate D — Authorization and isolation: holds for the implemented surface; six RLS
-  scenarios remain unexecuted (section 17).
+- Gate D — Authorization and isolation: holds for the implemented surface; four RLS
+  scenarios remain unexecuted (section 17). Pagination parity is now proven: the page, its
+  `total` and a direct scoped count must agree, and an offset past the end still reports the
+  tenant's total (`RLS-189`).
 - Gate E — Platform staff separation: holds.
-- Gate F — Operations and audit: holds, with `AUD-200` (audit-write failure behaviour)
-  unexecuted.
-- Gate G — Test evidence: **fails**. 23 of 240 catalogue scenarios have no executed test.
+- Gate F — Operations and audit: holds. `AUD-200` now proves that a security-critical
+  transition aborts when its audit record cannot be written, and `SEC-220`/`OPS-225`/`OPS-226`
+  prove the fail-closed behaviour of a database or Redis outage.
+- Gate G — Test evidence: **fails**. 11 of 240 catalogue scenarios have no executed test.
 - Gate H — Activepieces boundary: holds. No Phase 5 work has started and automation
   bindings are restricted to `unassigned` / `not_provisioned`.
 
 ## 3. Repository commit and changed-file summary
 
-Head at the time of writing: `766bbc6`, on branch `master`. No git remote is configured
+Head at the time of writing: `8226c71`, on branch `master`, with one further commit reviewed
+this round covering the Activepieces boundary, the audit-failure and outage cases. No git
+remote is configured
 (`git remote` reports none), which is an owner-side blocker recorded in section 19.
 
 Recent Phase 4 commits, newest first:
@@ -86,9 +92,23 @@ The Phase 1 and Phase 2 foundations were preserved and were not rebuilt.
 - Phase 3 is partial (section 5). No customer tenant was connected to live workflow
   execution.
 
-Regression evidence is the four suite summaries in section 1. The Activepieces execution
-suite itself was not re-run in this phase; `APB-239` records that as an unexecuted
-scenario rather than asserting it.
+Regression evidence is the four suite summaries in section 1, plus an execution of the Phase 2
+and Phase 3 Activepieces suites against the running deployment, which is what `APB-239`
+requires:
+
+```
+cd <repo root>
+pnpm --silent vitest run --config tests/vitest.activepieces.config.ts
+  Test Files  14 passed (14)
+       Tests  174 passed (174)
+    Duration  1172.40s
+     exit     0
+```
+
+That run covers the Phase 2 backup/restore and deployment checks and the Phase 3 worker,
+execution, queue, webhook, schedule, security and recovery suites, on the pinned
+`ghcr.io/activepieces/activepieces:0.95.0` deployment with `AP_NETWORK_MODE=STRICT` and
+`AP_EXECUTION_MODE=SANDBOX_CODE_ONLY` unchanged. No Phase 4 change was made to that stack.
 
 ## 5. Phase 3 prerequisite verification
 
@@ -340,11 +360,27 @@ were closed in the product rather than in the tests:
   placeholders published in `.env.example`, plus any key that is a single repeated character.
   Both rules are literal and objective; neither fires on a generated key. `SEC-216` asserts the
   refusals and the acceptance of a generated key, and was verified in the negative direction.
+- **Nothing measured the Activepieces boundary, so nothing would have noticed it moving.** The
+  APB block was the phase's largest unexecuted group and every one of its cases is a negative
+  ("does not write", "does not expose", "does not provision"). They are now asserted against the
+  live schema and the source tree: the SaaS database shares no table with Activepieces, the API
+  opens one database from one variable, the web app reads no `AP_*` variable or API key, no code
+  names an Activepieces API path, the repository vendors no Activepieces or `ee` source, and both
+  services stay pinned at `0.95.0`. The scan was verified in the negative direction by adding
+  `process.env.AP_BASE_URL` to a source file, which failed `APB-233` and named the file and line.
+- **An audit write that failed quietly would have committed an unaudited transition.**
+  `AuditService.record` deliberately has no `catch`, and `AUD-200` proves the consequence: a
+  tenant rename and its audit record share one transaction, the record is refused by the INSERT
+  policy, and the rename is not committed — the stored name is read back unchanged under the
+  tenant's own context. Verified in the negative direction: with the failure swallowed, the test
+  fails at "expected promise to reject" because the transition commits without its record.
 
 Residual findings, all recorded rather than closed:
 
-- `SEC-217` (dependency-scanner gate) and `SEC-220` (authorization dependency outage) remain
-  unexecuted. `SEC-217` needs a CI pipeline and the repository has no git remote.
+- `SEC-217` (dependency-scanner gate) remains unexecuted: it needs a CI pipeline and the
+  repository has no git remote. `SEC-220` is now proven instead of described — a session that a
+  healthy instance accepts (200 on its own tenant) is refused by an instance whose database is
+  a closed port, so the refusal cannot be explained by a missing fixture.
 - `/auth/me` cannot express a suspended tenant membership (section 12).
 - A pending MFA seed is carried in Redis (`auth:mfa-pending:<userId>`, TTL 600 s, sealed)
   rather than only in the database.
@@ -360,7 +396,7 @@ Residual findings, all recorded rather than closed:
 
 ## 17. Test catalogue results
 
-Measured: 217 of 240 catalogue scenarios have a test that names them; 23 do not. Per-ID
+Measured: 229 of 240 catalogue scenarios have a test that names them; 11 do not. Per-ID
 status, reason, release-blocking verdict, remediation and owning module for every
 non-passing scenario are in `phase-4-test-results.md`, generated from the coverage matrix.
 
@@ -378,27 +414,28 @@ By category:
 | Workspace lifecycle and boundaries (WSP) | 20 | 20 |
 | Invitations and memberships (INV) | 20 | 20 |
 | RBAC and authorization (RBAC) | 20 | 20 |
-| Tenant context and RLS (RLS) | 15 | 20 |
-| Audit and platform staff separation (AUD) | 9 | 10 |
-| Application and API security (SEC) | 18 | 20 |
-| Resilience, concurrency, migration (OPS) | 2 | 10 |
-| Activepieces boundary and licensing guard (APB) | 3 | 10 |
+| Tenant context and RLS (RLS) | 16 | 20 |
+| Audit and platform staff separation (AUD) | 10 | 10 |
+| Application and API security (SEC) | 19 | 20 |
+| Resilience, concurrency, migration (OPS) | 4 | 10 |
+| Activepieces boundary and licensing guard (APB) | 10 | 10 |
 
-The four largest gaps, each release blocking:
+The remaining gaps, each release blocking:
 
-- **INV-133, 134, 138, 139, 141, 142, 145, 146, 148, 149, 150.** Eleven scenarios have
-  no test. INV-131, 132, 135, 136, 137, 140, 143, 144 and 147 are covered end to end by
-  `apps/api/test/integration/invitations-lifecycle.test.ts` (9/9). Owner: invitations module.
-- **SEC-201…205, 208…220.** Injection, mass-assignment, IDOR and substitution matrices,
-  open redirect outside invitations, size abuse, invitation rate limits, redaction breadth,
-  dependency scanning, security headers on Phase 4 routes, step-up enforcement, and
-  authorisation-outage fail-closed behaviour. Owner: http / authorization.
-- **OPS-221…230.** Migration to a clean database, to a copy of the existing schema,
-  interruption and recovery, rollback or forward-fix, and dependency-outage behaviour.
-  Owner: database / operations.
-- **RLS-183, 184, 187, 188, 189 and AUD-200.** What owner and bypass roles do to the
-  policies, background-job context, pagination parity, and audit-write-failure behaviour.
-  Owner: database / audit.
+- **OPS-221, 222, 223, 224, 228, 230.** Migration into a clean database and into a copy of the
+  existing schema, an interrupted migration and its recovery, the rollback-or-forward-fix
+  procedure, a second concurrent-acceptance case, and a full container rebuild from the
+  documented configuration. Owner: database / operations.
+- **RLS-183, 184, 187, 188.** What the table-owner and `BYPASSRLS` roles do to the policies,
+  and background-job tenant context. RLS-183/184 cannot be executed without hardcoding a
+  privileged credential, which §13.1 forbids — but the prohibition is not left as a promise:
+  `RLS-185` measures that the runtime role is neither superuser, `BYPASSRLS`, nor a table
+  owner, and §7 of the migration runbook states which role owns what. RLS-187/188 describe a
+  background-job path this phase does not have: the only worker pool in the system belongs to
+  the Phase 2/3 Activepieces deployment, which never writes the SaaS tenant tables (APB-231
+  measures that). Owner: database.
+- **SEC-217.** A dependency scan needs a runner with registry access; there is no git remote, so
+  it is blocked rather than skipped.
 
 Corrected test assumptions, preserved as the brief requires:
 
@@ -418,6 +455,20 @@ Corrected test assumptions, preserved as the brief requires:
   matched nothing at the time it ran. RLS-183/184 remain genuinely uncovered in part — the
   prohibition is asserted by RLS-185, but what the owner and bypass roles actually do to the
   policies is not demonstrated.
+
+- The first version of `SEC-220` sent unauthenticated requests to an instance with no database
+  and asserted that none of them succeeded. It passed, and it would have passed against a
+  product that fails open: without a session those endpoints are refused whether or not the
+  store is up, so the outage was not what the test was measuring. It was rewritten around a
+  real session — created on a healthy instance, shown to work there (200), then presented to the
+  broken instance and refused. The same trap was avoided in `OPS-226`, where the first version
+  assumed the outage would appear as a refusal at request time; the probe showed the API
+  refuses to *start* without Redis, so the case now asserts the startup refusal and the
+  dead-store contract separately.
+- The first `APB` draft compared normalised paths with `path.relative`, which yields
+  backslashes on Windows, and matched the handover wording with a regex that the report's own
+  Markdown emphasis defeated. Both were test bugs; both were fixed by normalising the value
+  being compared rather than loosening the assertion.
 
 These were false-positive test assumptions, not product failures, and are recorded as such.
 
@@ -443,8 +494,8 @@ per request, which is the most likely first bottleneck under load.
 
 Release blocking:
 
-1. 23 catalogue scenarios unexecuted (Gate G): OPS (8), APB (7), RLS (5), `AUD-200`,
-   `SEC-217` and `SEC-220`.
+1. 11 catalogue scenarios unexecuted (Gate G): OPS-221, 222, 223, 224, 228, 230, RLS-183, 184,
+   187, 188 and `SEC-217`.
 
 Owner-side blockers — none of which may be worked around by fabrication:
 
@@ -482,7 +533,10 @@ To continue:
    `phase-4-test-results.md` and `phase-4-known-issues.md` first.
 2. Bring up the stack and confirm the baseline still holds before changing anything:
    `cd apps/api && pnpm --silent vitest run --config vitest.integration.config.ts` should
-   report `Tests 285 passed (285)` over 19 files, and the unit config 333 over 23 files.
+   report `Tests 301 passed (301)` over 23 files, and the unit config 333 over 23 files. The
+   Activepieces regression suite is `pnpm --silent vitest run --config
+   tests/vitest.activepieces.config.ts` from the repository root: 174 over 14 files, about 20
+   minutes, and it needs the `activepieces` compose project healthy.
 3. Gate C is closed: INV-149 now runs against a second application instance with
    `MAIL_DRIVER=disabled` (`test/integration/mail-outage.test.ts`). The one fixture step that
    test needs — activating an account that registration left unverified — is an explicit SQL

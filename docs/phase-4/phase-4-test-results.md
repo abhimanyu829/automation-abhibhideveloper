@@ -10,7 +10,7 @@ test exists, not that it was individually re-verified in this document.
 
 | Suite | Command | Files | Result | Exit |
 | --- | --- | --- | --- | --- |
-| API integration | `cd apps/api && pnpm --silent vitest run --config vitest.integration.config.ts` | Test Files  15 passed (15) | Tests  285 passed (285) | 0 |
+| API integration | `cd apps/api && pnpm --silent vitest run --config vitest.integration.config.ts` | Test Files  23 passed (23) | Tests  301 passed (301) | 0 |
 | API unit | `cd apps/api && pnpm --silent vitest run --config vitest.unit.config.ts` | Test Files  23 passed (23) | Tests  333 passed (333) | 0 |
 | Web | `cd apps/web && pnpm --silent vitest run` | Test Files  8 passed (8) | Tests  71 passed (71) | 0 |
 | Root typecheck | `pnpm --quiet typecheck` | n/a | no TS diagnostics emitted | 0 |
@@ -22,8 +22,8 @@ runtime database role `saas_app`, not the migrator and not a superuser.
 ## Catalogue result
 
 - Catalogue size: 240
-- Passing (a test names the ID, suite green): 217
-- Not executed: 23
+- Passing (a test names the ID, suite green): 229
+- Not executed: 11
 
 ## Summary by category
 
@@ -39,11 +39,11 @@ runtime database role `saas_app`, not the migrator and not a superuser.
 | Workspace lifecycle and boundaries | 20 | 20 | 0 |
 | Invitations and memberships | 20 | 20 | 0 |
 | RBAC and authorization | 20 | 20 | 0 |
-| Tenant context and RLS | 15 | 20 | 5 |
-| Audit and platform staff separation | 9 | 10 | 1 |
-| Application and API security | 18 | 20 | 2 |
-| Resilience, concurrency, migration | 2 | 10 | 8 |
-| Activepieces boundary and licensing guard | 3 | 10 | 7 |
+| Tenant context and RLS | 16 | 20 | 4 |
+| Audit and platform staff separation | 10 | 10 | 0 |
+| Application and API security | 19 | 20 | 1 |
+| Resilience, concurrency, migration | 4 | 10 | 6 |
+| Activepieces boundary and licensing guard | 10 | 10 | 0 |
 
 ## Not executed — reasons, verdicts and remediation
 
@@ -56,25 +56,13 @@ counted as skipped-and-accepted.
 | RLS-184 | No test demonstrates mechanically that a superuser or BYPASSRLS role is prohibited for runtime. | yes | Assert `rolsuper = false` and `rolbypassrls = false` for `saas_app`, and record why RLS therefore applies to it. | database / role model |
 | RLS-187 | No test establishes background-job context from a trusted persisted record. The transaction helper exists; a job-shaped caller is untested. | yes | Add a case that reads the tenant id from a persisted row and then performs a scoped write, asserting success. | database / transaction |
 | RLS-188 | No test shows that a tenant id taken from an untrusted payload is refused. This is the contrast case to RLS-187 and neither exists. | yes | Add the untrusted-payload case: a forged or non-member tenant id must not establish context and must affect zero rows. | database / transaction |
-| RLS-189 | No test ties a paginated list endpoint to both RLS and service-level scope, and no test bounds page size. | yes | Assert page-size limits and that no other tenant rows appear across the full page sequence of a real list endpoint. | tenancy / list endpoints |
-| AUD-200 | Audit-write failure for a security-critical transition is not tested, so the documented safe behaviour is unproven. A silent discard that still returns success would pass every current test. | yes | Inject an audit write failure during a security-critical transition and assert the documented behaviour (fail closed) rather than a silent success. | audit |
 | SEC-217 | No dependency-scanner gate is recorded. There is no CI remote, which is an owner-side blocker. | yes | Run a dependency audit as part of the release gate and record the result, remediating or explicitly accepting each finding. | build / CI (blocked: no git remote) |
-| SEC-220 | No test simulates an authorisation-dependency outage to prove no endpoint falls back to global or default access. | yes | Break the authorisation dependency and assert every protected endpoint fails closed rather than falling back. | authorization |
 | OPS-221 | Not executed. These require applying migrations to a clean database, to a copy of the Phase 1–3 schema, and interrupting a migration mid-flight, none of which is automated here. | yes | Automate the migration matrix against disposable databases, then assert the documented recovery and forward-fix procedures. | database / operations |
 | OPS-222 | Not executed. These require applying migrations to a clean database, to a copy of the Phase 1–3 schema, and interrupting a migration mid-flight, none of which is automated here. | yes | Automate the migration matrix against disposable databases, then assert the documented recovery and forward-fix procedures. | database / operations |
 | OPS-223 | Not executed. These require applying migrations to a clean database, to a copy of the Phase 1–3 schema, and interrupting a migration mid-flight, none of which is automated here. | yes | Automate the migration matrix against disposable databases, then assert the documented recovery and forward-fix procedures. | database / operations |
 | OPS-224 | Not executed. These require applying migrations to a clean database, to a copy of the Phase 1–3 schema, and interrupting a migration mid-flight, none of which is automated here. | yes | Automate the migration matrix against disposable databases, then assert the documented recovery and forward-fix procedures. | database / operations |
-| OPS-225 | Not executed. These require applying migrations to a clean database, to a copy of the Phase 1–3 schema, and interrupting a migration mid-flight, none of which is automated here. | yes | Automate the migration matrix against disposable databases, then assert the documented recovery and forward-fix procedures. | database / operations |
-| OPS-226 | Not executed. These require applying migrations to a clean database, to a copy of the Phase 1–3 schema, and interrupting a migration mid-flight, none of which is automated here. | yes | Automate the migration matrix against disposable databases, then assert the documented recovery and forward-fix procedures. | database / operations |
 | OPS-228 | Not executed. These require applying migrations to a clean database, to a copy of the Phase 1–3 schema, and interrupting a migration mid-flight, none of which is automated here. | yes | Automate the migration matrix against disposable databases, then assert the documented recovery and forward-fix procedures. | database / operations |
 | OPS-230 | Not executed. These require applying migrations to a clean database, to a copy of the Phase 1–3 schema, and interrupting a migration mid-flight, none of which is automated here. | yes | Automate the migration matrix against disposable databases, then assert the documented recovery and forward-fix procedures. | database / operations |
-| APB-231 | No test asserts mechanically that Phase 4 source never writes to Activepieces internal tables. | yes | Scan `apps/api/src` for writes against Activepieces table names and assert none exist. | tenancy / architecture |
-| APB-232 | No test asserts that no Activepieces administrative credential reaches a browser response. | yes | Assert no API response and no serialised config surface exposes those values. | config / http |
-| APB-233 | No test asserts that no code path provisions a second Activepieces project, which the free plan rejects with 402 FEATURE_DISABLED. | yes | Scan for project-provisioning calls and assert absence. | architecture |
-| APB-234 | No test asserts that no cross-project API key is used, which requires a Platform/Enterprise capability that is unverified. | yes | Scan for cross-project key usage and assert absence. | architecture |
-| APB-235 | No test asserts that no enterprise (`ee`) source is vendored or imported, and no vendor confirmation exists for shipping it. | yes | Assert no `ee/` directory and no `@activepieces/ee-*` import exists in the repository. | architecture / legal (blocked: no vendor confirmation) |
-| APB-239 | The pinned Activepieces version and its health/execution regression suite were not re-run in this phase, so the pin is unverified by a test here. | yes | Assert the pin is exactly 0.95.0 wherever it is declared, and re-run the Phase 2 execution suite. | infra / Activepieces (external stack) |
-| APB-240 | No test asserts that the handover documentation states real Activepieces provisioning belongs to the later adapter phase and remains subject to licensing. | yes | Assert the documented statement is present in `docs/phase-4/`, or write it and then assert it. | docs |
 
 ## Passing — per-ID evidence
 
@@ -264,6 +252,7 @@ counted as skipped-and-accepted.
 | RLS-182 | P4-RLS-182 a rolled-back transaction leaves no tenant context behind (apps/api/test/integration/tenant-scope.test.ts) |
 | RLS-185 | P4-RLS-185 the runtime role is neither superuser, BYPASSRLS, nor a table owner (apps/api/test/integration/tenant-scope.test.ts) |
 | RLS-186 | P4-RLS-186 a mismatched (tenant_id, workspace_id) pair can never yield a membership row (apps/api/test/integration/authorization.test.ts) |
+| RLS-189 | RLS-189 a page, its total and a scoped count agree for each tenant (apps/api/test/integration/rls-pagination.test.ts)<br>RLS-189 an offset past the end reports the same total and returns no rows (apps/api/test/integration/rls-pagination.test.ts)<br>RLS-189 pagination bounds and unknown parameters are refused, not silently ignored (apps/api/test/integration/rls-pagination.test.ts) |
 | RLS-190 | P4-RLS-190 direct SQL cannot enumerate other tenants through self-visibility (apps/api/test/integration/authorization.test.ts)<br>P4-RLS-190 direct SQL cannot enumerate other tenants through self-visibility (apps/api/test/integration/tenant-scope.test.ts) |
 | AUD-191 | P4-AUD-191 records an event inside the caller transaction and reads it back (apps/api/test/integration/audit.test.ts) |
 | AUD-192 | P4-AUD-192 a rolled-back transaction leaves no audit row behind (apps/api/test/integration/audit.test.ts) |
@@ -274,6 +263,7 @@ counted as skipped-and-accepted.
 | AUD-197 | P4-AUD-197 the detached path records a refused action without a surrounding transaction (apps/api/test/integration/audit.test.ts) |
 | AUD-198 | P4-AUD-198 an invalid outcome is refused by the table, not silently stored (apps/api/test/integration/audit.test.ts)<br>P4-AUD-198 a tenant owner cannot reach platform administration (apps/api/test/integration/authorization.test.ts) |
 | AUD-199 | P4-AUD-199 a denial reason is persisted in metadata instead of being dropped (apps/api/test/integration/audit.test.ts) |
+| AUD-200 | AUD-200 a security-critical transition aborts when its audit record cannot be written (apps/api/test/integration/audit.test.ts) |
 | SEC-201 | SEC-201 injection payloads in every user-controlled text field are stored as data (apps/api/test/integration/api-security.test.ts) |
 | SEC-202 | SEC-202 mass-assignment fields are refused and cannot move authority (apps/api/test/integration/api-security.test.ts) |
 | SEC-203 | SEC-203 every tenant resource family refuses a cross-tenant identifier (apps/api/test/integration/api-security.test.ts) |
@@ -292,11 +282,21 @@ counted as skipped-and-accepted.
 | SEC-216 | SEC-216 a secret published in the repository is refused in a production-like environment (apps/api/test/unit/config.test.ts) |
 | SEC-218 | SEC-218 hardening headers are present on Phase 4 responses, including refusals (apps/api/test/integration/api-security.test.ts) |
 | SEC-219 | SEC-219 a transfer without a step-up proof is refused (apps/api/test/integration/ownership-transfer.test.ts) |
+| SEC-220 | SEC-220 a session that works on a healthy instance is refused when the database is gone (apps/api/test/integration/authorization-outage.test.ts)<br>SEC-220 a write is refused rather than committed into a default tenant (apps/api/test/integration/authorization-outage.test.ts) |
+| OPS-225 | OPS-225 a database outage during tenant creation leaves no partial tenant, owner or workspace (apps/api/test/integration/authorization-outage.test.ts) |
+| OPS-226 | OPS-226 an instance that cannot reach Redis refuses to start instead of serving unprotected (apps/api/test/integration/cache-outage.test.ts)<br>OPS-226 no bucket is allowed while the store reports unavailable (apps/api/test/integration/cache-outage.test.ts) |
 | OPS-227 | OPS-227 the outage leaves invite and verify state accurate and retryable (apps/api/test/integration/mail-outage.test.ts) |
 | OPS-229 | OPS-229 a removal racing a transfer still leaves exactly one owner (apps/api/test/integration/ownership-transfer.test.ts) |
+| APB-231 | APB-231 the SaaS schema holds no Activepieces table and the API opens one database (apps/api/test/integration/automation-boundary.test.ts) |
+| APB-232 | APB-232 no Activepieces administrative credential is reachable from the browser (apps/api/test/integration/automation-boundary.test.ts) |
+| APB-233 | APB-233 no Activepieces API call or project creation exists in Phase 4 code (apps/api/test/integration/automation-boundary.test.ts) |
+| APB-234 | APB-234 no cross-project or platform API key is read anywhere in Phase 4 (apps/api/test/integration/automation-boundary.test.ts) |
+| APB-235 | APB-235 no Activepieces source is vendored, and the deployment uses the published image (apps/api/test/integration/automation-boundary.test.ts) |
 | APB-236 | APB-236 a workspace is born with an `unassigned` binding and no project reference (apps/api/test/integration/tenancy.test.ts) |
 | APB-237 | APB-237 the database refuses a project reference and any provisioned state (apps/api/test/integration/tenancy.test.ts) |
 | APB-238 | APB-238 the API never reports a provisioned environment (apps/api/test/integration/tenancy.test.ts)<br>APB-238 accepts only the two unprovisioned states and a null project reference (apps/api/test/unit/tenancy.test.ts) |
+| APB-239 | APB-239 the Activepieces version stays pinned at 0.95.0 across both services (apps/api/test/integration/automation-boundary.test.ts) |
+| APB-240 | APB-240 the handover says provisioning belongs to the adapter phase (apps/api/test/integration/automation-boundary.test.ts) |
 
 ## Corrected test assumptions
 
