@@ -65,6 +65,25 @@ export const API_ERROR_CODES = [
   // Phase 4 — the automation binding contract (ADR-012 §6): a project reference cannot be set
   // before the Phase 5 adapter provisions one, so the attempt is a documented refusal.
   'AUTOMATION_BINDING_LOCKED',
+  // Phase 5 — vendor capability refusals. Each code names a different owner: a licence purchase, an
+  // operator configuration fix, a mismatched release, or an outage. Collapsing them into one generic
+  // code would turn the customer-facing explanation into a guess.
+  //
+  // Deliberately absent: a `WORKSPACE_ACCESS_DENIED` alias of `FORBIDDEN`. Two codes for one refusal
+  // is how clients end up branching on the wrong one.
+  'ACTIVEPIECES_FEATURE_NOT_LICENSED',
+  'ACTIVEPIECES_CAPABILITY_UNAVAILABLE',
+  'ACTIVEPIECES_VERSION_INCOMPATIBLE',
+  'ACTIVEPIECES_PROJECT_NOT_PROVISIONED',
+  'ACTIVEPIECES_BINDING_MISMATCH',
+  'ACTIVEPIECES_UNAVAILABLE',
+  'ACTIVEPIECES_TIMEOUT',
+  'ACTIVEPIECES_AUTH_FAILED',
+  'ACTIVEPIECES_RATE_LIMITED',
+  'ACTIVEPIECES_RESOURCE_NOT_FOUND',
+  'ACTIVEPIECES_REQUEST_REJECTED',
+  'WORKFLOW_ACTIVATION_BLOCKED',
+  'PHASE3_INGRESS_NOT_READY',
 ] as const;
 
 export type ApiErrorCode = (typeof API_ERROR_CODES)[number];
@@ -940,3 +959,148 @@ export const acceptInvitationResponseSchema = z.object({
 });
 
 export type AcceptInvitationResponse = z.infer<typeof acceptInvitationResponseSchema>;
+
+/**
+ * Phase 5 — the automation integration's public vocabulary.
+ *
+ * `state` is the same five-word vocabulary the server-side capability registry uses, on purpose: a
+ * client that rendered `LICENSE_GATED` as "available" would be lying on the server's behalf, so the
+ * words are shared rather than translated.
+ */
+export const ACTIVEPIECES_CAPABILITY_STATES = [
+  'AVAILABLE',
+  'LICENSE_GATED',
+  'INFRA_BLOCKED',
+  'NOT_CONFIGURED',
+  'NOT_IMPLEMENTED',
+] as const;
+
+export type ActivepiecesCapabilityState = (typeof ACTIVEPIECES_CAPABILITY_STATES)[number];
+
+export const activepiecesCapabilityEntrySchema = z.object({
+  id: z.string().min(1).max(64),
+  state: z.enum(ACTIVEPIECES_CAPABILITY_STATES),
+  /** Operator-facing sentence. Never contains a credential, a URL, or a vendor stack trace. */
+  detail: z.string().max(400),
+});
+
+export type ActivepiecesCapabilityEntry = z.infer<typeof activepiecesCapabilityEntrySchema>;
+
+export const activepiecesCapabilitiesResponseSchema = z.object({
+  version: z.string().min(1).max(32),
+  edition: z.string().max(32).nullable(),
+  licenceConfirmed: z.boolean(),
+  phase3IngressReady: z.boolean(),
+  capabilities: z.array(activepiecesCapabilityEntrySchema).max(32),
+});
+
+export type ActivepiecesCapabilitiesResponse = z.infer<typeof activepiecesCapabilitiesResponseSchema>;
+
+/**
+ * The workspace's automation status.
+ *
+ * `embed.origin` is the approved public iframe origin, or null when none is configured. It is the
+ * only vendor location a browser is ever told about, and it is an origin, not an internal URL.
+ */
+export const activepiecesStatusResponseSchema = z.object({
+  version: z.string().min(1).max(32),
+  reachable: z.boolean(),
+  healthy: z.boolean(),
+  latencyMs: z.number().int().nonnegative(),
+  licenceConfirmed: z.boolean(),
+  phase3IngressReady: z.boolean(),
+  binding: z.object({
+    state: z.string().min(1).max(32),
+    provisioned: z.boolean(),
+  }),
+  embed: z.object({
+    available: z.boolean(),
+    refusalCode: z.string().max(64).nullable(),
+    keyId: z.string().max(64).nullable(),
+    origin: z.string().max(2048).nullable(),
+  }),
+});
+
+export type ActivepiecesStatusResponse = z.infer<typeof activepiecesStatusResponseSchema>;
+
+/**
+ * A minted embed session.
+ *
+ * The token is a short-lived JWT handed straight to the pinned SDK. It is never stored by the
+ * client, and `kid` is included so an operator can correlate an incident with a signing key without
+ * ever seeing the token itself.
+ */
+export const activepiecesEmbedSessionResponseSchema = z.object({
+  token: z.string().min(20).max(8192),
+  kid: z.string().min(8).max(64),
+  expiresAt: z.string().datetime(),
+  role: z.enum(['ADMIN', 'EDITOR', 'VIEWER']),
+});
+
+export type ActivepiecesEmbedSessionResponse = z.infer<typeof activepiecesEmbedSessionResponseSchema>;
+
+/**
+ * Flow and run identifiers crossing the SaaS boundary.
+ *
+ * Opaque, and validated as opaque: the pattern is a shape check, never a decode. An identifier from
+ * another workspace is not distinguishable here — that check belongs to the binding, in the database,
+ * and a format rule that tried to encode ownership would be a second, weaker authority.
+ */
+export const ACTIVEPIECES_ID_PATTERN = /^[A-Za-z0-9_-]{8,64}$/u;
+
+export const activepiecesIdSchema = z
+  .string()
+  .min(8)
+  .max(64)
+  .refine((value) => ACTIVEPIECES_ID_PATTERN.test(value));
+
+export const activepiecesFlowListQuerySchema = z
+  .object({
+    cursor: z.string().max(256).optional(),
+    // Bounded on purpose: an unbounded page size is a denial-of-service primitive aimed at the
+    // vendor, and the vendor's own limits are not ours to spend.
+    limit: z.coerce.number().int().min(1).max(50).default(20),
+  })
+  .strict();
+
+export type ActivepiecesFlowListQuery = z.infer<typeof activepiecesFlowListQuerySchema>;
+
+export const activepiecesFlowSummarySchema = z.object({
+  id: activepiecesIdSchema,
+  displayName: z.string().max(256),
+  enabled: z.boolean(),
+  updatedAt: z.string().datetime().nullable(),
+});
+
+export type ActivepiecesFlowSummary = z.infer<typeof activepiecesFlowSummarySchema>;
+
+export const activepiecesFlowListResponseSchema = z.object({
+  flows: z.array(activepiecesFlowSummarySchema).max(50),
+  nextCursor: z.string().max(256).nullable(),
+});
+
+export type ActivepiecesFlowListResponse = z.infer<typeof activepiecesFlowListResponseSchema>;
+
+/**
+ * A run, as a SaaS client may see it.
+ *
+ * Deliberately lean: status, timing, and a failure flag. Step inputs and outputs are vendor payloads
+ * that can contain customer data and connection-derived values; they are not part of this contract and
+ * must not be added to it without a data-handling decision.
+ */
+export const activepiecesRunSummarySchema = z.object({
+  id: activepiecesIdSchema,
+  flowId: activepiecesIdSchema,
+  status: z.enum(['RUNNING', 'SUCCEEDED', 'FAILED', 'TIMEOUT', 'CANCELED', 'QUEUED']),
+  startedAt: z.string().datetime().nullable(),
+  finishedAt: z.string().datetime().nullable(),
+});
+
+export type ActivepiecesRunSummary = z.infer<typeof activepiecesRunSummarySchema>;
+
+export const activepiecesRunListResponseSchema = z.object({
+  runs: z.array(activepiecesRunSummarySchema).max(50),
+  nextCursor: z.string().max(256).nullable(),
+});
+
+export type ActivepiecesRunListResponse = z.infer<typeof activepiecesRunListResponseSchema>;

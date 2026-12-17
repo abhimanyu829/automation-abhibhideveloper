@@ -1,6 +1,7 @@
 import { readFileSync, readdirSync, statSync } from 'node:fs';
 import { join, relative, resolve } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { API_ERROR_CODES } from '@saas/contracts';
 import { createAuthHarness, type AuthHarness } from '../helpers/auth-harness';
 
 /**
@@ -156,7 +157,14 @@ describe('Activepieces boundary (APB-231, APB-232, APB-233, APB-234, APB-235)', 
     // The web app must not read any AP_* variable, and must not read a non-public secret at
     // all: Next.js only exposes NEXT_PUBLIC_* to the browser, so a server-only name here is a
     // sign that someone believed it reached the client.
-    const apVariablesInWeb = scan(webSources, /\b(AP|ACTIVEPIECES)_[A-Z_]+\b/u);
+    //
+    // Phase 5's refusal codes share the `ACTIVEPIECES_` prefix with the deployment's variable names,
+    // yet they are public contract: the API returns them to browsers, so they legitimately appear in
+    // web code. They are excluded by exact membership in the closed catalogue, not by loosening the
+    // pattern — any other `AP_*`/`ACTIVEPIECES_*` token in web code still fails this test.
+    const apVariablesInWeb = scan(webSources, /\b(AP|ACTIVEPIECES)_[A-Z_]+\b/u).filter(
+      (finding) => !API_ERROR_CODES.some((code) => finding.text.includes(code)),
+    );
     expect(apVariablesInWeb, describeFindings(apVariablesInWeb)).toEqual([]);
 
     const apiKeyInWeb = scan(webSources, /\b(x-api-key|apiKey|api_key)\b/iu);

@@ -148,11 +148,16 @@ describe('Activepieces configuration', () => {
 
 describe('startup validation', () => {
   it('refuses to boot when a requested feature cannot work', () => {
-    expect(() =>
-      buildActivepiecesConfig({
-        ACTIVEPIECES_EMBED_ENABLED: 'true',
-      }),
-    ).toThrow(/Invalid configuration/u);
+    let message = '';
+    try {
+      buildActivepiecesConfig({ ACTIVEPIECES_EMBED_ENABLED: 'true' });
+    } catch (error) {
+      message = (error as Error).message;
+    }
+    // The failure must name the variable an operator has to fix, and must not carry a value.
+    expect(message).toMatch(/Invalid Activepieces configuration/u);
+    expect(message).toContain('ACTIVEPIECES_BASE_URL');
+    expect(message).not.toMatch(/https?:\/\//u);
   });
 
   it('boots with the licence gate closed by default', () => {

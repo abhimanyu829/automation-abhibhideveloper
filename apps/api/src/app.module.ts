@@ -15,6 +15,7 @@ import { AuditModule } from './audit/audit.module';
 import { AuthModule } from './auth/auth.module';
 import { AuthorizationModule } from './authorization/authorization.module';
 import { MailModule } from './mail/mail.module';
+import { ActivepiecesModule, type ActivepiecesResolvedConfig } from './integrations/activepieces/activepieces.module';
 import { TenancyModule } from './tenancy/tenancy.module';
 import { InvitationsModule } from './invitations/invitations.module';
 
@@ -41,6 +42,7 @@ export class AppModule {
     config: AppConfig,
     logger: Logger,
     observability: ObservabilityService,
+    activepieces: ActivepiecesResolvedConfig,
   ): DynamicModule {
     return {
       module: AppModule,
@@ -56,6 +58,10 @@ export class AppModule {
         AuthModule,
         AuthorizationModule,
         TenancyModule,
+        // The vendor configuration is parsed once, from the same env map bootstrap validated, and
+        // injected as a value. The module never reads `process.env` itself: doing so would bypass
+        // startup validation and let a test or a stray export silently change the gate.
+        ActivepiecesModule.register(activepieces),
         InvitationsModule,
         HealthModule,
       ],

@@ -124,14 +124,26 @@ function readStructuredBody(body: unknown): {
  *
  * Server-side failures are always collapsed to a generic message: exception
  * text, stack traces, SQL, and driver output are logged, never returned.
- */
-export function mapExceptionToError(exception: unknown): MappedError {
+ */export function mapExceptionToError(exception: unknown): MappedError {
   if (exception instanceof ValidationFailedError) {
     return {
       status: 400,
       code: 'VALIDATION_ERROR',
       message: 'Request validation failed',
       details: exception.details,
+    };
+  }
+
+  // Phase 5 vendor refusals are not HTTP-aware on purpose: the adapter and its services are plain
+  // TypeScript so they can be unit-tested without a request. The status each code deserves is
+  // therefore decided here, once, rather than by whichever layer happened to throw.
+  const vendorStatus = vendorStatusFor(exception);
+  if (vendorStatus !== null) {
+    const refusal = exception as { code: string; message: string };
+    return {
+      status: vendorStatus,
+      code: refusal.code as MappedError['code'],
+      message: refusal.message,
     };
   }
 
@@ -178,4 +190,39 @@ export function mapExceptionToError(exception: unknown): MappedError {
   }
 
   return { status: 500, code: 'INTERNAL_ERROR', message: 'An unexpected error occurred' };
+}
+
+/**
+ * HTTP status for each Phase 5 vendor refusal code.
+ *
+ * The distinctions are the point of having separate codes: a licence refusal is 403 ("you may not"),
+ * a missing project is 409 ("not in a state where this can happen"), and an outage is 503 ("try
+ * later"). Turning them all into 500 would make a commercial decision look like a bug.
+ */
+const VENDOR_CODE_STATUS: Readonly<Record<string, number>> = {
+  ACTIVEPIECES_FEATURE_NOT_LICENSED: 403,
+  ACTIVEPIECES_CAPABILITY_UNAVAILABLE: 403,
+  ACTIVEPIECES_PROJECT_NOT_PROVISIONED: 409,
+  ACTIVEPIECES_BINDING_MISMATCH: 409,
+  PHASE3_INGRESS_NOT_READY: 409,
+  WORKFLOW_ACTIVATION_BLOCKED: 409,
+  ACTIVEPIECES_RESOURCE_NOT_FOUND: 404,
+  ACTIVEPIECES_REQUEST_REJECTED: 400,
+  ACTIVEPIECES_RATE_LIMITED: 429,
+  ACTIVEPIECES_VERSION_INCOMPATIBLE: 502,
+  ACTIVEPIECES_AUTH_FAILED: 502,
+  ACTIVEPIECES_UNAVAILABLE: 503,
+  ACTIVEPIECES_TIMEOUT: 504,
+};
+
+function vendorStatusFor(exception: unknown): number | null {
+  if (!(exception instanceof Error)) {
+    return null;
+  }
+  const code = (exception as { code?: unknown }).code;
+  if (typeof code !== 'string') {
+    return null;
+  }
+  const status = VENDOR_CODE_STATUS[code];
+  return status === undefined ? null : status;
 }

@@ -9,6 +9,7 @@ import { API_V1_PREFIX, REQUEST_ID_HEADER } from '@saas/contracts';
 import type { AppConfig, EnvSource } from './config/parse-env';
 import { parseEnvironment } from './config/parse-env';
 import { AppModule } from './app.module';
+import { resolveActivepiecesConfig } from './integrations/activepieces/activepieces.module';
 import { createLogger } from './common/logging/create-logger';
 import { NestPinoLogger } from './common/logging/nest-logger';
 import { AllExceptionsFilter } from './common/filters/all-exceptions.filter';
@@ -91,7 +92,10 @@ export async function createApplication(
   const { service: observability, sink: metrics } = createObservabilityService(config);
 
   const app = await NestFactory.create(
-    rootModule(AppModule.register(config, logger, observability), options.extraModules),
+    rootModule(
+      AppModule.register(config, logger, observability, resolveActivepiecesConfig(options.env)),
+      options.extraModules,
+    ),
     {
       logger: new NestPinoLogger(logger),
       // Body parsing is registered manually so the limit comes from validated config.
