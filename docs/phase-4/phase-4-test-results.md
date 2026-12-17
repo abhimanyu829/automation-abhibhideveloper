@@ -10,7 +10,7 @@ test exists, not that it was individually re-verified in this document.
 
 | Suite | Command | Files | Result | Exit |
 | --- | --- | --- | --- | --- |
-| API integration | `cd apps/api && pnpm --silent vitest run --config vitest.integration.config.ts` | Test Files  15 passed (15) | Tests  270 passed (270) | 0 |
+| API integration | `cd apps/api && pnpm --silent vitest run --config vitest.integration.config.ts` | Test Files  15 passed (15) | Tests  273 passed (273) | 0 |
 | API unit | `cd apps/api && pnpm --silent vitest run --config vitest.unit.config.ts` | Test Files  23 passed (23) | Tests  330 passed (330) | 0 |
 | Web | `cd apps/web && pnpm --silent vitest run` | Test Files  8 passed (8) | Tests  71 passed (71) | 0 |
 | Root typecheck | `pnpm --quiet typecheck` | n/a | no TS diagnostics emitted | 0 |
@@ -22,8 +22,8 @@ runtime database role `saas_app`, not the migrator and not a superuser.
 ## Catalogue result
 
 - Catalogue size: 240
-- Passing (a test names the ID, suite green): 201
-- Not executed: 39
+- Passing (a test names the ID, suite green): 203
+- Not executed: 37
 
 ## Summary by category
 
@@ -37,12 +37,12 @@ runtime database role `saas_app`, not the migrator and not a superuser.
 | MFA and recovery | 15 | 15 | 0 |
 | Tenant lifecycle and boundaries | 20 | 20 | 0 |
 | Workspace lifecycle and boundaries | 20 | 20 | 0 |
-| Invitations and memberships | 19 | 20 | 1 |
+| Invitations and memberships | 20 | 20 | 0 |
 | RBAC and authorization | 20 | 20 | 0 |
 | Tenant context and RLS | 15 | 20 | 5 |
 | Audit and platform staff separation | 9 | 10 | 1 |
 | Application and API security | 4 | 20 | 16 |
-| Resilience, concurrency, migration | 1 | 10 | 9 |
+| Resilience, concurrency, migration | 2 | 10 | 8 |
 | Activepieces boundary and licensing guard | 3 | 10 | 7 |
 
 ## Not executed — reasons, verdicts and remediation
@@ -52,7 +52,6 @@ counted as skipped-and-accepted.
 
 | ID | Reason | Release-blocking | Remediation | Owner |
 | --- | --- | --- | --- | --- |
-| INV-149 | No test names this scenario. The invitation slice exists, typechecks and is mounted by the production module graph as of commit `56e370d`, but it has no test file at all, so none of its behaviour is verified. | yes | Write `apps/api/test/integration/invitations.test.ts` with one case per ID, asserting the implemented behaviour including the denial paths. | invitations |
 | RLS-183 | Table-owner behaviour under FORCE ROW LEVEL SECURITY is not demonstrated by a test, and neither is the claim that the application path does not depend on owner bypass. | yes | Assert the observed owner-scoped access behaviour, and assert the runtime role is not the table owner (`select tableowner from pg_tables`). | database / role model |
 | RLS-184 | No test demonstrates mechanically that a superuser or BYPASSRLS role is prohibited for runtime. | yes | Assert `rolsuper = false` and `rolbypassrls = false` for `saas_app`, and record why RLS therefore applies to it. | database / role model |
 | RLS-187 | No test establishes background-job context from a trusted persisted record. The transaction helper exists; a job-shaped caller is untested. | yes | Add a case that reads the tenant id from a persisted row and then performs a scoped write, asserting success. | database / transaction |
@@ -81,7 +80,6 @@ counted as skipped-and-accepted.
 | OPS-224 | Not executed. These require applying migrations to a clean database, to a copy of the Phase 1–3 schema, and interrupting a migration mid-flight, none of which is automated here. | yes | Automate the migration matrix against disposable databases, then assert the documented recovery and forward-fix procedures. | database / operations |
 | OPS-225 | Not executed. These require applying migrations to a clean database, to a copy of the Phase 1–3 schema, and interrupting a migration mid-flight, none of which is automated here. | yes | Automate the migration matrix against disposable databases, then assert the documented recovery and forward-fix procedures. | database / operations |
 | OPS-226 | Not executed. These require applying migrations to a clean database, to a copy of the Phase 1–3 schema, and interrupting a migration mid-flight, none of which is automated here. | yes | Automate the migration matrix against disposable databases, then assert the documented recovery and forward-fix procedures. | database / operations |
-| OPS-227 | Not executed. These require applying migrations to a clean database, to a copy of the Phase 1–3 schema, and interrupting a migration mid-flight, none of which is automated here. | yes | Automate the migration matrix against disposable databases, then assert the documented recovery and forward-fix procedures. | database / operations |
 | OPS-228 | Not executed. These require applying migrations to a clean database, to a copy of the Phase 1–3 schema, and interrupting a migration mid-flight, none of which is automated here. | yes | Automate the migration matrix against disposable databases, then assert the documented recovery and forward-fix procedures. | database / operations |
 | OPS-230 | Not executed. These require applying migrations to a clean database, to a copy of the Phase 1–3 schema, and interrupting a migration mid-flight, none of which is automated here. | yes | Automate the migration matrix against disposable databases, then assert the documented recovery and forward-fix procedures. | database / operations |
 | APB-231 | No test asserts mechanically that Phase 4 source never writes to Activepieces internal tables. | yes | Scan `apps/api/src` for writes against Activepieces table names and assert none exist. | tenancy / architecture |
@@ -153,7 +151,7 @@ counted as skipped-and-accepted.
 | VER-055 | VER-055 confirming an address does not lift a suspension (apps/api/test/integration/auth.test.ts) |
 | VER-056 | VER-056 a request for an already-verified address answers generically and mints nothing (apps/api/test/integration/auth-abuse.test.ts) |
 | VER-057 | VER-057 two concurrent confirmations of one link let exactly one win (apps/api/test/integration/auth-abuse.test.ts) |
-| VER-058 | VER-058 every unusable link produces the same refusal envelope (apps/api/test/integration/auth-abuse.test.ts)<br>VER-058 reports a mail configuration failure as MAIL_UNAVAILABLE, not a bare 503 (apps/api/test/unit/exception-mapper-codes.test.ts)<br>VER-058 distinguishes an unconfigured mail provider from an unconfigured dependency (apps/api/test/unit/exception-mapper-codes.test.ts) |
+| VER-058 | VER-058 every unusable link produces the same refusal envelope (apps/api/test/integration/auth-abuse.test.ts)<br>VER-058 a verification mail that was never sent is reported as unavailable (apps/api/test/integration/mail-outage.test.ts)<br>VER-058 reports a mail configuration failure as MAIL_UNAVAILABLE, not a bare 503 (apps/api/test/unit/exception-mapper-codes.test.ts)<br>VER-058 distinguishes an unconfigured mail provider from an unconfigured dependency (apps/api/test/unit/exception-mapper-codes.test.ts) |
 | VER-059 | VER-059 the verification token is stored only as a digest (apps/api/test/integration/auth-abuse.test.ts) |
 | VER-060 | VER-060 single-use verification holds across two independent app instances (apps/api/test/integration/auth-abuse.test.ts) |
 | PWD-061 | PWD-061/PWD-067 a reset changes the password and revokes every session (apps/api/test/integration/auth.test.ts) |
@@ -244,6 +242,7 @@ counted as skipped-and-accepted.
 | INV-146 | INV-146 two concurrent acceptances create exactly one membership (apps/api/test/integration/invitations-lifecycle.test.ts) |
 | INV-147 | INV-147 inviting an address that is already an active member is refused (apps/api/test/integration/invitations-lifecycle.test.ts) |
 | INV-148 | INV-148 an invitation return path must be a safe relative destination (apps/api/test/integration/invitations-lifecycle.test.ts) |
+| INV-149 | INV-149 an invitation whose mail did not leave is not reported as sent (apps/api/test/integration/mail-outage.test.ts) |
 | INV-150 | INV-150 invitation events are audited without the raw token (apps/api/test/integration/invitations-lifecycle.test.ts) |
 | RBAC-151 | P4-RBAC-151 a tenant owner is allowed what the owner role grants, and only that (apps/api/test/integration/authorization.test.ts)<br>P4-RBAC-151 (unit) a tenant owner is allowed everything the owner role grants (apps/api/test/unit/authorization.test.ts)<br>P4-RBAC-151 (unit) the tenant guard resolves and attaches the tenant context (apps/api/test/unit/authorization.test.ts)<br>P4-RBAC-151 (unit) the permission guard allows a permission the role holds (apps/api/test/unit/authorization.test.ts) |
 | RBAC-152 | P4-RBAC-152 a tenant administrator runs the tenant but cannot close it (apps/api/test/integration/authorization.test.ts)<br>P4-RBAC-152 a suspended tenant is refused even though the membership is active (apps/api/test/integration/authorization.test.ts) |
@@ -293,6 +292,7 @@ counted as skipped-and-accepted.
 | SEC-207 | SEC-207 allows the tenant and workspace selector headers a trusted origin must send (apps/api/test/integration/cors.test.ts)<br>SEC-207 grants no credentialed access to an untrusted origin (apps/api/test/integration/cors.test.ts)<br>SEC-207 never reflects an arbitrary origin back as an allowlist entry (apps/api/test/integration/cors.test.ts) |
 | SEC-213 | SEC-213 refuses to emit a code that is not in the public catalogue (apps/api/test/unit/exception-mapper-codes.test.ts)<br>SEC-213 still collapses an unstructured 5xx to INTERNAL_ERROR (apps/api/test/unit/exception-mapper-codes.test.ts)<br>SEC-213 does not let a structured 4xx code drift outside the catalogue (apps/api/test/unit/exception-mapper-codes.test.ts) |
 | SEC-219 | SEC-219 a transfer without a step-up proof is refused (apps/api/test/integration/ownership-transfer.test.ts) |
+| OPS-227 | OPS-227 the outage leaves invite and verify state accurate and retryable (apps/api/test/integration/mail-outage.test.ts) |
 | OPS-229 | OPS-229 a removal racing a transfer still leaves exactly one owner (apps/api/test/integration/ownership-transfer.test.ts) |
 | APB-236 | APB-236 a workspace is born with an `unassigned` binding and no project reference (apps/api/test/integration/tenancy.test.ts) |
 | APB-237 | APB-237 the database refuses a project reference and any provisioned state (apps/api/test/integration/tenancy.test.ts) |

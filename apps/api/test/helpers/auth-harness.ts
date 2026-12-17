@@ -253,10 +253,12 @@ const TOKEN_PATTERN = /[?&]token=([A-Za-z0-9_-]{20,})/u;
  * One harness per test file: the app is expensive and the capture directory must be private
  * to the file so a token lookup cannot pick up another suite's message.
  */
-export async function createAuthHarness(): Promise<AuthHarness> {
+export async function createAuthHarness(
+  overrides: Readonly<Record<string, string | undefined>> = {},
+): Promise<AuthHarness> {
   const mailDir = mkdtempSync(join(tmpdir(), 'saas-auth-mail-'));
   const application = await startTestApplication(
-    { MAIL_CAPTURE_DIR: mailDir },
+    { MAIL_CAPTURE_DIR: mailDir, ...overrides },
     { extraModules: [AuthModule] },
   );
   // Redis commands fail fast when the client is not ready; waiting here turns a cold

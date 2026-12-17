@@ -6,8 +6,8 @@ the pass/fail evidence for a given run is in `phase-4-test-results.md`, which re
 command and its output for that run.
 
 - Catalogue size: 240 scenarios
-- Referenced by at least one test: 201
-- Not referenced: 39
+- Referenced by at least one test: 203
+- Not referenced: 37
 
 ## Summary by category
 
@@ -21,12 +21,12 @@ command and its output for that run.
 | MFA and recovery | 15 | 15 | — |
 | Tenant lifecycle and boundaries | 20 | 20 | — |
 | Workspace lifecycle and boundaries | 20 | 20 | — |
-| Invitations and memberships | 19 | 20 | INV-149 |
+| Invitations and memberships | 20 | 20 | — |
 | RBAC and authorization | 20 | 20 | — |
 | Tenant context and RLS | 15 | 20 | RLS-183, RLS-184, RLS-187, RLS-188, RLS-189 |
 | Audit and platform staff separation | 9 | 10 | AUD-200 |
 | Application and API security | 4 | 20 | SEC-201, SEC-202, SEC-203, SEC-204, SEC-205, SEC-208, SEC-209, SEC-210, SEC-211, SEC-212, SEC-214, SEC-215, SEC-216, SEC-217, SEC-218, SEC-220 |
-| Resilience, concurrency, migration | 1 | 10 | OPS-221, OPS-222, OPS-223, OPS-224, OPS-225, OPS-226, OPS-227, OPS-228, OPS-230 |
+| Resilience, concurrency, migration | 2 | 10 | OPS-221, OPS-222, OPS-223, OPS-224, OPS-225, OPS-226, OPS-228, OPS-230 |
 | Activepieces boundary and licensing guard | 3 | 10 | APB-231, APB-232, APB-233, APB-234, APB-235, APB-239, APB-240 |
 
 ## Per-ID evidence
@@ -107,7 +107,7 @@ command and its output for that run.
 | VER-055 | VER-055 confirming an address does not lift a suspension (apps/api/test/integration/auth.test.ts) |
 | VER-056 | VER-056 a request for an already-verified address answers generically and mints nothing (apps/api/test/integration/auth-abuse.test.ts) |
 | VER-057 | VER-057 two concurrent confirmations of one link let exactly one win (apps/api/test/integration/auth-abuse.test.ts) |
-| VER-058 | VER-058 every unusable link produces the same refusal envelope (apps/api/test/integration/auth-abuse.test.ts)<br>VER-058 reports a mail configuration failure as MAIL_UNAVAILABLE, not a bare 503 (apps/api/test/unit/exception-mapper-codes.test.ts)<br>VER-058 distinguishes an unconfigured mail provider from an unconfigured dependency (apps/api/test/unit/exception-mapper-codes.test.ts) |
+| VER-058 | VER-058 every unusable link produces the same refusal envelope (apps/api/test/integration/auth-abuse.test.ts)<br>VER-058 a verification mail that was never sent is reported as unavailable (apps/api/test/integration/mail-outage.test.ts)<br>VER-058 reports a mail configuration failure as MAIL_UNAVAILABLE, not a bare 503 (apps/api/test/unit/exception-mapper-codes.test.ts)<br>VER-058 distinguishes an unconfigured mail provider from an unconfigured dependency (apps/api/test/unit/exception-mapper-codes.test.ts) |
 | VER-059 | VER-059 the verification token is stored only as a digest (apps/api/test/integration/auth-abuse.test.ts) |
 | VER-060 | VER-060 single-use verification holds across two independent app instances (apps/api/test/integration/auth-abuse.test.ts) |
 
@@ -223,7 +223,7 @@ command and its output for that run.
 | INV-146 | INV-146 two concurrent acceptances create exactly one membership (apps/api/test/integration/invitations-lifecycle.test.ts) |
 | INV-147 | INV-147 inviting an address that is already an active member is refused (apps/api/test/integration/invitations-lifecycle.test.ts) |
 | INV-148 | INV-148 an invitation return path must be a safe relative destination (apps/api/test/integration/invitations-lifecycle.test.ts) |
-| INV-149 | **NOT COVERED** |
+| INV-149 | INV-149 an invitation whose mail did not leave is not reported as sent (apps/api/test/integration/mail-outage.test.ts) |
 | INV-150 | INV-150 invitation events are audited without the raw token (apps/api/test/integration/invitations-lifecycle.test.ts) |
 
 ### RBAC and authorization
@@ -326,7 +326,7 @@ command and its output for that run.
 | OPS-224 | **NOT COVERED** |
 | OPS-225 | **NOT COVERED** |
 | OPS-226 | **NOT COVERED** |
-| OPS-227 | **NOT COVERED** |
+| OPS-227 | OPS-227 the outage leaves invite and verify state accurate and retryable (apps/api/test/integration/mail-outage.test.ts) |
 | OPS-228 | **NOT COVERED** |
 | OPS-229 | OPS-229 a removal racing a transfer still leaves exactly one owner (apps/api/test/integration/ownership-transfer.test.ts) |
 | OPS-230 | **NOT COVERED** |

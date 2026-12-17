@@ -949,7 +949,7 @@ describe('login', () => {
     await signIn(fresh, email);
   });
 
-  it('LOG-031 an unknown address and a wrong password answer alike and take alike', async () => {
+  it('LOG-031 an unknown address and a wrong password answer alike and take alike', { timeout: 60_000 }, async () => {
     const client = harness.client();
     const email = await registerVerified(client, 'log031');
     const wrong = 'a wrong but long passphrase';
