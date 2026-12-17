@@ -10,7 +10,7 @@ test exists, not that it was individually re-verified in this document.
 
 | Suite | Command | Files | Result | Exit |
 | --- | --- | --- | --- | --- |
-| API integration | `cd apps/api && pnpm --silent vitest run --config vitest.integration.config.ts` | Test Files  15 passed (15) | Tests  263 passed (263) | 0 |
+| API integration | `cd apps/api && pnpm --silent vitest run --config vitest.integration.config.ts` | Test Files  15 passed (15) | Tests  265 passed (265) | 0 |
 | API unit | `cd apps/api && pnpm --silent vitest run --config vitest.unit.config.ts` | Test Files  23 passed (23) | Tests  330 passed (330) | 0 |
 | Web | `cd apps/web && pnpm --silent vitest run` | Test Files  8 passed (8) | Tests  71 passed (71) | 0 |
 | Root typecheck | `pnpm --quiet typecheck` | n/a | no TS diagnostics emitted | 0 |
@@ -22,8 +22,8 @@ runtime database role `saas_app`, not the migrator and not a superuser.
 ## Catalogue result
 
 - Catalogue size: 240
-- Passing (a test names the ID, suite green): 194
-- Not executed: 46
+- Passing (a test names the ID, suite green): 196
+- Not executed: 44
 
 ## Summary by category
 
@@ -37,7 +37,7 @@ runtime database role `saas_app`, not the migrator and not a superuser.
 | MFA and recovery | 15 | 15 | 0 |
 | Tenant lifecycle and boundaries | 20 | 20 | 0 |
 | Workspace lifecycle and boundaries | 20 | 20 | 0 |
-| Invitations and memberships | 12 | 20 | 8 |
+| Invitations and memberships | 14 | 20 | 6 |
 | RBAC and authorization | 20 | 20 | 0 |
 | Tenant context and RLS | 15 | 20 | 5 |
 | Audit and platform staff separation | 9 | 10 | 1 |
@@ -57,9 +57,7 @@ counted as skipped-and-accepted.
 | INV-139 | No test names this scenario. The invitation slice exists, typechecks and is mounted by the production module graph as of commit `56e370d`, but it has no test file at all, so none of its behaviour is verified. | yes | Write `apps/api/test/integration/invitations.test.ts` with one case per ID, asserting the implemented behaviour including the denial paths. | invitations |
 | INV-141 | No test names this scenario. The invitation slice exists, typechecks and is mounted by the production module graph as of commit `56e370d`, but it has no test file at all, so none of its behaviour is verified. | yes | Write `apps/api/test/integration/invitations.test.ts` with one case per ID, asserting the implemented behaviour including the denial paths. | invitations |
 | INV-142 | No test names this scenario. The invitation slice exists, typechecks and is mounted by the production module graph as of commit `56e370d`, but it has no test file at all, so none of its behaviour is verified. | yes | Write `apps/api/test/integration/invitations.test.ts` with one case per ID, asserting the implemented behaviour including the denial paths. | invitations |
-| INV-145 | No test names this scenario. The invitation slice exists, typechecks and is mounted by the production module graph as of commit `56e370d`, but it has no test file at all, so none of its behaviour is verified. | yes | Write `apps/api/test/integration/invitations.test.ts` with one case per ID, asserting the implemented behaviour including the denial paths. | invitations |
 | INV-149 | No test names this scenario. The invitation slice exists, typechecks and is mounted by the production module graph as of commit `56e370d`, but it has no test file at all, so none of its behaviour is verified. | yes | Write `apps/api/test/integration/invitations.test.ts` with one case per ID, asserting the implemented behaviour including the denial paths. | invitations |
-| INV-150 | No test names this scenario. The invitation slice exists, typechecks and is mounted by the production module graph as of commit `56e370d`, but it has no test file at all, so none of its behaviour is verified. | yes | Write `apps/api/test/integration/invitations.test.ts` with one case per ID, asserting the implemented behaviour including the denial paths. | invitations |
 | RLS-183 | Table-owner behaviour under FORCE ROW LEVEL SECURITY is not demonstrated by a test, and neither is the claim that the application path does not depend on owner bypass. | yes | Assert the observed owner-scoped access behaviour, and assert the runtime role is not the table owner (`select tableowner from pg_tables`). | database / role model |
 | RLS-184 | No test demonstrates mechanically that a superuser or BYPASSRLS role is prohibited for runtime. | yes | Assert `rolsuper = false` and `rolbypassrls = false` for `saas_app`, and record why RLS therefore applies to it. | database / role model |
 | RLS-187 | No test establishes background-job context from a trusted persisted record. The transaction helper exists; a job-shaped caller is untested. | yes | Add a case that reads the tenant id from a persisted row and then performs a scoped write, asserting success. | database / transaction |
@@ -242,9 +240,11 @@ counted as skipped-and-accepted.
 | INV-140 | INV-140 replaying a consumed invitation is refused and adds no membership (apps/api/test/integration/invitations-lifecycle.test.ts) |
 | INV-143 | INV-143 resending supersedes the previous token (apps/api/test/integration/invitations-lifecycle.test.ts) |
 | INV-144 | INV-144 revoking an invitation makes its token unusable immediately (apps/api/test/integration/invitations-lifecycle.test.ts) |
+| INV-145 | INV-145 changing the invited role grants the new role, not the one that was sent (apps/api/test/integration/invitations-lifecycle.test.ts) |
 | INV-146 | INV-146 two concurrent acceptances create exactly one membership (apps/api/test/integration/invitations-lifecycle.test.ts) |
 | INV-147 | INV-147 inviting an address that is already an active member is refused (apps/api/test/integration/invitations-lifecycle.test.ts) |
 | INV-148 | INV-148 an invitation return path must be a safe relative destination (apps/api/test/integration/invitations-lifecycle.test.ts) |
+| INV-150 | INV-150 invitation events are audited without the raw token (apps/api/test/integration/invitations-lifecycle.test.ts) |
 | RBAC-151 | P4-RBAC-151 a tenant owner is allowed what the owner role grants, and only that (apps/api/test/integration/authorization.test.ts)<br>P4-RBAC-151 (unit) a tenant owner is allowed everything the owner role grants (apps/api/test/unit/authorization.test.ts)<br>P4-RBAC-151 (unit) the tenant guard resolves and attaches the tenant context (apps/api/test/unit/authorization.test.ts)<br>P4-RBAC-151 (unit) the permission guard allows a permission the role holds (apps/api/test/unit/authorization.test.ts) |
 | RBAC-152 | P4-RBAC-152 a tenant administrator runs the tenant but cannot close it (apps/api/test/integration/authorization.test.ts)<br>P4-RBAC-152 a suspended tenant is refused even though the membership is active (apps/api/test/integration/authorization.test.ts) |
 | RBAC-153 | P4-RBAC-153 a tenant administrator cannot transfer ownership (apps/api/test/integration/authorization.test.ts)<br>RBAC-153 a tenant_admin cannot transfer ownership (apps/api/test/integration/ownership-transfer.test.ts) |

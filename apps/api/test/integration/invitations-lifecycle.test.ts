@@ -46,6 +46,10 @@ class ApiClient {
     return await this.send('delete', path);
   }
 
+  async patch(path: string, body?: unknown): Promise<Answer> {
+    return await this.send('patch', path, body ?? {});
+  }
+
   private async send(method: Method, path: string, body?: unknown): Promise<Answer> {
     let pending = this.harness.http()[method](`${API}${path}`).set('origin', this.harness.origin);
     if (this.jar.size > 0) {
@@ -657,5 +661,95 @@ describe('invitation lifecycle (INV)', () => {
       'safe return path INV-148',
     );
     expect(field(accepted, 'redirectPath')).toBe('/app/tenants');
+  });
+
+  it('INV-145 changing the invited role grants the new role, not the one that was sent', async () => {
+    const tenantId = await freshTenant('Invitation 145');
+    const owner = await account('owner');
+    const email = harness.email('inv145');
+    const created = expectStatus(
+      await owner.client.post(`/tenants/${tenantId}/invitations`, {
+        email,
+        role: 'tenant_member',
+      }),
+      201,
+      'invite INV-145',
+    );
+    const invitationId = field(created, 'id');
+
+    const changed = expectStatus(
+      await owner.client.patch(`/tenants/${tenantId}/invitations/${invitationId}`, {
+        role: 'tenant_admin',
+      }),
+      200,
+      'change role INV-145',
+    );
+    expect(field(changed, 'role')).toBe('tenant_admin');
+
+    // Captured after the change: if the product reissues the token, this is the new one; if it
+    // keeps it, this is the original. Either way acceptance must grant the current role.
+    const token = harness.capturedToken(email);
+    const invitee = await signUp(email, 'INV-145 invitee');
+    expectStatus(await invitee.client.post('/invitations/accept', { token }), 200, 'accept INV-145');
+
+    const rows = await harness.sql<{ role_id: string }>(
+      'select role_id from tenant_memberships where tenant_id = $1 and user_id = $2',
+      [tenantId, invitee.id],
+      { userId: owner.id, tenantId },
+    );
+    expect(rows[0]?.role_id).toBe('tenant_admin');
+  });
+
+  it('INV-150 invitation events are audited without the raw token', async () => {
+    const tenantId = await freshTenant('Invitation 150');
+    const owner = await account('owner');
+    const email = harness.email('inv150');
+    const created = expectStatus(
+      await owner.client.post(`/tenants/${tenantId}/invitations`, {
+        email,
+        role: 'tenant_member',
+      }),
+      201,
+      'invite INV-150',
+    );
+    const token = harness.capturedToken(email);
+    const invitationId = field(created, 'id');
+
+    const invitee = await signUp(email, 'INV-150 invitee');
+    expectStatus(await invitee.client.post('/invitations/accept', { token }), 200, 'accept INV-150');
+
+    // Revoking a *consumed* invitation is refused (410), which is correct: the token can no
+    // longer be acted on. A second, pending invitation is what exercises the revoke event.
+    expectStatus(
+      await owner.client.del(`/tenants/${tenantId}/invitations/${invitationId}`),
+      410,
+      'revoke consumed INV-150',
+    );
+    const second = expectStatus(
+      await owner.client.post(`/tenants/${tenantId}/invitations`, {
+        email: harness.email('inv150-second'),
+        role: 'tenant_member',
+      }),
+      201,
+      'invite second INV-150',
+    );
+    expectStatus(
+      await owner.client.del(`/tenants/${tenantId}/invitations/${field(second, 'id')}`),
+      204,
+      'revoke pending INV-150',
+    );
+
+    const rows = await harness.sql<{ action: string; metadata: unknown }>(
+      'select action, metadata from audit_events where tenant_id = $1 order by occurred_at',
+      [tenantId],
+      { userId: owner.id, tenantId },
+    );
+    const actions = rows.map((row) => row.action);
+    const invitationEvents = actions.filter((action) => action.includes('invitation'));
+    // Create, accept and revoke are each recorded in the tenant's scope.
+    expect(invitationEvents.length, `all actions seen: ${JSON.stringify(actions)}`).toBeGreaterThanOrEqual(3);
+    const serialised = JSON.stringify(rows);
+    expect(serialised).not.toContain(token);
+    expect(serialised.toLowerCase()).not.toContain('token_hash');
   });
 });

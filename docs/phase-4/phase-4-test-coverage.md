@@ -6,8 +6,8 @@ the pass/fail evidence for a given run is in `phase-4-test-results.md`, which re
 command and its output for that run.
 
 - Catalogue size: 240 scenarios
-- Referenced by at least one test: 194
-- Not referenced: 46
+- Referenced by at least one test: 196
+- Not referenced: 44
 
 ## Summary by category
 
@@ -21,7 +21,7 @@ command and its output for that run.
 | MFA and recovery | 15 | 15 | — |
 | Tenant lifecycle and boundaries | 20 | 20 | — |
 | Workspace lifecycle and boundaries | 20 | 20 | — |
-| Invitations and memberships | 12 | 20 | INV-133, INV-138, INV-139, INV-141, INV-142, INV-145, INV-149, INV-150 |
+| Invitations and memberships | 14 | 20 | INV-133, INV-138, INV-139, INV-141, INV-142, INV-149 |
 | RBAC and authorization | 20 | 20 | — |
 | Tenant context and RLS | 15 | 20 | RLS-183, RLS-184, RLS-187, RLS-188, RLS-189 |
 | Audit and platform staff separation | 9 | 10 | AUD-200 |
@@ -219,12 +219,12 @@ command and its output for that run.
 | INV-142 | **NOT COVERED** |
 | INV-143 | INV-143 resending supersedes the previous token (apps/api/test/integration/invitations-lifecycle.test.ts) |
 | INV-144 | INV-144 revoking an invitation makes its token unusable immediately (apps/api/test/integration/invitations-lifecycle.test.ts) |
-| INV-145 | **NOT COVERED** |
+| INV-145 | INV-145 changing the invited role grants the new role, not the one that was sent (apps/api/test/integration/invitations-lifecycle.test.ts) |
 | INV-146 | INV-146 two concurrent acceptances create exactly one membership (apps/api/test/integration/invitations-lifecycle.test.ts) |
 | INV-147 | INV-147 inviting an address that is already an active member is refused (apps/api/test/integration/invitations-lifecycle.test.ts) |
 | INV-148 | INV-148 an invitation return path must be a safe relative destination (apps/api/test/integration/invitations-lifecycle.test.ts) |
 | INV-149 | **NOT COVERED** |
-| INV-150 | **NOT COVERED** |
+| INV-150 | INV-150 invitation events are audited without the raw token (apps/api/test/integration/invitations-lifecycle.test.ts) |
 
 ### RBAC and authorization
 
