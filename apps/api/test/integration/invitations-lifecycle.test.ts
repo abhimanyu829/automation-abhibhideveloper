@@ -752,4 +752,205 @@ describe('invitation lifecycle (INV)', () => {
     expect(serialised).not.toContain(token);
     expect(serialised.toLowerCase()).not.toContain('token_hash');
   });
+
+  it('INV-138 an expired invitation cannot be accepted', async () => {
+    const tenantId = await freshTenant('Invitation 138');
+    const owner = await account('owner');
+    const email = harness.email('inv138');
+    const created = expectStatus(
+      await owner.client.post(`/tenants/${tenantId}/invitations`, {
+        email,
+        role: 'tenant_member',
+      }),
+      201,
+      'invite INV-138',
+    );
+    const token = harness.capturedToken(email);
+    const invitee = await signUp(email, 'INV-138 invitee');
+
+    // Expiry is a row state, not a knob the product exposes: waiting out the real window
+    // would be a sleep dressed as a test. The assertion is about what acceptance does with
+    // an expired row, not about how the row got that way.
+    const expired = await harness.sql<{ expires_at: string }>(
+      "update invitations set expires_at = now() - interval '1 minute' where id = $1 returning expires_at::text",
+      [field(created, 'id')],
+      { userId: owner.id, tenantId },
+    );
+    expect(expired).toHaveLength(1);
+
+    expectStatus(
+      await invitee.client.post('/invitations/accept', { token }),
+      410,
+      'accept expired INV-138',
+    );
+    const memberships = await harness.sql<{ id: string }>(
+      'select id from tenant_memberships where tenant_id = $1 and user_id = $2',
+      [tenantId, invitee.id],
+      { userId: owner.id, tenantId },
+    );
+    expect(memberships).toHaveLength(0);
+  });
+
+  it('INV-139 an invitation revoked before acceptance is refused and adds no membership', async () => {
+    const tenantId = await freshTenant('Invitation 139');
+    const owner = await account('owner');
+    const email = harness.email('inv139');
+    const created = expectStatus(
+      await owner.client.post(`/tenants/${tenantId}/invitations`, {
+        email,
+        role: 'tenant_member',
+      }),
+      201,
+      'invite INV-139',
+    );
+    const token = harness.capturedToken(email);
+    const invitee = await signUp(email, 'INV-139 invitee');
+
+    expectStatus(
+      await owner.client.del(`/tenants/${tenantId}/invitations/${field(created, 'id')}`),
+      204,
+      'revoke INV-139',
+    );
+
+    expectStatus(
+      await invitee.client.post('/invitations/accept', { token }),
+      410,
+      'accept revoked INV-139',
+    );
+    const memberships = await harness.sql<{ id: string }>(
+      'select id from tenant_memberships where tenant_id = $1 and user_id = $2',
+      [tenantId, invitee.id],
+      { userId: owner.id, tenantId },
+    );
+    expect(memberships).toHaveLength(0);
+  });
+
+  it('INV-133 a workspace admin can add a tenant member to its own workspace', async () => {
+    const tenantId = await freshTenant('Invitation 133');
+    const owner = await account('owner');
+    const workspace = expectStatus(
+      await owner.client.post(`/tenants/${tenantId}/workspaces`, {
+        name: 'Invitation 133 workspace',
+      }),
+      201,
+      'create workspace INV-133',
+    );
+    const workspaceId = (() => {
+      const created = workspace.body['workspace'];
+      if (typeof created !== 'object' || created === null) {
+        throw new Error(`no workspace object: ${JSON.stringify(workspace.body)}`);
+      }
+      const id = (created as Record<string, unknown>)['id'];
+      if (typeof id !== 'string') throw new Error('no workspace id');
+      return id;
+    })();
+
+    // Whatever else this test does, the workspace it creates must not claim to be connected
+    // to an automation environment: the binding is unassigned and names no external project.
+    const binding = workspace.body['automationBinding'];
+    expect(typeof binding === 'object' && binding !== null).toBe(true);
+    expect((binding as Record<string, unknown>)['state']).toBe('unassigned');
+    expect((binding as Record<string, unknown>)['externalProjectRef']).toBeNull();
+
+    // The admin-to-be joins the tenant first: workspace membership presupposes it.
+    const adminEmail = harness.email('inv133admin');
+    expectStatus(
+      await owner.client.post(`/tenants/${tenantId}/invitations`, {
+        email: adminEmail,
+        role: 'tenant_member',
+      }),
+      201,
+      'invite admin INV-133',
+    );
+    const adminToken = harness.capturedToken(adminEmail);
+    const admin = await signUp(adminEmail, 'INV-133 admin');
+    expectStatus(
+      await admin.client.post('/invitations/accept', { token: adminToken }),
+      200,
+      'accept admin INV-133',
+    );
+    const granted = expectStatus(
+      await owner.client.post(`/tenants/${tenantId}/workspaces/${workspaceId}/members`, {
+        userId: admin.id,
+        role: 'workspace_admin',
+      }),
+      201,
+      'grant workspace_admin INV-133',
+    );
+    expect(field(granted, 'role')).toBe('workspace_admin');
+
+    const memberEmail = harness.email('inv133member');
+    expectStatus(
+      await owner.client.post(`/tenants/${tenantId}/invitations`, {
+        email: memberEmail,
+        role: 'tenant_member',
+      }),
+      201,
+      'invite member INV-133',
+    );
+    const memberToken = harness.capturedToken(memberEmail);
+    const member = await signUp(memberEmail, 'INV-133 member');
+    expectStatus(
+      await member.client.post('/invitations/accept', { token: memberToken }),
+      200,
+      'accept member INV-133',
+    );
+
+    // The workspace admin adds them, not the owner: the permission comes from the workspace
+    // role, and the row lands in that workspace with the role that was asked for.
+    const added = expectStatus(
+      await admin.client.post(`/tenants/${tenantId}/workspaces/${workspaceId}/members`, {
+        userId: member.id,
+        role: 'workspace_viewer',
+      }),
+      201,
+      'admin adds member INV-133',
+    );
+    expect(field(added, 'userId')).toBe(member.id);
+    expect(field(added, 'role')).toBe('workspace_viewer');
+  });
+
+  it('INV-142 an invitation token cannot be steered at another tenant', async () => {
+    const first = await freshTenant('Invitation 142 one');
+    const second = await freshTenant('Invitation 142 two');
+    const owner = await account('owner');
+    const email = harness.email('inv142');
+    expectStatus(
+      await owner.client.post(`/tenants/${first}/invitations`, {
+        email,
+        role: 'tenant_member',
+      }),
+      201,
+      'invite INV-142',
+    );
+    const token = harness.capturedToken(email);
+    const invitee = await signUp(email, 'INV-142 invitee');
+
+    // The contract carries no authority to name a tenant, so naming one is not ignored, it is
+    // refused -- which is the stronger behaviour.
+    expectStatus(
+      await invitee.client.post('/invitations/accept', { token, tenantId: second }),
+      400,
+      'body tenant INV-142',
+    );
+
+    // Accepting binds the membership to the tenant the token was minted for.
+    expectStatus(
+      await invitee.client.post('/invitations/accept', { token }),
+      200,
+      'accept INV-142',
+    );
+    const here = await harness.sql<{ id: string }>(
+      'select id from tenant_memberships where tenant_id = $1 and user_id = $2',
+      [first, invitee.id],
+      { userId: owner.id, tenantId: first },
+    );
+    expect(here).toHaveLength(1);
+    const elsewhere = await harness.sql<{ id: string }>(
+      'select id from tenant_memberships where tenant_id = $1 and user_id = $2',
+      [second, invitee.id],
+      { userId: owner.id, tenantId: second },
+    );
+    expect(elsewhere).toHaveLength(0);
+  });
 });

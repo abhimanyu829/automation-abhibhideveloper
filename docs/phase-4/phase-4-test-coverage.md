@@ -6,8 +6,8 @@ the pass/fail evidence for a given run is in `phase-4-test-results.md`, which re
 command and its output for that run.
 
 - Catalogue size: 240 scenarios
-- Referenced by at least one test: 196
-- Not referenced: 44
+- Referenced by at least one test: 200
+- Not referenced: 40
 
 ## Summary by category
 
@@ -21,7 +21,7 @@ command and its output for that run.
 | MFA and recovery | 15 | 15 | — |
 | Tenant lifecycle and boundaries | 20 | 20 | — |
 | Workspace lifecycle and boundaries | 20 | 20 | — |
-| Invitations and memberships | 14 | 20 | INV-133, INV-138, INV-139, INV-141, INV-142, INV-149 |
+| Invitations and memberships | 18 | 20 | INV-141, INV-149 |
 | RBAC and authorization | 20 | 20 | — |
 | Tenant context and RLS | 15 | 20 | RLS-183, RLS-184, RLS-187, RLS-188, RLS-189 |
 | Audit and platform staff separation | 9 | 10 | AUD-200 |
@@ -207,16 +207,16 @@ command and its output for that run.
 | --- | --- |
 | INV-131 | INV-131 an authorized owner invites an address and a pending invitation is created (apps/api/test/integration/invitations-lifecycle.test.ts) |
 | INV-132 | INV-132 a plain member cannot invite without the permission (apps/api/test/integration/invitations-lifecycle.test.ts) |
-| INV-133 | **NOT COVERED** |
+| INV-133 | INV-133 a workspace admin can add a tenant member to its own workspace (apps/api/test/integration/invitations-lifecycle.test.ts) |
 | INV-134 | INV-134 inviting an existing member of another tenant grants only that one membership (apps/api/test/integration/invitations-lifecycle.test.ts) |
 | INV-135 | INV-135 the invitation token is stored only as a hash (apps/api/test/integration/invitations-lifecycle.test.ts) |
 | INV-136 | INV-136 a valid invitation becomes an active membership exactly once (apps/api/test/integration/invitations-lifecycle.test.ts) |
 | INV-137 | INV-137 accepting an invitation addressed to another account is refused (apps/api/test/integration/invitations-lifecycle.test.ts) |
-| INV-138 | **NOT COVERED** |
-| INV-139 | **NOT COVERED** |
+| INV-138 | INV-138 an expired invitation cannot be accepted (apps/api/test/integration/invitations-lifecycle.test.ts) |
+| INV-139 | INV-139 an invitation revoked before acceptance is refused and adds no membership (apps/api/test/integration/invitations-lifecycle.test.ts) |
 | INV-140 | INV-140 replaying a consumed invitation is refused and adds no membership (apps/api/test/integration/invitations-lifecycle.test.ts) |
 | INV-141 | **NOT COVERED** |
-| INV-142 | **NOT COVERED** |
+| INV-142 | INV-142 an invitation token cannot be steered at another tenant (apps/api/test/integration/invitations-lifecycle.test.ts) |
 | INV-143 | INV-143 resending supersedes the previous token (apps/api/test/integration/invitations-lifecycle.test.ts) |
 | INV-144 | INV-144 revoking an invitation makes its token unusable immediately (apps/api/test/integration/invitations-lifecycle.test.ts) |
 | INV-145 | INV-145 changing the invited role grants the new role, not the one that was sent (apps/api/test/integration/invitations-lifecycle.test.ts) |
