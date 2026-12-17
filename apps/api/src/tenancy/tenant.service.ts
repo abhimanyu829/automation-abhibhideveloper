@@ -41,6 +41,7 @@ import {
   InvalidStatusTransitionError,
   LastOwnerRequiredError,
   MemberNotFoundError,
+  OwnershipTransferRefusedError,
   SlugTakenError,
   TenancyUnavailableError,
   TenantNotFoundError,
@@ -599,6 +600,106 @@ export class TenantService {
         }
 
         return this.selectMemberRow(tx, context.tenantId, targetUserId);
+      },
+    );
+
+    if (row === null) {
+      throw new MemberNotFoundError('member_not_found');
+    }
+    const member = this.toMember(row, includeContact);
+    if (member === null) {
+      throw new CatalogueUnavailableError('role_scope_mismatch');
+    }
+    return member;
+  }
+
+  /**
+   * Hands the tenant to another active member (ADR-012 §4).
+   *
+   * Two statements in one transaction, promotion first: after the promotion there are two
+   * owners, after demoting the caller there is one. At no point — committed or otherwise — does
+   * the tenant have zero owners, which is the invariant this whole slice protects.
+   *
+   * The previous owner is demoted to `tenant_admin` rather than removed. The brief allows
+   * either; keeping the membership means they can still see what happened and can hand the
+   * tenant back deliberately, instead of silently losing access to something they built.
+   *
+   * The recipient must be an *active* membership belonging to an active, email-verified
+   * account: a pending or suspended membership cannot exercise the authority being granted,
+   * and an unverified address is not a verified identity.
+   */
+  async transferOwnership(context: TenantContext, recipientUserId: string): Promise<TenantMember> {
+    if (recipientUserId === context.userId) {
+      throw new OwnershipTransferRefusedError('transfer_to_self');
+    }
+    const includeContact = this.mayReadContactDetails(context);
+    // The role the previous owner keeps. Named here rather than in the query so the policy is
+    // visible in one place.
+    const previousOwnerRole: AssignableTenantRole = 'tenant_admin';
+
+    const row = await runScoped(
+      this.database,
+      { userId: context.userId, tenantId: context.tenantId },
+      async (tx) => {
+        // Locks the owner rows, so a concurrent transfer or removal re-reads them only after
+        // this transaction has committed. This is what keeps the invariant under a race.
+        await this.lockActiveOwners(tx, context.tenantId);
+
+        // Re-check the caller inside the transaction. The guard decided the permission before
+        // any of this ran, so two concurrent transfers both arrive authorized; after the first
+        // commits the second caller is a `tenant_admin` and must not move the tenant again.
+        const caller = await this.lockMember(tx, context.tenantId, context.userId);
+        if (caller.status !== 'active' || caller.role_id !== TENANT_OWNER_ROLE) {
+          throw new OwnershipTransferRefusedError('caller_not_owner');
+        }
+
+        const recipient = await this.lockMember(tx, context.tenantId, recipientUserId);
+
+        if (recipient.status !== 'active') {
+          throw new OwnershipTransferRefusedError('recipient_not_active');
+        }
+        if (recipient.role_id === TENANT_OWNER_ROLE) {
+          throw new OwnershipTransferRefusedError('recipient_already_owner');
+        }
+
+        const account = await tx.query<{ id: string }>(
+          `select id from users
+            where id = $1 and status = 'active' and email_verified_at is not null`,
+          [recipientUserId],
+        );
+        if (account.rowCount !== 1) {
+          throw new OwnershipTransferRefusedError('recipient_not_active');
+        }
+
+        const promoted = await tx.query(
+          `update tenant_memberships set role_id = $3, updated_at = now()
+            where tenant_id = $1 and user_id = $2`,
+          [context.tenantId, recipientUserId, TENANT_OWNER_ROLE],
+        );
+        assertRowWritten(promoted.rowCount, 'membership_write_refused');
+
+        const demoted = await tx.query(
+          `update tenant_memberships set role_id = $3, updated_at = now()
+            where tenant_id = $1 and user_id = $2`,
+          [context.tenantId, context.userId, previousOwnerRole],
+        );
+        assertRowWritten(demoted.rowCount, 'membership_write_refused');
+
+        await this.audit.record(tx, {
+          action: 'tenant.ownership.transferred',
+          outcome: 'success',
+          actorId: context.userId,
+          tenantId: context.tenantId,
+          targetType: 'membership',
+          targetId: recipientUserId,
+          requestId: getRequestId() ?? null,
+          metadata: {
+            recipientPreviousRole: recipient.role_id,
+            previousOwnerRole,
+          },
+        });
+
+        return this.selectMemberRow(tx, context.tenantId, recipientUserId);
       },
     );
 

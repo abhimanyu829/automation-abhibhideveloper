@@ -610,6 +610,26 @@ export const updateTenantMemberRequestSchema = z
 
 export type UpdateTenantMemberRequest = z.infer<typeof updateTenantMemberRequestSchema>;
 
+/**
+ * Hand a tenant to another member.
+ *
+ * The recipient is named by user id and nothing else: the tenant comes from the path and the
+ * verified request context, the role granted is always `tenant_owner`, and the role the caller
+ * keeps is product policy rather than a request field. `password` and `code` carry the step-up
+ * proof — the account password, or a current authenticator code — and are never persisted or
+ * logged. Supplying neither is not a validation error here: the service refuses it as a failed
+ * step-up, which is audited and rate limited.
+ */
+export const transferTenantOwnershipRequestSchema = z
+  .object({
+    userId: z.string().uuid(),
+    password: z.string().min(1).max(PASSWORD_MAX_LENGTH).optional(),
+    code: z.string().min(1).max(16).optional(),
+  })
+  .strict();
+
+export type TransferTenantOwnershipRequest = z.infer<typeof transferTenantOwnershipRequestSchema>;
+
 /** Create a workspace. `tenantId` comes from the path and the context, never from the body. */
 export const createWorkspaceRequestSchema = z.object({ name: workspaceNameSchema }).strict();
 
@@ -792,6 +812,9 @@ export function isSafeReturnPath(value: string): boolean {
   if (value.length === 0 || value.length > RETURN_PATH_MAX_LENGTH) {
     return false;
   }
+  // Rejecting control characters is the point here: this value can be reflected into a
+  // `Location` header, so `no-control-regex` is satisfied by the intent, not violated by it.
+  // eslint-disable-next-line no-control-regex
   if (/[\u0000-\u001f\u007f]/u.test(value)) {
     return false;
   }

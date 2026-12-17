@@ -164,8 +164,8 @@ export class InvalidStatusTransitionError extends ConflictException {
 /**
  * The final owner cannot be removed, demoted or suspended.
  *
- * Ownership *transfer* is a separate, audited flow (ADR-012 §4) and is not part of this
- * slice; until it exists, the last owner is an immovable invariant rather than a prompt.
+ * Ownership *transfer* is the separate, audited flow this class does not cover — see
+ * `OwnershipTransferRefusedError` below. This one keeps the last owner immovable.
  */
 export class LastOwnerRequiredError extends ConflictException {
   readonly reason: 'last_owner_required';
@@ -180,6 +180,32 @@ export class LastOwnerRequiredError extends ConflictException {
       ),
     );
     this.name = 'LastOwnerRequiredError';
+    this.reason = reason;
+  }
+}
+
+/** Why an ownership transfer was refused for a reason other than authority. */
+export type OwnershipTransferRefusalReason =
+  | 'transfer_to_self'
+  | 'recipient_not_active'
+  | 'recipient_already_owner'
+  | 'caller_not_owner';
+
+/**
+ * An ownership transfer was refused for a reason that is not the caller's authority.
+ *
+ * `tenant.ownership.transfer` is owner-only, so an unauthorized caller is stopped by the guard
+ * before reaching this code. What remains is a request that is *authorized* but not
+ * *meaningful*: handing the tenant to yourself, to somebody who is not an active verified
+ * member, or to somebody who already owns it. Each conflicts with the current state, so it is
+ * a 409 rather than a 403.
+ */
+export class OwnershipTransferRefusedError extends ConflictException {
+  readonly reason: OwnershipTransferRefusalReason;
+
+  constructor(reason: OwnershipTransferRefusalReason) {
+    super(refusalBody(CONFLICT, 'That ownership transfer is not allowed', 'recipient', reason));
+    this.name = 'OwnershipTransferRefusedError';
     this.reason = reason;
   }
 }

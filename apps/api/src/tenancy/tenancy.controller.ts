@@ -10,9 +10,11 @@ import {
   Patch,
   Post,
   Query,
+  Req,
   UseGuards,
 } from '@nestjs/common';
 import { ApiOperation, ApiResponse, ApiTags } from '@nestjs/swagger';
+import type { Request } from 'express';
 import {
   createTenantRequestSchema,
   memberPageQuerySchema,
@@ -20,6 +22,7 @@ import {
   tenantMembersResponseSchema,
   tenantMemberSchema,
   tenantSummarySchema,
+  transferTenantOwnershipRequestSchema,
   updateTenantMemberRequestSchema,
   updateTenantRequestSchema,
   type CreateTenantRequest,
@@ -28,12 +31,14 @@ import {
   type TenantMember,
   type TenantMembersResponse,
   type TenantSummary,
+  type TransferTenantOwnershipRequest,
   type UpdateTenantMemberRequest,
   type UpdateTenantRequest,
 } from '@saas/contracts';
 import { AuthGuard } from '../auth/auth.guard';
+import { AuthService, type StepUpInput } from '../auth/auth.service';
 import { CsrfGuard } from '../auth/csrf';
-import { CurrentAuth, type AuthContext } from '../auth/request-context';
+import { CurrentAuth, readClientIp, type AuthContext } from '../auth/request-context';
 import { AUTHORIZATION_GUARDS } from '../authorization/authorization.module';
 import { MembershipRequiredError } from '../authorization/authorization.errors';
 import type { TenantContext } from '../authorization/contexts';
@@ -69,7 +74,10 @@ import { MemberNotFoundError } from './tenancy.errors';
 @ApiTags('tenants')
 @Controller('tenants')
 export class TenancyController {
-  constructor(@Inject(TenantService) private readonly tenants: TenantService) {}
+  constructor(
+    @Inject(TenantService) private readonly tenants: TenantService,
+    @Inject(AuthService) private readonly auth: AuthService,
+  ) {}
 
   /**
    * Creates a tenant and the caller's owner membership in it, plus a default workspace.
@@ -247,6 +255,56 @@ export class TenancyController {
   ): Promise<TenantMember> {
     return tenantMemberSchema.parse(
       await this.tenants.updateMemberRole(context, this.requireMemberId(userId), body),
+    );
+  }
+
+  /**
+   * Hands the tenant to another member.
+   *
+   * Owner-only — `tenant.ownership.transfer` is granted to `tenant_owner` and nobody else — and
+   * step-up protected, so a stolen session on its own cannot move a customer's tenant to an
+   * attacker's account. The recipient is named by id and nothing else: the role granted, the
+   * role the caller keeps, and the tenant all come from the service and the verified context,
+   * so no request field can choose them.
+   */
+  @Post(':tenantId/ownership/transfer')
+  @UseGuards(AuthGuard, CsrfGuard, ...AUTHORIZATION_GUARDS)
+  @TenantScoped()
+  @RequirePermission('tenant.ownership.transfer')
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({
+    summary: 'Transfer tenant ownership',
+    description:
+      'Requires a step-up proof (the current password, or a valid authenticator code) and tenant.ownership.transfer, which only the owner holds. The recipient must be an active, email-verified member; the previous owner keeps a tenant_admin membership, so the tenant is never left without an owner.',
+  })
+  @ApiResponse({ status: 200, description: 'The promoted member' })
+  @ApiResponse({ status: 400, description: 'VALIDATION_ERROR — malformed body' })
+  @ApiResponse({ status: 403, description: 'MEMBERSHIP_REQUIRED, FORBIDDEN, or STEP_UP_REQUIRED' })
+  @ApiResponse({
+    status: 409,
+    description: 'CONFLICT — transfer to self, recipient not active, or recipient already owner',
+  })
+  async transferOwnership(
+    @CurrentAuth() auth: AuthContext,
+    @CurrentTenantContext() context: TenantContext,
+    @Body(new ZodValidationPipe(transferTenantOwnershipRequestSchema))
+    body: TransferTenantOwnershipRequest,
+    @Req() request: Request,
+  ): Promise<TenantMember> {
+    // Built conditionally so an absent proof is an absent field, not an explicit `undefined`.
+    const proof: StepUpInput = {
+      ...(body.password === undefined ? {} : { password: body.password }),
+      ...(body.code === undefined ? {} : { code: body.code }),
+    };
+    await this.auth.assertStepUpProof(
+      auth,
+      proof,
+      'tenant-ownership-transfer',
+      'tenant.ownership.transfer',
+      readClientIp(request),
+    );
+    return tenantMemberSchema.parse(
+      await this.tenants.transferOwnership(context, this.requireMemberId(body.userId)),
     );
   }
 

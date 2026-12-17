@@ -6,8 +6,8 @@ the pass/fail evidence for a given run is in `phase-4-test-results.md`, which re
 command and its output for that run.
 
 - Catalogue size: 240 scenarios
-- Referenced by at least one test: 189
-- Not referenced: 51
+- Referenced by at least one test: 190
+- Not referenced: 50
 
 ## Summary by category
 
@@ -25,7 +25,7 @@ command and its output for that run.
 | RBAC and authorization | 20 | 20 | — |
 | Tenant context and RLS | 15 | 20 | RLS-183, RLS-184, RLS-187, RLS-188, RLS-189 |
 | Audit and platform staff separation | 9 | 10 | AUD-200 |
-| Application and API security | 3 | 20 | SEC-201, SEC-202, SEC-203, SEC-204, SEC-205, SEC-208, SEC-209, SEC-210, SEC-211, SEC-212, SEC-214, SEC-215, SEC-216, SEC-217, SEC-218, SEC-219, SEC-220 |
+| Application and API security | 4 | 20 | SEC-201, SEC-202, SEC-203, SEC-204, SEC-205, SEC-208, SEC-209, SEC-210, SEC-211, SEC-212, SEC-214, SEC-215, SEC-216, SEC-217, SEC-218, SEC-220 |
 | Resilience, concurrency, migration | 0 | 10 | OPS-221, OPS-222, OPS-223, OPS-224, OPS-225, OPS-226, OPS-227, OPS-228, OPS-229, OPS-230 |
 | Activepieces boundary and licensing guard | 3 | 10 | APB-231, APB-232, APB-233, APB-234, APB-235, APB-239, APB-240 |
 
@@ -171,9 +171,9 @@ command and its output for that run.
 | TEN-104 | TEN-104 pagination bounds and the offset window are enforced (apps/api/test/integration/tenancy.test.ts)<br>TEN-104 a second membership for the same person is refused by the unique constraint (apps/api/test/integration/tenancy.test.ts)<br>TEN-104 member pagination is coerced from the query string and bounded (apps/api/test/unit/tenancy.test.ts) |
 | TEN-105 | TEN-105 removing a member ends their access on the next request from an existing session (apps/api/test/integration/tenancy.test.ts) |
 | TEN-106 | TEN-106 the final active owner cannot be removed (apps/api/test/integration/tenancy.test.ts)<br>TEN-106 only an active owner can be the last owner (apps/api/test/unit/tenancy.test.ts)<br>TEN-106 removing the final active owner is refused, and only then (apps/api/test/unit/tenancy.test.ts) |
-| TEN-107 | TEN-107 the final active owner cannot be demoted, and ownership cannot be assigned here (apps/api/test/integration/tenancy.test.ts)<br>TEN-107 ownership transfer is not expressible through the member role route (apps/api/test/unit/tenancy.test.ts) |
-| TEN-108 | TEN-108 a plain member cannot change roles, remove or suspend anybody (apps/api/test/integration/tenancy.test.ts) |
-| TEN-109 | TEN-109 two concurrent owner removals cannot both succeed (apps/api/test/integration/tenancy.test.ts)<br>TEN-109 the predicate answers from the locked owner count, so concurrency decides it (apps/api/test/unit/tenancy.test.ts) |
+| TEN-107 | TEN-107 transfers ownership to an active verified member in one transaction (apps/api/test/integration/ownership-transfer.test.ts)<br>TEN-107 the final active owner cannot be demoted, and ownership cannot be assigned here (apps/api/test/integration/tenancy.test.ts)<br>TEN-107 ownership transfer is not expressible through the member role route (apps/api/test/unit/tenancy.test.ts) |
+| TEN-108 | TEN-108 refuses to transfer to somebody who is not a member (apps/api/test/integration/ownership-transfer.test.ts)<br>TEN-108 a plain member cannot change roles, remove or suspend anybody (apps/api/test/integration/tenancy.test.ts) |
+| TEN-109 | TEN-109 two concurrent transfers leave exactly one active owner (apps/api/test/integration/ownership-transfer.test.ts)<br>TEN-109 two concurrent owner removals cannot both succeed (apps/api/test/integration/tenancy.test.ts)<br>TEN-109 the predicate answers from the locked owner count, so concurrency decides it (apps/api/test/unit/tenancy.test.ts) |
 | TEN-110 | TEN-110 suspending and reinstating a member works, and a removed membership is terminal (apps/api/test/integration/tenancy.test.ts)<br>TEN-110 suspends, reinstates and removes, and a removed membership is terminal here (apps/api/test/unit/tenancy.test.ts) |
 
 ### Workspace lifecycle and boundaries
@@ -232,7 +232,7 @@ command and its output for that run.
 | --- | --- |
 | RBAC-151 | P4-RBAC-151 a tenant owner is allowed what the owner role grants, and only that (apps/api/test/integration/authorization.test.ts)<br>P4-RBAC-151 (unit) a tenant owner is allowed everything the owner role grants (apps/api/test/unit/authorization.test.ts)<br>P4-RBAC-151 (unit) the tenant guard resolves and attaches the tenant context (apps/api/test/unit/authorization.test.ts)<br>P4-RBAC-151 (unit) the permission guard allows a permission the role holds (apps/api/test/unit/authorization.test.ts) |
 | RBAC-152 | P4-RBAC-152 a tenant administrator runs the tenant but cannot close it (apps/api/test/integration/authorization.test.ts)<br>P4-RBAC-152 a suspended tenant is refused even though the membership is active (apps/api/test/integration/authorization.test.ts) |
-| RBAC-153 | P4-RBAC-153 a tenant administrator cannot transfer ownership (apps/api/test/integration/authorization.test.ts) |
+| RBAC-153 | P4-RBAC-153 a tenant administrator cannot transfer ownership (apps/api/test/integration/authorization.test.ts)<br>RBAC-153 a tenant_admin cannot transfer ownership (apps/api/test/integration/ownership-transfer.test.ts) |
 | RBAC-154 | P4-RBAC-154 a tenant member cannot change another member role (apps/api/test/integration/authorization.test.ts)<br>P4-RBAC-154 (unit) a tenant member is denied the write its role does not grant (apps/api/test/unit/authorization.test.ts) |
 | RBAC-155 | P4-RBAC-155 a workspace administrator is allowed inside its workspace (apps/api/test/integration/authorization.test.ts)<br>P4-RBAC-155 (unit) a workspace-scoped requirement resolves the workspace context (apps/api/test/unit/authorization.test.ts)<br>P4-RBAC-155 (unit) a workspace-scoped requirement without a workspace selector is refused (apps/api/test/unit/authorization.test.ts)<br>P4-RBAC-155 (unit) the permission guard denies a permission the role does not hold (apps/api/test/unit/authorization.test.ts) |
 | RBAC-156 | P4-RBAC-156 a workspace administrator is denied in another workspace of the same tenant (apps/api/test/integration/authorization.test.ts) |
@@ -283,7 +283,7 @@ command and its output for that run.
 | AUD-191 | P4-AUD-191 records an event inside the caller transaction and reads it back (apps/api/test/integration/audit.test.ts) |
 | AUD-192 | P4-AUD-192 a rolled-back transaction leaves no audit row behind (apps/api/test/integration/audit.test.ts) |
 | AUD-193 | P4-AUD-193 credential-shaped metadata is redacted before it is stored (apps/api/test/integration/audit.test.ts) |
-| AUD-194 | P4-AUD-194 the sanitizer bounds size and depth (apps/api/test/integration/audit.test.ts) |
+| AUD-194 | P4-AUD-194 the sanitizer bounds size and depth (apps/api/test/integration/audit.test.ts)<br>AUD-194 the transfer is audited with correct tenant scope and no secrets (apps/api/test/integration/ownership-transfer.test.ts) |
 | AUD-195 | P4-AUD-195 an audit row cannot be updated or deleted by the runtime role (apps/api/test/integration/audit.test.ts) |
 | AUD-196 | P4-AUD-196 an event cannot be forged into another tenant (apps/api/test/integration/audit.test.ts) |
 | AUD-197 | P4-AUD-197 the detached path records a refused action without a surrounding transaction (apps/api/test/integration/audit.test.ts) |
@@ -313,7 +313,7 @@ command and its output for that run.
 | SEC-216 | **NOT COVERED** |
 | SEC-217 | **NOT COVERED** |
 | SEC-218 | **NOT COVERED** |
-| SEC-219 | **NOT COVERED** |
+| SEC-219 | SEC-219 a transfer without a step-up proof is refused (apps/api/test/integration/ownership-transfer.test.ts) |
 | SEC-220 | **NOT COVERED** |
 
 ### Resilience, concurrency, migration

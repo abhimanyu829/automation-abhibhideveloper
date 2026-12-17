@@ -1533,6 +1533,31 @@ export class AuthService {
    * that has one. Recovery codes are deliberately *not* accepted here: spending one during a
    * failed step-up would silently reduce the account's recovery options.
    */
+  /**
+   * Proves the caller re-authenticated recently, for a sensitive route outside this module.
+   *
+   * `requireStepUp` holds the implementation; this is the door other modules knock on. It takes
+   * the same proof (password, or a current authenticator code), applies the same rate-limit
+   * bucket and audits the same refusals, so a route that needs step-up gains nothing by living
+   * outside `AuthModule`.
+   */
+  async assertStepUpProof(
+    auth: AuthContext,
+    input: StepUpInput,
+    operation: string,
+    action: string,
+    ip: string,
+  ): Promise<void> {
+    // `requireStepUp` reads only the address: it keys the failure counter on it. The other
+    // request-context fields describe the session, which this path does not consult, so naming
+    // them would suggest a dependency that does not exist.
+    await this.requireStepUp(auth, input, operation, action, {
+      ip,
+      userAgent: undefined,
+      presentedSessionSecret: null,
+    });
+  }
+
   private async requireStepUp(
     auth: AuthContext,
     input: StepUpInput,

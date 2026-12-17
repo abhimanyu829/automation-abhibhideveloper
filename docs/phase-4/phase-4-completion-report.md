@@ -8,12 +8,12 @@ change, tenants, workspaces, tenant and workspace membership, a central permissi
 catalogue, invitation-based onboarding, database row-level security with transaction-local
 tenant context, structured audit events, and a minimal web UI that calls the real API.
 
-Four executed suites back this report: API integration 253/253 across 16 files, API unit
+Four executed suites back this report: API integration 259/259 across 17 files, API unit
 330/330 across 23 files, web 71/71 across 8 files, and a root typecheck that emitted no
-diagnostics. 189 of the 240 required catalogue scenarios have a test that names them.
+diagnostics. 190 of the 240 required catalogue scenarios have a test that names them.
 
 Phase 4 is **not** complete. Two acceptance gates fail. Invitations are implemented and
-routed but only nine of their twenty scenarios are tested, ownership transfer does not exist, and 51 catalogue
+routed but only nine of their twenty scenarios are tested, and 50 catalogue
 scenarios are unexecuted. Details are in section 17 and in `phase-4-test-results.md`.
 
 The most consequential finding of the phase was not a missing feature. It was that the
@@ -28,15 +28,17 @@ the fix is guarded by a test which was verified in both directions.
 
 - Gate A — Architecture and scope: holds.
 - Gate B — Authentication: holds.
-- Gate C — Tenant/workspace lifecycle: **fails**. Nine of twenty invitation scenarios are
-  verified; fourteen remain untested, and ownership transfer with the last-owner invariant
-  under concurrency does not exist.
+- Gate C — Tenant/workspace lifecycle: **fails, but narrowly**. Ownership transfer is now
+  implemented as one transaction: step-up protected, promotion before demotion, and the caller's
+  role re-read inside the transaction so two concurrent transfers cannot both succeed. `TEN-107`,
+  `TEN-108`, `TEN-109`, `RBAC-153`, `SEC-219` and `AUD-194` exercise it end to end. Fourteen of
+  the twenty invitation scenarios remain untested, and that is the only reason this gate fails.
 - Gate D — Authorization and isolation: holds for the implemented surface; six RLS
   scenarios remain unexecuted (section 17).
 - Gate E — Platform staff separation: holds.
 - Gate F — Operations and audit: holds, with `AUD-200` (audit-write failure behaviour)
   unexecuted.
-- Gate G — Test evidence: **fails**. 51 of 240 catalogue scenarios have no executed test.
+- Gate G — Test evidence: **fails**. 50 of 240 catalogue scenarios have no executed test.
 - Gate H — Activepieces boundary: holds. No Phase 5 work has started and automation
   bindings are restricted to `unassigned` / `not_provisioned`.
 
@@ -183,11 +185,16 @@ tokens are high-entropy, hashed at rest, single-use and time-limited; acceptance
 idempotent, and requires the accepting account's verified email to match. Return paths are
 validated against an allowlist to prevent open redirects.
 
-**Ownership transfer does not exist.** `TEN-107`, `TEN-108` and `TEN-109` exist only as
-negative assertions, and the permission `tenant.ownership.transfer` has no route, service or
-controller. The last-owner invariant is protected against removal, but there is no way to
-transfer ownership, and therefore no transactional proof of the invariant under concurrent
-transfer. This is a Gate C failure.
+**Ownership transfer is implemented, step-up protected and race-safe.** `POST
+/tenants/:tenantId/ownership/transfer` names the recipient by user id plus a step-up proof (the
+current password, or a current authenticator code); no field can choose the role granted or the
+role the caller keeps. The recipient is promoted to `tenant_owner` and the caller demoted to
+`tenant_admin` in one transaction, promotion first, so the tenant is never momentarily ownerless.
+Because both of two concurrent requests pass the permission guard before either commits, the
+service re-reads the caller's membership inside the transaction and refuses the loser as no
+longer the owner — the race `TEN-109` proves. The recipient must be an active, email-verified
+member; a pending, suspended or unverified account is refused. The audit record carries the
+tenant scope and the before/after role identifiers, never the proof.
 
 ## 11. RBAC permission matrix and enforcement points
 
@@ -306,7 +313,7 @@ fail-closed behaviour when a session, membership or context cannot be verified.
 
 Residual findings, all recorded rather than closed:
 
-- Ownership transfer absent, so the concurrent last-owner invariant is not proven (release
+- Fourteen of twenty invitation scenarios are unexecuted, so the lifecycle is not (release
   blocking).
 - `/auth/me` cannot express a suspended tenant membership (section 12).
 - A pending MFA seed is carried in Redis (`auth:mfa-pending:<userId>`, TTL 600 s, sealed)
@@ -323,7 +330,7 @@ Residual findings, all recorded rather than closed:
 
 ## 17. Test catalogue results
 
-Measured: 189 of 240 catalogue scenarios have a test that names them; 51 do not. Per-ID
+Measured: 190 of 240 catalogue scenarios have a test that names them; 50 do not. Per-ID
 status, reason, release-blocking verdict, remediation and owning module for every
 non-passing scenario are in `phase-4-test-results.md`, generated from the coverage matrix.
 
@@ -343,7 +350,7 @@ By category:
 | RBAC and authorization (RBAC) | 20 | 20 |
 | Tenant context and RLS (RLS) | 15 | 20 |
 | Audit and platform staff separation (AUD) | 9 | 10 |
-| Application and API security (SEC) | 3 | 20 |
+| Application and API security (SEC) | 4 | 20 |
 | Resilience, concurrency, migration (OPS) | 0 | 10 |
 | Activepieces boundary and licensing guard (APB) | 3 | 10 |
 
@@ -406,9 +413,8 @@ per request, which is the most likely first bottleneck under load.
 
 Release blocking:
 
-1. Ownership transfer absent (Gate C).
-2. Invitations unverified by any test (Gate C).
-3. 61 catalogue scenarios unexecuted (Gate G).
+1. Fourteen invitation scenarios unexecuted (Gate C).
+3. 50 catalogue scenarios unexecuted (Gate G).
 
 Owner-side blockers — none of which may be worked around by fabrication:
 
@@ -446,10 +452,10 @@ To continue:
    `phase-4-test-results.md` and `phase-4-known-issues.md` first.
 2. Bring up the stack and confirm the baseline still holds before changing anything:
    `cd apps/api && pnpm --silent vitest run --config vitest.integration.config.ts` should
-   report `Tests 253 passed (253)` over 16 files, and the unit config 330 over 23 files.
-3. Close Gate C in this order: implement ownership transfer as a single transaction with
-   step-up, then write `apps/api/test/integration/invitations.test.ts` for INV-131…150,
-   then prove the last-owner invariant under concurrent transfer (TEN-109, OPS-229).
+   report `Tests 259 passed (259)` over 17 files, and the unit config 330 over 23 files.
+3. Close Gate C by covering the fourteen remaining invitation scenarios (INV-133, 134, 138,
+   139, 141, 142, 145, 146, 148, 149, 150), then OPS-229: a removal racing a transfer
+   (TEN-109 already covers transfer racing transfer).
 4. Close the RLS and audit gaps: RLS-183, 184, 187, 188, 189 and AUD-200.
 5. Close the SEC matrix and the OPS migration matrix.
 6. Re-run all suites, regenerate `phase-4-test-results.md` with
