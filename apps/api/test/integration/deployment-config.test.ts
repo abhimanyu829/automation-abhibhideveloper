@@ -105,11 +105,20 @@ describe('documented deployment configuration (OPS-230)', () => {
       '0004',
       '0005',
       '0006',
+      '0007',
     ]);
 
     // And the recorded set is exactly the files that ship, so "migrated" means "by the
     // documented process" rather than "whatever is in this database".
     const onDisk = readFileSync(join(REPO_ROOT, 'apps/api/migrations/0006_audit_hardening_and_dead_permission.sql'), 'utf8');
     expect(onDisk.length).toBeGreaterThan(0);
+
+    // Phase 5's own migration, so a deployment that reports seven versions has the capability
+    // states and the reason vocabulary the gate reads.
+    const capabilityMigration = readFileSync(
+      join(REPO_ROOT, 'apps/api/migrations/0007_automation_capability_states.sql'),
+      'utf8',
+    );
+    expect(capabilityMigration).toContain('automation_bindings_blocked_reason_valid');
   });
 });
