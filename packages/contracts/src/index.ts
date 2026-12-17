@@ -1114,3 +1114,30 @@ export const activepiecesRunListResponseSchema = z.object({
 });
 
 export type ActivepiecesRunListResponse = z.infer<typeof activepiecesRunListResponseSchema>;
+
+/**
+ * A connection, as metadata only.
+ *
+ * `.strict()` is load-bearing: the vendor's connection record contains an `auth`-shaped value, and a
+ * schema that tolerated extra keys would let a later "just add one field" change carry a credential
+ * into a SaaS response. A connection secret belongs to Activepieces and must never enter this
+ * database or this payload (P5-155, P5-156).
+ */
+export const activepiecesConnectionSummarySchema = z
+  .object({
+    id: activepiecesIdSchema,
+    displayName: z.string().max(256),
+    pieceName: z.string().max(128).nullable(),
+    /** True when the vendor reports the connection as usable; never a copy of its credentials. */
+    healthy: z.boolean(),
+  })
+  .strict();
+
+export type ActivepiecesConnectionSummary = z.infer<typeof activepiecesConnectionSummarySchema>;
+
+export const activepiecesConnectionListResponseSchema = z.object({
+  connections: z.array(activepiecesConnectionSummarySchema).max(50),
+  nextCursor: z.string().max(256).nullable(),
+});
+
+export type ActivepiecesConnectionListResponse = z.infer<typeof activepiecesConnectionListResponseSchema>;

@@ -23,8 +23,8 @@ const context: WorkspaceContext = {
   workspaceId: '33333333-3333-4333-8333-333333333333',
   workspaceRole: 'workspace_admin',
   workspaceStatus: 'active',
-  tenantPermissions: ['tenant.read'],
-  permissions: ['workspace.read', 'workspace.update'],
+  tenantPermissions: new Set(['tenant.read']),
+  permissions: new Set(['workspace.read', 'workspace.update']),
 };
 
 function config(overrides: Partial<ActivepiecesConfig> = {}): ActivepiecesConfig {

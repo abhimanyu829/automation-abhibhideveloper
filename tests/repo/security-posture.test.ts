@@ -106,6 +106,14 @@ describe('shipped secrets and image contents (P1-INF)', () => {
       'docs/development/environment-variables.md',
       'docs/security/phase-1-security-baseline.md',
       'docs/phase-reports/phase-1-completion-report.md',
+      /**
+       * This file has to name the published values: it is the control that refuses them in a
+       * production-like environment (SEC-216), and a check that cannot compare against the literal
+       * cannot catch it. The narrowing is the assertion after the scan — the literals may appear
+       * there *only* as the `value:` of an entry in the published-secrets list, so a future edit that
+       * reused one as a default elsewhere in that file still fails.
+       */
+      'apps/api/src/config/parse-env.ts',
     ]);
 
     const offenders: string[] = [];
@@ -128,6 +136,15 @@ describe('shipped secrets and image contents (P1-INF)', () => {
     }
 
     expect(offenders, `credential values leaked into: ${offenders.join(', ')}`).toEqual([]);
+
+    // The allowlisted file is held to the narrow form, so the allowlist is not a hole.
+    const occurrences = readFile('apps/api/src/config/parse-env.ts')
+      .split('\n')
+      .filter((line) => DISPOSABLE.some((value) => line.includes(value)));
+    expect(occurrences.length, 'the guard should still list the published secrets').toBeGreaterThanOrEqual(4);
+    for (const line of occurrences) {
+      expect(line.trim(), 'a published secret outside the published-secrets list').toMatch(/^\{ description: '/u);
+    }
   });
 
   it('P1-INF-010 no image copies an environment file or embeds a secret', () => {

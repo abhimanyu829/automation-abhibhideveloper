@@ -103,6 +103,8 @@ mechanism and the protection around it.
 | `AUTH_LOGIN_RATE_LIMIT_WINDOW_SECONDS`     | no                  | `300`                                         | Window for the login limit.                                                                                                                                           |
 | `AUTH_SENSITIVE_RATE_LIMIT_ATTEMPTS`       | no                  | `5`                                           | Limit for token-bearing and step-up operations: verification resend, password reset, MFA verification, invitation acceptance.                                         |
 | `AUTH_SENSITIVE_RATE_LIMIT_WINDOW_SECONDS` | no                  | `900`                                         | Window for the sensitive-operation limit.                                                                                                                             |
+| `INVITATION_RATE_LIMIT_ATTEMPTS`           | no                  | `30`                                          | Invitations a tenant admin may send inside the window before the send is refused with `429`. Separate from the sensitive bucket because inviting is a bulk admin action, not a per-user credential operation. |
+| `INVITATION_RATE_LIMIT_WINDOW_SECONDS`     | no                  | `3600`                                        | Window for the invitation limit.                                                                                                                                      |
 
 ## Mail delivery (Phase 4)
 
@@ -158,6 +160,8 @@ reset the volume (`pnpm infra:reset -- --yes`) and re-run `pnpm infra:up && pnpm
 | `NEXT_PUBLIC_API_BASE_URL`   | outside development/test | `http://127.0.0.1:3001` | Absolute API base URL, no trailing slash, no credentials, no query. A production build **fails** without it rather than shipping a localhost build. |
 | `NEXT_PUBLIC_APP_ENV`        | no                       | `development`           | Cosmetic environment label rendered in the UI footer. Not a security boundary.                                                                      |
 | `NEXT_PUBLIC_API_TIMEOUT_MS` | no                       | `8000`                  | Browser request timeout in milliseconds (250–60000).                                                                                                |
+| `NEXT_PUBLIC_CSRF_COOKIE_NAME` | no                     | `saas_csrf`             | Name of the double-submit CSRF cookie the browser reads. Public by design: the cookie is readable by script and is not a credential on its own (the matching server-side secret is the session). |
+| `NEXT_PUBLIC_CSRF_HEADER_NAME` | no                     | `x-csrf-token`          | Header the browser echoes the CSRF cookie in. Must match `AUTH_CSRF_HEADER_NAME` on the API or every mutation fails `403`.                          |
 | `NODE_ENV`                   | set by the framework     | —                       | `production` for a production build; `readWebConfig()` refuses a production build without an API base URL.                                          |
 
 ## Adding a variable

@@ -292,4 +292,15 @@ describe('workspace automation routes', () => {
       );
     expect([403, 400]).toContain(bare.status);
   });
+
+  it('P5-153/P5-165 refuses connection metadata and returns no credential field', async () => {
+    const client = new Client(harness, owner.jar);
+    const reply = await client.get(
+      `/tenants/${owner.tenantId}/workspaces/${owner.workspaceId}/activepieces/connections`,
+    );
+    expectStatus(reply, 403, 'connections');
+    expect(errorCode(reply)).toBe('ACTIVEPIECES_FEATURE_NOT_LICENSED');
+    // The contract has no field that could carry a secret, and the refusal carries none either.
+    expect(JSON.stringify(reply.body)).not.toMatch(/access_token|refresh_token|client_secret|auth/iu);
+  });
 });

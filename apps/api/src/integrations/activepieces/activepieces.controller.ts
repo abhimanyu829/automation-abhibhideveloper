@@ -2,6 +2,7 @@ import { Controller, Get, HttpCode, HttpStatus, Inject, Param, Post, Query, UseG
 import { ApiOperation, ApiResponse, ApiTags } from '@nestjs/swagger';
 import {
   activepiecesCapabilitiesResponseSchema,
+  activepiecesConnectionListResponseSchema,
   activepiecesEmbedSessionResponseSchema,
   activepiecesFlowListQuerySchema,
   activepiecesFlowListResponseSchema,
@@ -12,6 +13,7 @@ import {
   activepiecesRunSummarySchema,
   activepiecesStatusResponseSchema,
   type ActivepiecesCapabilitiesResponse,
+  type ActivepiecesConnectionListResponse,
   type ActivepiecesEmbedSessionResponse,
   type ActivepiecesFlowListQuery,
   type ActivepiecesFlowListResponse,
@@ -31,6 +33,7 @@ import { CurrentWorkspaceContext, RequirePermission, TenantScoped } from '../../
 import { ZodValidationPipe } from '../../common/pipes/zod-validation.pipe';
 import { ActivepiecesWorkspaceService } from './activepieces.workspace.service';
 import { ActivepiecesWorkflowService } from './activepieces.workflow.service';
+import { ActivepiecesConnectionsService } from './activepieces.connections.service';
 
 /**
  * The workspace automation surface.
@@ -56,6 +59,7 @@ export class ActivepiecesController {
   constructor(
     @Inject(ActivepiecesWorkspaceService) private readonly automation: ActivepiecesWorkspaceService,
     @Inject(ActivepiecesWorkflowService) private readonly workflows: ActivepiecesWorkflowService,
+    @Inject(ActivepiecesConnectionsService) private readonly connections: ActivepiecesConnectionsService,
     @Inject(RateLimitService) private readonly rateLimits: RateLimitService,
   ) {}
 
@@ -187,5 +191,18 @@ export class ActivepiecesController {
     @Param('flowId', new ZodValidationPipe(activepiecesIdSchema, 'flowId')) flowId: string,
   ): Promise<never> {
     return this.workflows.deactivate(context, flowId);
+  }
+
+  @Get('connections')
+  @UseGuards(AuthGuard, ...AUTHORIZATION_GUARDS)
+  @TenantScoped()
+  @RequirePermission('workspace.read')
+  @ApiOperation({ summary: 'List connection metadata for the workspace project' })
+  @ApiResponse({ status: 403, description: 'Licence or capability refusal' })
+  @ApiResponse({ status: 200, description: 'Metadata only: no credential is ever returned' })
+  async listConnections(
+    @CurrentWorkspaceContext() context: WorkspaceContext,
+  ): Promise<ActivepiecesConnectionListResponse> {
+    return activepiecesConnectionListResponseSchema.parse(await this.connections.list(context));
   }
 }
