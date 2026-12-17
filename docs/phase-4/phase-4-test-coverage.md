@@ -6,8 +6,8 @@ the pass/fail evidence for a given run is in `phase-4-test-results.md`, which re
 command and its output for that run.
 
 - Catalogue size: 240 scenarios
-- Referenced by at least one test: 200
-- Not referenced: 40
+- Referenced by at least one test: 201
+- Not referenced: 39
 
 ## Summary by category
 
@@ -21,7 +21,7 @@ command and its output for that run.
 | MFA and recovery | 15 | 15 | — |
 | Tenant lifecycle and boundaries | 20 | 20 | — |
 | Workspace lifecycle and boundaries | 20 | 20 | — |
-| Invitations and memberships | 18 | 20 | INV-141, INV-149 |
+| Invitations and memberships | 19 | 20 | INV-149 |
 | RBAC and authorization | 20 | 20 | — |
 | Tenant context and RLS | 15 | 20 | RLS-183, RLS-184, RLS-187, RLS-188, RLS-189 |
 | Audit and platform staff separation | 9 | 10 | AUD-200 |
@@ -215,7 +215,7 @@ command and its output for that run.
 | INV-138 | INV-138 an expired invitation cannot be accepted (apps/api/test/integration/invitations-lifecycle.test.ts) |
 | INV-139 | INV-139 an invitation revoked before acceptance is refused and adds no membership (apps/api/test/integration/invitations-lifecycle.test.ts) |
 | INV-140 | INV-140 replaying a consumed invitation is refused and adds no membership (apps/api/test/integration/invitations-lifecycle.test.ts) |
-| INV-141 | **NOT COVERED** |
+| INV-141 | INV-141 an unverified account can neither see an invitation nor sign in to accept it (apps/api/test/integration/invitations-lifecycle.test.ts) |
 | INV-142 | INV-142 an invitation token cannot be steered at another tenant (apps/api/test/integration/invitations-lifecycle.test.ts) |
 | INV-143 | INV-143 resending supersedes the previous token (apps/api/test/integration/invitations-lifecycle.test.ts) |
 | INV-144 | INV-144 revoking an invitation makes its token unusable immediately (apps/api/test/integration/invitations-lifecycle.test.ts) |

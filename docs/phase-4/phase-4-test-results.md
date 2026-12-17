@@ -10,7 +10,7 @@ test exists, not that it was individually re-verified in this document.
 
 | Suite | Command | Files | Result | Exit |
 | --- | --- | --- | --- | --- |
-| API integration | `cd apps/api && pnpm --silent vitest run --config vitest.integration.config.ts` | Test Files  15 passed (15) | Tests  269 passed (269) | 0 |
+| API integration | `cd apps/api && pnpm --silent vitest run --config vitest.integration.config.ts` | Test Files  15 passed (15) | Tests  270 passed (270) | 0 |
 | API unit | `cd apps/api && pnpm --silent vitest run --config vitest.unit.config.ts` | Test Files  23 passed (23) | Tests  330 passed (330) | 0 |
 | Web | `cd apps/web && pnpm --silent vitest run` | Test Files  8 passed (8) | Tests  71 passed (71) | 0 |
 | Root typecheck | `pnpm --quiet typecheck` | n/a | no TS diagnostics emitted | 0 |
@@ -22,8 +22,8 @@ runtime database role `saas_app`, not the migrator and not a superuser.
 ## Catalogue result
 
 - Catalogue size: 240
-- Passing (a test names the ID, suite green): 200
-- Not executed: 40
+- Passing (a test names the ID, suite green): 201
+- Not executed: 39
 
 ## Summary by category
 
@@ -37,7 +37,7 @@ runtime database role `saas_app`, not the migrator and not a superuser.
 | MFA and recovery | 15 | 15 | 0 |
 | Tenant lifecycle and boundaries | 20 | 20 | 0 |
 | Workspace lifecycle and boundaries | 20 | 20 | 0 |
-| Invitations and memberships | 18 | 20 | 2 |
+| Invitations and memberships | 19 | 20 | 1 |
 | RBAC and authorization | 20 | 20 | 0 |
 | Tenant context and RLS | 15 | 20 | 5 |
 | Audit and platform staff separation | 9 | 10 | 1 |
@@ -52,7 +52,6 @@ counted as skipped-and-accepted.
 
 | ID | Reason | Release-blocking | Remediation | Owner |
 | --- | --- | --- | --- | --- |
-| INV-141 | No test names this scenario. The invitation slice exists, typechecks and is mounted by the production module graph as of commit `56e370d`, but it has no test file at all, so none of its behaviour is verified. | yes | Write `apps/api/test/integration/invitations.test.ts` with one case per ID, asserting the implemented behaviour including the denial paths. | invitations |
 | INV-149 | No test names this scenario. The invitation slice exists, typechecks and is mounted by the production module graph as of commit `56e370d`, but it has no test file at all, so none of its behaviour is verified. | yes | Write `apps/api/test/integration/invitations.test.ts` with one case per ID, asserting the implemented behaviour including the denial paths. | invitations |
 | RLS-183 | Table-owner behaviour under FORCE ROW LEVEL SECURITY is not demonstrated by a test, and neither is the claim that the application path does not depend on owner bypass. | yes | Assert the observed owner-scoped access behaviour, and assert the runtime role is not the table owner (`select tableowner from pg_tables`). | database / role model |
 | RLS-184 | No test demonstrates mechanically that a superuser or BYPASSRLS role is prohibited for runtime. | yes | Assert `rolsuper = false` and `rolbypassrls = false` for `saas_app`, and record why RLS therefore applies to it. | database / role model |
@@ -237,6 +236,7 @@ counted as skipped-and-accepted.
 | INV-138 | INV-138 an expired invitation cannot be accepted (apps/api/test/integration/invitations-lifecycle.test.ts) |
 | INV-139 | INV-139 an invitation revoked before acceptance is refused and adds no membership (apps/api/test/integration/invitations-lifecycle.test.ts) |
 | INV-140 | INV-140 replaying a consumed invitation is refused and adds no membership (apps/api/test/integration/invitations-lifecycle.test.ts) |
+| INV-141 | INV-141 an unverified account can neither see an invitation nor sign in to accept it (apps/api/test/integration/invitations-lifecycle.test.ts) |
 | INV-142 | INV-142 an invitation token cannot be steered at another tenant (apps/api/test/integration/invitations-lifecycle.test.ts) |
 | INV-143 | INV-143 resending supersedes the previous token (apps/api/test/integration/invitations-lifecycle.test.ts) |
 | INV-144 | INV-144 revoking an invitation makes its token unusable immediately (apps/api/test/integration/invitations-lifecycle.test.ts) |

@@ -953,4 +953,67 @@ describe('invitation lifecycle (INV)', () => {
     );
     expect(elsewhere).toHaveLength(0);
   });
+
+  it('INV-141 an unverified account can neither see an invitation nor sign in to accept it', async () => {
+    const tenantId = await freshTenant('Invitation 141');
+    const owner = await account('owner');
+    const email = harness.email('inv141');
+    expectStatus(
+      await owner.client.post(`/tenants/${tenantId}/invitations`, {
+        email,
+        role: 'tenant_member',
+      }),
+      201,
+      'invite INV-141',
+    );
+    const token = harness.capturedToken(email);
+    const invitee = await signUp(email, 'INV-141 invitee');
+    // No tenant context at all: the only question is whether the invitee branch of the
+    // policy matches this user, which is what the verification flag gates.
+    const scope = { userId: invitee.id, tenantId: null };
+
+    // Control arm: while the address is verified the invitee can see their own invitation.
+    // Without this the next assertion would pass for the wrong reason -- an empty table.
+    const visible = await harness.sql<{ id: string }>(
+      'select id from invitations where email_normalized = $1',
+      [email],
+      scope,
+    );
+    expect(visible).toHaveLength(1);
+
+    // Withdraw verification. The row does not move; the policy's invitee branch stops
+    // matching, so the invitation disappears from the invitee's view entirely.
+    const cleared = await harness.sql<{ id: string }>(
+      'update users set email_verified_at = null where id = $1 returning id',
+      [invitee.id],
+      scope,
+    );
+    expect(cleared).toHaveLength(1);
+    const hidden = await harness.sql<{ id: string }>(
+      'select id from invitations where email_normalized = $1',
+      [email],
+      scope,
+    );
+    expect(hidden).toHaveLength(0);
+
+    // And the API path is closed too: an unverified account cannot obtain a session to
+    // accept with, and an unauthenticated acceptance is refused outright.
+    const refused = await new ApiClient(harness).post('/auth/login', {
+      email,
+      password: TEST_PASSWORD,
+    });
+    expect([401, 403], `unverified login answered ${refused.status}`).toContain(refused.status);
+    expectStatus(
+      await new ApiClient(harness).post('/invitations/accept', { token }),
+      401,
+      'accept unauthenticated INV-141',
+    );
+
+    // Put the address back so a rerun of this file starts from the same state.
+    await harness.sql(
+      'update users set email_verified_at = now() where id = $1',
+      [invitee.id],
+      scope,
+    );
+  });
 });

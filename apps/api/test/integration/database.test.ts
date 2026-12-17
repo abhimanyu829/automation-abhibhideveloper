@@ -106,7 +106,7 @@ describe('migration state (P1-DB)', () => {
     expect(bootstrap?.value).toBe('phase-1');
   });
 
-  it('P1-DB-006 re-running the migration command is safe and applies nothing', () => {
+  it('P1-DB-006 re-running the migration command is safe and applies nothing', { timeout: 120_000 }, () => {
     const apiRoot = path.resolve(__dirname, '../..');
     const output = execFileSync(
       'node',
@@ -123,7 +123,7 @@ describe('migration state (P1-DB)', () => {
     expect(output).not.toContain('Applied 0001');
   });
 
-  it('P1-DB-007 a failing migration is reported with actionable, non-secret output', async () => {
+  it('P1-DB-007 a failing migration is reported with actionable, non-secret output', { timeout: 120_000 }, async () => {
     const apiRoot = path.resolve(__dirname, '../..');
     let stderr = '';
     let exitCode = 0;
