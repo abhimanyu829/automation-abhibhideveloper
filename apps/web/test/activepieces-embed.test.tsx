@@ -50,7 +50,7 @@ describe('ActivepiecesEmbed', () => {
     expect(screen.queryByRole('button', { name: /try again/i })).toBeNull();
   });
 
-  it('P5-094 does not initialise before the token is available', async () => {
+  it('P5-093/P5-094 does not initialise before the token is available', async () => {
     let resolveToken: ((value: string) => void) | null = null;
     const requestToken = vi.fn(
       () =>
@@ -109,7 +109,7 @@ describe('ActivepiecesEmbed', () => {
     expect(signals[1]?.aborted).toBe(false);
   });
 
-  it('P5-101 removes the container when the workspace changes', async () => {
+  it('P5-101/P5-114 removes the container when the workspace changes', async () => {
     const requestToken = vi.fn(() => new Promise<string>(() => undefined));
     const { container, rerender } = render(
       <ActivepiecesEmbed

@@ -91,8 +91,8 @@ Machine-checked counts (`node scripts/report/phase5-test-coverage.mjs`):
 
 | Bucket | Count |
 | --- | --- |
-| a test title names the id | 85 |
-| declared unevidenced with a reason | 81 |
+| a test title names the id | 118 |
+| declared unevidenced with a reason | 48 |
 | mentioned in a document only (a claim, not evidence) | 59 |
 | in none of the three (drift) | 0 |
 

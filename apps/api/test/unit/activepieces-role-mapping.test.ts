@@ -70,7 +70,7 @@ describe('role mapping', () => {
 });
 
 describe('external identifiers', () => {
-  it('generates an opaque prefixed identifier of fixed length', () => {
+  it('P5-035 generates an opaque prefixed identifier of fixed length', () => {
     const id = generateExternalUserId();
     expect(id).toMatch(/^apu_[0-9a-f]{32}$/u);
     expect(isExternalUserId(id)).toBe(true);

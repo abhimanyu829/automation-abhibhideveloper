@@ -115,7 +115,7 @@ afterAll(async () => {
 });
 
 describe('Activepieces boundary (APB-231, APB-232, APB-233, APB-234, APB-235)', () => {
-  it('APB-231 the SaaS schema holds no Activepieces table and the API opens one database', async () => {
+  it('APB-231/P5-185 the SaaS schema holds no Activepieces table and the API opens one database', async () => {
     const tables = await harness.sql<{ table_name: string }>(
       "select table_name from information_schema.tables where table_schema = 'public'",
       [],
@@ -153,7 +153,7 @@ describe('Activepieces boundary (APB-231, APB-232, APB-233, APB-234, APB-235)', 
     }
   });
 
-  it('APB-232 no Activepieces administrative credential is reachable from the browser', () => {
+  it('APB-232/P5-177 no Activepieces administrative credential is reachable from the browser', () => {
     // The web app must not read any AP_* variable, and must not read a non-public secret at
     // all: Next.js only exposes NEXT_PUBLIC_* to the browser, so a server-only name here is a
     // sign that someone believed it reached the client.
@@ -184,7 +184,7 @@ describe('Activepieces boundary (APB-231, APB-232, APB-233, APB-234, APB-235)', 
     expect(serverOnlyAllowed, describeFindings(serverOnlyAllowed)).toEqual([]);
   });
 
-  it('APB-233 no Activepieces API call or project creation exists in Phase 4 code', () => {
+  it('APB-233/P5-175 no Activepieces API call or project creation exists in Phase 4 code', () => {
     const everything = [...apiSources, ...contractSources, ...webSources];
 
     // An Activepieces API call has to name a path or a base URL. Neither exists in Phase 4.

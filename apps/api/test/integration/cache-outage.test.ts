@@ -72,7 +72,7 @@ describe('redis availability (OPS-226)', () => {
     expect(String(rejection)).not.toContain('unreachable@');
   });
 
-  it('OPS-226 no bucket is allowed while the store reports unavailable', async () => {
+  it('OPS-226/P5-218 no bucket is allowed while the store reports unavailable', async () => {
     const limits = new RateLimitService(config, logger, { store: deadStore });
 
     // The buckets are built first, then each is consumed: the decision is the outcome of the

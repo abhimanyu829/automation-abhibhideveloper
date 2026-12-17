@@ -205,7 +205,7 @@ describe('workspace automation routes', () => {
     expect(typeof reply.body['requestId'] === 'string' || reply.body['error'] !== undefined).toBe(true);
   });
 
-  it('P5-070 denies the session route to a read-only workspace member', async () => {
+  it('P5-070/P5-081 denies the session route to a read-only workspace member', async () => {
     const viewer = await createActor('viewer');
     // A viewer is a member of the owner's tenant, with read-only scope in the owner's workspace.
     await harness.sql(

@@ -189,7 +189,7 @@ describe('SDK loader', () => {
 });
 
 describe('route allowlist', () => {
-  it('P5-116/P5-117/P5-118 accepts the documented shapes', () => {
+  it('P5-116/P5-117/P5-118/P5-123 accepts the documented shapes', () => {
     expect(parseEmbedRoute('/flows')).toEqual({ kind: 'flows' });
     expect(parseEmbedRoute('flows')).toEqual({ kind: 'flows' });
     expect(parseEmbedRoute('/runs')).toEqual({ kind: 'runs' });
@@ -198,7 +198,7 @@ describe('route allowlist', () => {
     expect(formatEmbedRoute({ kind: 'flows' })).toBe('/flows');
   });
 
-  it('P5-121/P5-122 rejects anything that could change project scope or escape', () => {
+  it('P5-121/P5-122/P5-182 rejects anything that could change project scope or escape', () => {
     for (const raw of [
       '/flows?projectId=someone-elses',
       '/flows#/settings',

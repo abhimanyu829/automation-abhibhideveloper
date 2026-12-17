@@ -59,7 +59,7 @@ describe('Activepieces configuration', () => {
     expect(config.publicEmbedUrl).toBe('https://embed.example.test');
   });
 
-  it('refuses activation while Phase 3 gate E is unverified', () => {
+  it('P5-142 refuses activation while Phase 3 gate E is unverified', () => {
     const { config, issues } = parseActivepiecesEnvironment({
       ACTIVEPIECES_BASE_URL: 'https://automation.example.test',
       ACTIVEPIECES_WORKFLOW_ACTIVATION_ENABLED: 'true',
@@ -147,7 +147,7 @@ describe('Activepieces configuration', () => {
 });
 
 describe('startup validation', () => {
-  it('refuses to boot when a requested feature cannot work', () => {
+  it('P5-223 refuses to boot when a requested feature cannot work', () => {
     let message = '';
     try {
       buildActivepiecesConfig({ ACTIVEPIECES_EMBED_ENABLED: 'true' });

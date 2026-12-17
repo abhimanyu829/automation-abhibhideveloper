@@ -10,73 +10,118 @@ node scripts/report/phase5-test-coverage.mjs          # human summary
 node scripts/report/phase5-test-coverage.mjs --json   # full per-id map
 ```
 
-The script reports three buckets. The first is evidence; the other two are **not**:
+The script reports four buckets. Only the first is evidence:
 
 | Bucket | Meaning |
 | --- | --- |
 | referenced by a test | a test exists whose title names the id |
-| documented only | the id appears in a phase document — a claim, not evidence |
-| neither | the id appears nowhere in this repository |
+| declared unevidenced here | the id is known to have no test, with the reason recorded below |
+| mentioned in a document only | a claim, not evidence |
+| in none of the three | **drift** — the script exits 1 |
 
-This register exists so that the third bucket is *governed* rather than forgotten. It lists every id that
-is not cited by a test, states that no satisfaction is claimed for it, and gives the reason it is in that
-state. The script fails if an id is in none of the three places, so a new gap cannot appear silently.
+This register exists so that the second bucket is *governed* rather than forgotten. The script fails if an
+id leaves all three lists, so a requirement cannot quietly lose its evidence when a test is renamed.
 
-## 2. What this document does not do
+## 2. What listing an id here means
 
-It does not mark anything as passed. **No id listed here is satisfied.** Listing an id means "this
-requirement is known to be unevidenced", which is the opposite of a claim. Where a requirement's
-behaviour is exercised by a test that cites a *different* id, the honest position is still that this id is
-not cited — a reader looking for `P5-133` should not have to infer it from `P5-131`.
+**No id in this document is satisfied.** Listing an id means "this requirement is known to be
+unevidenced". That is the opposite of a claim, and it is why the register is stripped from the document
+map before classification: an id declared here can never read as documented-as-met.
 
-## 3. Classification
+Ids that *are* behaviourally tested but were not cited in a title have been cited (33 of them) rather than
+listed here, so this list is now the residue that genuinely has no test.
 
-### 3.1 Vendor-side facts that cannot be asserted by this repository
+## 3. Classification of the 48 unevidenced ids
 
-These describe the vendor instance or its commercial status. They are recorded in
-`activepieces-capability-matrix.md` and `pre-implementation-audit.md` as observations with an evidence
-class, and no automated test can assert them without a licensed instance to assert against.
+### 3.1 Vendor-side facts no test in this repository can assert (15)
+
+Recorded in `activepieces-capability-matrix.md` and `pre-implementation-audit.md` with an evidence class.
+Asserting them would require a licensed instance to assert against, and inventing an assertion would be
+the fabrication this phase forbids.
 
 P5-002 P5-003 P5-004 P5-013 P5-017 P5-018 P5-020 P5-021 P5-022 P5-023 P5-024 P5-025 P5-026 P5-028
 P5-031
 
-### 3.2 Behaviour exercised by a test that cites a different id
+### 3.2 Requires a licensed project, so no permitted session exists to observe (7)
 
-The behaviour exists and is tested; the id is simply not the one the test title carries. The fix is
-mechanical (add the id to the title) and is not done yet, so the id is listed as unevidenced.
+`P5-056`, `P5-057` (admin/editor permitted session), `P5-119` (foreign flow id), `P5-133` (flow-list
+normalisation), `P5-158`, `P5-159`, `P5-162` (OAuth connection flow). Every session request in the suite
+ends in a refusal, so a permitted mint cannot be observed; there is no foreign project to reject a flow id
+from; there is no vendor response to normalise; and this edition has no OAuth handler at all.
 
-P5-035 P5-038 P5-039 P5-053 P5-056 P5-057 P5-059 P5-063 P5-065 P5-067 P5-069 P5-081 P5-089 P5-093
-P5-095 P5-096 P5-104 P5-113 P5-114 P5-119 P5-123 P5-124 P5-125 P5-126 P5-129 P5-133 P5-134 P5-136
-P5-137 P5-138 P5-141 P5-142 P5-146 P5-147 P5-151 P5-169 P5-170 P5-173 P5-175 P5-177 P5-178 P5-182
-P5-185 P5-186 P5-196 P5-197 P5-200 P5-208 P5-209 P5-210 P5-211 P5-212 P5-213 P5-214 P5-216 P5-217
-P5-218 P5-219 P5-220 P5-222 P5-223 P5-224
+Owner: product + commercial (licence), then vendor edition (provisioning, OAuth).
 
-### 3.3 Blocked on a vendor capability, a licence, or infrastructure
+### 3.3 Requires a real iframe or a real browser history (8)
 
-Behaviour cannot be exercised until the named gate opens. Each is recorded in `known-limitations.md` with
-the same owner.
+`P5-095`, `P5-096` (configure success/rejection), `P5-104` (expired embed token), `P5-113` (listener
+release on unmount), `P5-124`, `P5-125` (back/forward), `P5-126` (route-sync loop prevention), `P5-129`
+(rendered not-found/denied state).
 
-P5-158 P5-159 P5-162
+In jsdom the pinned SDK never fires `load`, so `sdk.init()` is never reached, `popstate` navigation cannot
+occur, and nothing is mounted long enough to prove listener removal. The loader's failure, dedupe, and
+route-allowlist paths *are* tested; these eight are the parts that need a browser with a licensed instance
+behind it.
 
-| Ids | Blocking condition | Owner |
-| --- | --- | --- |
-| `P5-158`, `P5-159`, `P5-162` | OAuth connection flow: no OAuth path exists in this edition | commercial (licence) + vendor edition |
+Owner: product + commercial (licence), then infrastructure (public embed origin).
+
+### 3.4 Deliberately not implemented (7)
+
+| Ids | Reason |
+| --- | --- |
+| `P5-136`, `P5-138` | no create-flow or delete-flow route exists — both are vendor writes this edition cannot serve, and a route that exists only to refuse is a promise with an HTTP verb |
+| `P5-151` | run summaries carry no step payloads by contract, so there is nothing to sanitise; adding payloads would need a data-handling decision |
+| `P5-196` | identity/binding changes are not audited yet — a real gap, not a decision |
+| `P5-197` | no destructive workflow operation exists, so there is no audit event to assert |
+| `P5-053` | the binding carries no Activepieces *instance* identity, so "mapping to another instance" is not expressible; fixing it is a schema change with an ADR |
+| `P5-200` | `sanitizeMetadata` redacts password/token/seed/recovery-shaped keys, and its own test asserts those; no test yet asserts that an `api_key`-shaped key is kept out of an audit row — a real gap |
+
+Owner: Phase 5 author, next round. The two real gaps (`P5-196`, `P5-200`) are the ones worth closing first,
+because both are audit controls and this phase's whole argument rests on the audit trail.
+
+### 3.5 Whole-suite gates, verified by execution rather than by a title (7)
+
+`P5-208` … `P5-214` require suites to pass; they are evidenced by the commands in
+`phase-5-stage-5.9-regression-and-verification.md`, not by a test asserting them. Two of the seven carry a
+documented exception rather than a clean pass:
+
+| Ids | Evidence |
+| --- | --- |
+| `P5-208`, `P5-209` | Phase 2/3 suites re-run green (vendor stack healthy, sandbox and network controls unchanged) |
+| `P5-210`, `P5-211`, `P5-212` | Phase 4 unit 437/437, integration 358/359 with one documented flaky throttle assertion, repository 72/72 |
+| `P5-213` | Phase 4 runtime suite re-run with `verify-api-image` reporting `ready` (`OPS-230`) |
+| `P5-214` | load baseline: 100 users / 10 tenants, `failures: []`, connections bounded at 10 |
+
+### 3.6 Not covered, no owner assigned yet (4)
+
+`P5-059` (no billing-only role exists in the catalogue — it belongs to Phase 8), `P5-222` (no test unwinds
+an enabled configuration back to disabled), `P5-224` (nothing rebuilds the Activepieces side of the
+integration from a clean checkout; `P1-DOC-003` reproduces only the SaaS side), `P5-225` (the commands are
+documented and were run, but no test asserts that every documented command is executable).
 
 ## 4. The rule the script enforces
 
 `node scripts/report/phase5-test-coverage.mjs` exits **1** when an id appears in no test, no document, and
-not in this register. That is the drift alarm: it means someone removed a test, deleted a claim, or added
-a requirement without recording its state. It never fails merely because something is uncovered, because
-that is a fact to report, not a build break.
+not in this register. That is the drift alarm: someone removed a test, deleted a claim, or added a
+requirement without recording its state. It never fails merely because something is uncovered, because
+uncovered is a fact to report, not a build break.
 
 ## 5. Current numbers
 
 | Bucket | Count |
 | --- | --- |
-| referenced by a test (`P5-001`…`P5-225`) | **85** |
-| declared unevidenced in this register | **81** |
-| documented in a phase document, no test | **59** |
+| referenced by a test (`P5-001`…`P5-225`) | **118** |
+| declared unevidenced in this register | **48** |
+| mentioned in a phase document, no test | **59** |
 | in none of the three (drift) | **0** |
 
-`85 + 81 + 59 = 225`. The first number is the only one that reads as evidence, and it is the number the
-completion report quotes.
+`118 + 48 + 59 = 225`. The first number is the only one that reads as evidence. The second is the honest
+residue: 15 vendor facts, 7 licence-gated, 8 needing a real browser, 7 deliberate, 7 whole-suite gates,
+4 unassigned.
+
+## 6. How the 33 citations were added
+
+A pass in this stage mapped 33 ids to tests whose assertions already verified the requirement, and added
+the id to that test's title — titles only, no assertion touched, no test weakened. Each addition was
+justified by naming the assertion lines, and the unit, integration, and web suites were re-run afterwards
+(437/437, 64/64 on the touched integration files, 27/27 embed). Where a test used fakes, the title's
+existing wording saying so was preserved.

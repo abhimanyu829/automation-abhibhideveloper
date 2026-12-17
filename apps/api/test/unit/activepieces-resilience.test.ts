@@ -35,7 +35,7 @@ function fixedError(code: ConstructorParameters<typeof ActivepiecesError>[0], re
 }
 
 describe('retry policy', () => {
-  it('retries a timeout and then succeeds', async () => {
+  it('P5-220 retries a timeout and then succeeds', async () => {
     let attempts = 0;
     const delays: number[] = [];
     const result = await withReadRetries(
@@ -74,7 +74,7 @@ describe('retry policy', () => {
     }
   });
 
-  it('stops at the attempt limit and rethrows the last error', async () => {
+  it('P5-169 stops at the attempt limit and rethrows the last error', async () => {
     let attempts = 0;
     await expect(
       withReadRetries(

@@ -104,7 +104,7 @@ afterAll(async () => {
 });
 
 describe('authorization dependency outage (SEC-220)', () => {
-  it('SEC-220 a session that works on a healthy instance is refused when the database is gone', async () => {
+  it('SEC-220/P5-219 a session that works on a healthy instance is refused when the database is gone', async () => {
     // Positive control: this cookie is genuinely valid and this tenant genuinely exists, so a
     // refusal below cannot be explained by a bad fixture.
     const control = await healthy

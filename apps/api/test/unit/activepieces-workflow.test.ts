@@ -101,7 +101,7 @@ describe('workflow gate order', () => {
     expect(bindings.forWorkspace).not.toHaveBeenCalled();
   });
 
-  it('P5-064 reports a missing binding as a data defect, not as a licence problem', async () => {
+  it('P5-064/P5-134 reports a missing binding as a data defect, not as a licence problem', async () => {
     const adapter = { requireCapability: vi.fn() };
     const bindings = { forWorkspace: vi.fn(async () => null) };
     const service = new ActivepiecesWorkflowService(adapter as never, bindings as never, {
@@ -135,7 +135,7 @@ describe('workflow gate order', () => {
     });
   });
 
-  it('P5-139/P5-140 names the activation gate instead of a generic refusal', async () => {
+  it('P5-139/P5-140/P5-141 names the activation gate instead of a generic refusal', async () => {
     const adapter = { requireCapability: vi.fn() };
     const bindings = { forWorkspace: vi.fn(async () => licensedBinding()) };
     const disabled = new ActivepiecesWorkflowService(adapter as never, bindings as never, {
@@ -156,7 +156,7 @@ describe('workflow gate order', () => {
     });
   });
 
-  it('P5-144 does not gate deactivation on Phase 3, which is about activation only', async () => {
+  it('P5-137/P5-144 does not gate deactivation on Phase 3, which is about activation only', async () => {
     const adapter = { requireCapability: vi.fn() };
     const bindings = { forWorkspace: vi.fn(async () => licensedBinding()) };
     const service = new ActivepiecesWorkflowService(adapter as never, bindings as never, {

@@ -79,7 +79,7 @@ async function expectCode(promise: Promise<unknown>, code: string): Promise<Acti
 }
 
 describe('Activepieces transport', () => {
-  it('exposes only named operations, so no caller can forward an arbitrary path', () => {
+  it('P5-186 exposes only named operations, so no caller can forward an arbitrary path', () => {
     // The operation list is the allowlist. If a future change adds a URL-shaped string here, this
     // test fails and the reviewer sees why it mattered.
     expect(Object.keys(ACTIVEPIECES_OPERATIONS).sort()).toEqual(['flags', 'health']);
@@ -96,7 +96,7 @@ describe('Activepieces transport', () => {
     expect(calls[0]?.init.redirect).toBe('manual');
   });
 
-  it('refuses a redirect instead of following it to another host', async () => {
+  it('P5-173 refuses a redirect instead of following it to another host', async () => {
     const { fetchImpl } = fakeFetch(() =>
       Promise.resolve(response(302, '', { location: 'https://attacker.example.test/' })),
     );
@@ -104,7 +104,7 @@ describe('Activepieces transport', () => {
     expect(error.vendorStatus).toBe(302);
   });
 
-  it('maps a timeout to ACTIVEPIECES_TIMEOUT without leaking the abort reason', async () => {
+  it('P5-170 maps a timeout to ACTIVEPIECES_TIMEOUT without leaking the abort reason', async () => {
     const { fetchImpl } = fakeFetch(
       (_url, init) =>
         new Promise((_resolve, reject) => {
@@ -157,7 +157,7 @@ describe('Activepieces transport', () => {
 });
 
 describe('error mapping', () => {
-  it('distinguishes licence, permission, auth, absence, throttling and outage', () => {
+  it('P5-146 distinguishes licence, permission, auth, absence, throttling and outage', () => {
     expect(errorCodeForStatus(401)).toBe('ACTIVEPIECES_AUTH_FAILED');
     expect(errorCodeForStatus(402)).toBe('ACTIVEPIECES_FEATURE_NOT_LICENSED');
     expect(errorCodeForStatus(403)).toBe('ACTIVEPIECES_CAPABILITY_UNAVAILABLE');
@@ -166,7 +166,7 @@ describe('error mapping', () => {
     expect(errorCodeForStatus(500)).toBe('ACTIVEPIECES_UNAVAILABLE');
   });
 
-  it('retries only failures that are safe to retry', () => {
+  it('P5-147 retries only failures that are safe to retry', () => {
     expect(isRetryable('ACTIVEPIECES_TIMEOUT')).toBe(true);
     expect(isRetryable('ACTIVEPIECES_RATE_LIMITED')).toBe(true);
     expect(isRetryable('ACTIVEPIECES_UNAVAILABLE')).toBe(true);
@@ -176,7 +176,7 @@ describe('error mapping', () => {
     expect(isRetryable('ACTIVEPIECES_REQUEST_REJECTED')).toBe(false);
   });
 
-  it('redacts credential headers instead of truncating them', () => {
+  it('P5-178 redacts credential headers instead of truncating them', () => {
     const redacted = redactHeaders({
       Authorization: 'Bearer super-secret-token',
       'x-api-key': 'sk_live_abcdef',

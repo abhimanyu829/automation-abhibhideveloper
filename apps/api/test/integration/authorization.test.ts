@@ -550,7 +550,7 @@ describe('authorization (P4-RBAC, P4-RLS, P4-AUD-198)', () => {
     await expectDenied(workspace, 'tenant.close', 'missing_permission');
   });
 
-  it('P4-RLS-180 a workspace in another tenant is refused while tenant A is active', async () => {
+  it('P4-RLS-180/P5-065 a workspace in another tenant is refused while tenant A is active', async () => {
     const a = tenantGraph('a');
     const b = tenantGraph('b');
     const tenant = await authorization.resolveTenantContext(userId('owner'), a.tenantId);
@@ -657,7 +657,7 @@ describe('authorization (P4-RBAC, P4-RLS, P4-AUD-198)', () => {
     );
   });
 
-  it('P4-RBAC-165 one user with different workspace roles in one tenant evaluates independently', async () => {
+  it('P4-RBAC-165/P5-069 one user with different workspace roles in one tenant evaluates independently', async () => {
     const a = tenantGraph('a');
     const tenant = await authorization.resolveTenantContext(userId('dualWorkspace'), a.tenantId);
     const administered = await authorization.resolveWorkspaceContext(tenant, a.workspaceOne);
@@ -738,7 +738,7 @@ describe('authorization (P4-RBAC, P4-RLS, P4-AUD-198)', () => {
 
   // ── Revocation and staleness ────────────────────────────────────────────────
 
-  it('P4-RBAC-166 a revoked tenant membership is denied on an existing session', async () => {
+  it('P4-RBAC-166/P5-216 a revoked tenant membership is denied on an existing session', async () => {
     const a = tenantGraph('a');
     const revokedUserId = userId('revoked');
 
@@ -780,7 +780,7 @@ describe('authorization (P4-RBAC, P4-RLS, P4-AUD-198)', () => {
     assertRefusal(noSelector, { kind: 'membership', reason: 'membership_suspended' });
   });
 
-  it('P4-RBAC-167 two simultaneous reads during a role change never see a revoked grant', async () => {
+  it('P4-RBAC-167/P5-067 two simultaneous reads during a role change never see a revoked grant', async () => {
     const a = tenantGraph('a');
     const changedUserId = userId('changed');
     const permission = 'tenant.members.update_role';
@@ -994,7 +994,7 @@ describe('authorization (P4-RBAC, P4-RLS, P4-AUD-198)', () => {
 
   // ── A workspace archived or suspended by an administrator ────────────────────
 
-  it('P4-RBAC-159 an archived workspace stays readable and a suspended one is refused', async () => {
+  it('P4-RBAC-159/P5-063 an archived workspace stays readable and a suspended one is refused', async () => {
     const a = tenantGraph('a');
     const tenant = await authorization.resolveTenantContext(userId('owner'), a.tenantId);
     const client = await database.connect();

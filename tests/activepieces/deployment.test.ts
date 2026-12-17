@@ -242,7 +242,7 @@ describe('application (P2-APP)', () => {
     }
   });
 
-  it('P2-DPL-007 restarting the app preserves platform data', async () => {
+  it('P2-DPL-007/P5-217 restarting the app preserves platform data', async () => {
     const token = await operatorToken();
     const before = await api('GET', '/projects', { token });
     const beforeIds = (before.body as { data: { id: string }[] }).data.map((project) => project.id);

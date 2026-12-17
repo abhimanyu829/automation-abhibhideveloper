@@ -148,7 +148,7 @@ describe('automation external identities', () => {
     expect(second.createdAt).toBe(first.createdAt);
   });
 
-  it('P5-048/P5-215 does not duplicate the mapping under concurrent creation', async () => {
+  it('P5-038/P5-039/P5-048/P5-215 does not duplicate the mapping under concurrent creation', async () => {
     const other = await createTenantWithWorkspace('concurrent');
     const scope: RequestScope = { userId: other.memberId, tenantId: other.tenantId };
     // A second workspace-level member so the row is about a user with no identity yet.

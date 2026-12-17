@@ -75,7 +75,7 @@ function minted(overrides: { ttlSeconds?: number } = {}) {
 }
 
 describe('embed token claims', () => {
-  it('P5-073 carries exactly the fields the pinned release reads, and no more', () => {
+  it('P5-073/P5-089 carries exactly the fields the pinned release reads, and no more', () => {
     const claims = buildEmbedTokenClaims(claimsInput());
     expect(Object.keys(claims).sort()).toEqual(
       ['exp', 'externalProjectId', 'externalUserId', 'firstName', 'iat', 'jti', 'lastName', 'role'].sort(),
