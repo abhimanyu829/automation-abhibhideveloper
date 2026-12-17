@@ -40,11 +40,18 @@ export class ActivepiecesError extends Error {
   readonly vendorStatus: number | null;
   readonly correlationId: string | null;
   readonly detail: string | null;
+  /** Vendor-suggested wait, in milliseconds, when it said one. Used by the retry policy. */
+  readonly retryAfterMs: number | null;
 
   constructor(
     code: ActivepiecesErrorCode,
     message: string,
-    options: { vendorStatus?: number | null; correlationId?: string | null; detail?: string | null } = {},
+    options: {
+      vendorStatus?: number | null;
+      correlationId?: string | null;
+      detail?: string | null;
+      retryAfterMs?: number | null;
+    } = {},
   ) {
     super(message);
     this.name = 'ActivepiecesError';
@@ -52,6 +59,7 @@ export class ActivepiecesError extends Error {
     this.vendorStatus = options.vendorStatus ?? null;
     this.correlationId = options.correlationId ?? null;
     this.detail = options.detail ?? null;
+    this.retryAfterMs = options.retryAfterMs ?? null;
   }
 
   /** The only shape that may cross the HTTP boundary. */

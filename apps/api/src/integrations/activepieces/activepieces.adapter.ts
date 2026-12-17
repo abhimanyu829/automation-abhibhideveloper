@@ -6,7 +6,9 @@ import {
   type CapabilityId,
 } from './activepieces.capabilities';
 import type { ActivepiecesConfig } from './activepieces.config';
-import { ActivepiecesError } from './activepieces.errors';
+import { ActivepiecesError, type ActivepiecesErrorCode } from './activepieces.errors';
+import { withReadRetries, DEFAULT_RETRY_POLICY, type RetryPolicy } from './activepieces.retry';
+import type { ActivepiecesMetrics } from './activepieces.observability';
 import {
   ActivepiecesTransport,
   parseJsonBody,
@@ -56,6 +58,9 @@ export interface AdapterDependencies {
   /** Test seam. Production passes nothing and the transport uses `globalThis.fetch`. */
   readonly fetchImpl?: FetchLike;
   readonly now?: () => number;
+  /** Optional instrumentation. Absent in unit tests that only assert behaviour. */
+  readonly metrics?: ActivepiecesMetrics;
+  readonly retryPolicy?: RetryPolicy;
 }
 
 const HEALTH_TIMEOUT_SAFE_PATH = 'health';
@@ -65,11 +70,15 @@ export class ActivepiecesAdapter {
   private readonly licenceConfirmed: boolean;
   private readonly transport: ActivepiecesTransport | null;
   private readonly now: () => number;
+  private readonly metrics: ActivepiecesMetrics | null;
+  private readonly retryPolicy: RetryPolicy;
 
   constructor(dependencies: AdapterDependencies) {
     this.config = dependencies.config;
     this.licenceConfirmed = dependencies.licenceConfirmed;
     this.now = dependencies.now ?? (() => Date.now());
+    this.metrics = dependencies.metrics ?? null;
+    this.retryPolicy = dependencies.retryPolicy ?? DEFAULT_RETRY_POLICY;
     this.transport =
       dependencies.config.baseUrl === null
         ? null
@@ -108,12 +117,19 @@ export class ActivepiecesAdapter {
 
     const startedAt = this.now();
     try {
-      const result = await this.transport.read('health', correlationId);
+      // Health is a safe read, so it is retried under the bounded policy. `probe` is also the call
+      // an operator makes when something is wrong, which is exactly when one retry is worth it.
+      const result = await withReadRetries(
+        () => this.transport?.read('health', correlationId) ?? Promise.reject(new ActivepiecesError('ACTIVEPIECES_UNAVAILABLE', 'Activepieces is not configured.')),
+        this.retryPolicy,
+        { now: this.now },
+      );
       const payload = parseJsonBody(result.body, correlationId);
       const healthy =
         typeof payload === 'object' &&
         payload !== null &&
         (payload as Record<string, unknown>)['status'] === 'Healthy';
+      this.metrics?.recordCall(healthy ? 'ok' : 'ACTIVEPIECES_UNAVAILABLE', this.now() - startedAt);
       return {
         reachable: true,
         healthy,
@@ -123,6 +139,7 @@ export class ActivepiecesAdapter {
       };
     } catch (error) {
       const failure = error instanceof ActivepiecesError ? error : null;
+      this.metrics?.recordCall(failure?.code ?? 'ACTIVEPIECES_UNAVAILABLE', this.now() - startedAt);
       return {
         reachable: failure?.code !== 'ACTIVEPIECES_UNAVAILABLE' && failure?.code !== 'ACTIVEPIECES_TIMEOUT',
         healthy: false,
@@ -149,7 +166,13 @@ export class ActivepiecesAdapter {
       throw new ActivepiecesError('ACTIVEPIECES_UNAVAILABLE', 'Activepieces is not configured.', { correlationId });
     }
 
-    const result = await this.transport.read('flags', correlationId);
+    const startedAt = this.now();
+    const result = await withReadRetries(
+      () => this.transport?.read('flags', correlationId) ?? Promise.reject(new ActivepiecesError('ACTIVEPIECES_UNAVAILABLE', 'Activepieces is not configured.')),
+      this.retryPolicy,
+      { now: this.now },
+    );
+    this.metrics?.recordCall('ok', this.now() - startedAt);
     const payload = parseJsonBody(result.body, correlationId);
     const record = typeof payload === 'object' && payload !== null ? (payload as Record<string, unknown>) : {};
 
@@ -192,6 +215,9 @@ export class ActivepiecesAdapter {
     const entry = capabilityMap(this.capabilities())[id];
     const refusal = refusalFor(entry);
     if (refusal === null) return;
+    // A refusal is recorded before any network call, so the two failure families stay countable and
+    // separate: a licence denial is not a vendor outage.
+    this.metrics?.recordRefusal(id, refusal as ActivepiecesErrorCode);
     throw new ActivepiecesError(refusal === 'PHASE3_INGRESS_NOT_READY' ? 'PHASE3_INGRESS_NOT_READY' : refusal === 'ACTIVEPIECES_FEATURE_NOT_LICENSED' ? 'ACTIVEPIECES_FEATURE_NOT_LICENSED' : 'ACTIVEPIECES_CAPABILITY_UNAVAILABLE', entry?.detail ?? `${HEALTH_TIMEOUT_SAFE_PATH} capability is unavailable.`);
   }
 }

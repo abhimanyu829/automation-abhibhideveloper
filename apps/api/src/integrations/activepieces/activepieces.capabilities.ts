@@ -147,11 +147,11 @@ export function buildCapabilityRegistry(input: CapabilityInput): readonly Capabi
             'Embedding is enabled but ACTIVEPIECES_PUBLIC_EMBED_URL is missing, so there is no origin to frame.',
           ),
 
-    // Project/flow operations need the platform API, which needs the licence and an API key.
+    // Project and flow operations need the platform API, which needs the licence and an API key.
     !licenceConfirmed
       ? unlicensed(
           'flows_list',
-          'Listing flows across projects requires the Activepieces platform API, which this edition does not license.',
+          'Listing flows in other projects requires the Activepieces platform API, which this edition does not license.',
         )
       : config.projectApiEnabled
         ? available('flows_list', 'Flow listing is configured against the platform API.')

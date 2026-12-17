@@ -127,7 +127,12 @@ export class ActivepiecesTransport {
       throw new ActivepiecesError(
         errorCodeForStatus(response.status),
         messageForStatus(response.status),
-        { vendorStatus: response.status, correlationId, detail: body.slice(0, 200) },
+        {
+          vendorStatus: response.status,
+          correlationId,
+          detail: body.slice(0, 200),
+          retryAfterMs: parseRetryAfterMs(response.headers.get('retry-after')),
+        },
       );
     }
 
@@ -170,6 +175,26 @@ export class ActivepiecesTransport {
     }
     return text;
   }
+}
+
+/**
+ * Reads a `Retry-After` header in either of the two forms the specification allows.
+ *
+ * Returns `null` for anything unparsable rather than guessing: a bogus wait is worse than none,
+ * because it would push the retry past its deadline.
+ */
+export function parseRetryAfterMs(header: string | null, now: Date = new Date()): number | null {
+  if (header === null) return null;
+  const trimmed = header.trim();
+  if (trimmed === '') return null;
+  if (/^\d+$/u.test(trimmed)) {
+    const seconds = Number(trimmed);
+    return Number.isSafeInteger(seconds) ? seconds * 1_000 : null;
+  }
+  const at = Date.parse(trimmed);
+  if (Number.isNaN(at)) return null;
+  const delta = at - now.getTime();
+  return delta > 0 ? delta : 0;
 }
 
 function messageForStatus(status: number): string {
