@@ -56,9 +56,11 @@ the fix is guarded by a test which was verified in both directions.
   recovery scripts (`P4-KI-36`), both fixed. `AUD-200` proves that a security-critical
   transition aborts when its audit record cannot be written, and
   `SEC-220`/`OPS-225`/`OPS-226` prove fail-closed behaviour of a database or Redis outage.
-- Gate G — Test evidence: **fails**, on two scenarios that no code change can close:
-  `RLS-187`/`188` (they describe a background-job path Phase 4 does not have; `OPS-228` closed
-  this round). The previously blocked
+- Gate G — Test evidence: **fails**, on two scenarios that were **deferred by an explicit owner
+  decision** (Round 45): `RLS-187`/`188`, which describe a background-job path Phase 4 does not
+  have. Deferral is a status, not a pass: they are recorded in
+  `phase-4-carry-over-register.md` with their dependency and the evidence that will close them.
+  `OPS-228` closed this round. The previously blocked
   `RLS-183`/`184` are now executed by connecting as the real table owner and as the bootstrap
   superuser with credentials read from the ignored local configuration, and `SEC-217` by running
   the scan locally instead of waiting for a CI runner — the gate it feeds can be shown to fail,
@@ -426,7 +428,10 @@ Residual findings, all recorded rather than closed:
 
 ## 17. Test catalogue results
 
-Measured: 238 of 240 catalogue scenarios have a test that names them; 2 do not. Per-ID
+Measured: 238 of 240 catalogue scenarios have a test that names them; 2 do not. Those two
+(`RLS-187`, `RLS-188`) are **deferred by owner decision**, not passed, not skipped silently and
+not replaced by a fabricated scheduler; `phase-4-carry-over-register.md` holds their dependency
+and the evidence required to close them. Per-ID
 status, reason, release-blocking verdict, remediation and owning module for every
 non-passing scenario are in `phase-4-test-results.md`, generated from the coverage matrix.
 
@@ -586,13 +591,14 @@ Permission evaluation is uncached, so it adds one database round trip per author
 
 Release blocking:
 
-1. 2 catalogue scenarios unexecuted (Gate G): RLS-187 and RLS-188. Neither can be closed by a
-   code change in this phase: they describe a background-job path that Phase 4 does not
-   contain (`grep -E "@Cron|setInterval|SchedulerRegistry|BullMQ|@Processor|worker"
-   apps/api/src` matches nothing). They transfer to the phase that introduces background work,
-   and the rule they encode is already recorded: context comes from the persisted job record,
-   never from an untrusted payload. `OPS-228` was previously in this list and is now executed
-   (two sessions of one user racing one invitation token).
+1. 2 catalogue scenarios deferred (Gate G): RLS-187 and RLS-188, **deferred by owner decision
+   in Round 45**, tracked in `phase-4-carry-over-register.md`. Neither can be closed by a code
+   change in this phase: they describe a background-job path Phase 4 does not contain
+   (`grep -E "@Cron|setInterval|SchedulerRegistry|BullMQ|@Processor|worker" apps/api/src`
+   matches nothing), and the owner's instruction is explicit — do not invent a scheduler to
+   satisfy two test ids. The rule they encode is recorded for the phase that does: context comes
+   from the persisted job record, never from an untrusted payload. `OPS-228` was previously in
+   this list and is now executed (two sessions of one user racing one invitation token).
 2. The documented recovery scripts were wrong until this round (`P4-KI-36`). The backup dumped as
    the schema owner, which forced RLS hides tenant rows from, and both scripts piped the archive
    through `spawnSync` input, which fails at a realistic size. Both are fixed and `OPS-222`

@@ -216,3 +216,21 @@ owner-held external blockers (no git remote for the CI workflow, no mail provide
 no staging domain/DNS/TLS, no alert destination).
 
 **Owner:** documentation owner.
+## P4-KI-40 — local development secrets printed into an operator transcript
+
+| Field | Value |
+| --- | --- |
+| Area | Security / tooling |
+| Finding | During the Phase 5 Stage 0 preflight, a command that inspected the Activepieces container environment was written with a masking filter that silently did not apply. It printed the values of `AP_JWT_SECRET`, `AP_ENCRYPTION_KEY`, `AP_POSTGRES_PASSWORD`, `AP_REDIS_PASSWORD`, `AP_S3_ACCESS_KEY_ID` and `AP_S3_SECRET_ACCESS_KEY` into the operator transcript. |
+| Impact | Those are the local development stack's credentials, bound to `127.0.0.1` and unreachable from any network, so no remote exposure occurred. They are nonetheless compromised as operator-visible data: anything that reads an operator transcript can read them. |
+| Corrective control | `scripts/security/env-audit.mjs` — reads container environments and prints only `NAME`, a classification (`secret`/`config`/`flag`), `present`/`empty` and the value **length**. No audit question needs a value, so the tool has no path that could print one. All future environment inspection uses it. |
+| Remediation (owner) | Rotate `AP_JWT_SECRET`, `AP_ENCRYPTION_KEY`, the `ap_app` database password, the Redis password and the S3 keys before this stack is used for anything but local development, and before any backup of it is trusted. Rotating `AP_ENCRYPTION_KEY` invalidates stored connection credentials and requires re-entering them — a deliberate, reviewed operation. |
+| Status | open |
+| Blocking | No for the Phase 5 controlled track; yes before any non-development use of this stack. |
+| Evidence | Phase 5 preflight §7; `scripts/security/env-audit.mjs` |
+
+**Note on discipline.** The repository rule is that credentials are never printed, and a command
+that prints them is a defect in the command, not an acceptable accident. The filter failed
+because it was written inline in a pipeline where a partial match printed the raw entry instead of
+falling back to redaction; the replacement tool cannot fail that way because it never computes a
+printable value.
