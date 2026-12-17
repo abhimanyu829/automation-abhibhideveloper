@@ -1,4 +1,5 @@
 import { Inject, Injectable } from '@nestjs/common';
+import { AuditService } from '../audit/audit.service';
 import { DatabaseService } from '../database/database.service';
 import { withTransaction, type RequestScope } from '../database/transaction';
 import {
@@ -63,7 +64,10 @@ function toIdentity(row: IdentityRow): ExternalIdentity {
 
 @Injectable()
 export class AutomationIdentityService {
-  constructor(@Inject(DatabaseService) private readonly database: DatabaseService) {}
+  constructor(
+    @Inject(DatabaseService) private readonly database: DatabaseService,
+    @Inject(AuditService) private readonly audit: AuditService,
+  ) {}
 
   /**
    * Returns the member's identity for a workspace, creating it if absent.
@@ -78,13 +82,15 @@ export class AutomationIdentityService {
     userId: string,
   ): Promise<ExternalIdentity> {
     return await this.inScope(scope, async (client) => {
-      await client.query(
+      const inserted = await client.query(
         `insert into automation_external_identities
            (id, tenant_id, workspace_id, user_id, external_user_id, state)
          values ($1, $2, $3, $4, $5, 'pending')
-         on conflict (workspace_id, user_id) do nothing`,
+         on conflict (workspace_id, user_id) do nothing
+         returning id`,
         [generateIdentityRowId(), scope.tenantId, workspaceId, userId, generateExternalUserId()],
       );
+      const created = inserted.rows.length > 0;
       const rows = await client.query(
         `select id, tenant_id, workspace_id, user_id, external_user_id, state, created_at, updated_at
            from automation_external_identities
@@ -96,6 +102,21 @@ export class AutomationIdentityService {
         // Unreachable with a correct policy: the insert above either succeeded or found a conflict.
         // A missing row means the tenant context did not match, which is a refusal, not a no-op.
         throw new Error('external identity could not be resolved in this tenant context');
+      }
+      if (created) {
+        // A mapping decision is an auditable act even when it is automatic (`P5-196`). Detached, so a
+        // caller that later rolls back still leaves the trail; the metadata carries the provider and
+        // the state only — never the member's address, and never the external identifier itself,
+        // which is a reference another system trusts.
+        this.audit.recordDetached({
+          action: 'automation.identity.created',
+          outcome: 'success',
+          actorId: userId,
+          tenantId: scope.tenantId,
+          targetType: 'workspace',
+          targetId: workspaceId,
+          metadata: { provider: 'activepieces', state: 'pending' },
+        });
       }
       return toIdentity(row);
     });

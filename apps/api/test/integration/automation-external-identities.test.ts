@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { startTestApplication, type TestApplication } from '../helpers/test-app';
+import { AuditService } from '../../src/audit/audit.service';
 import { DatabaseService } from '../../src/database/database.service';
 import { withTransaction, type RequestScope } from '../../src/database/transaction';
 import { AutomationIdentityService } from '../../src/tenancy/automation-identity.service';
@@ -76,7 +77,7 @@ describe('automation external identities', () => {
   beforeAll(async () => {
     application = await startTestApplication({ NODE_ENV: 'test', LOG_LEVEL: 'silent' });
     database = application.app.get(DatabaseService);
-    identities = new AutomationIdentityService(database);
+    identities = new AutomationIdentityService(database, application.app.get(AuditService));
 
     const tenantId = randomUUID();
     const workspaceId = randomUUID();
@@ -266,5 +267,43 @@ describe('automation external identities', () => {
       }
       expect(thrown, `${state} / ${externalId} must be refused`).toBeInstanceOf(Error);
     }
+  });
+
+  it('P5-196 records a mapping decision in the audit trail without the identifier', async () => {
+    const memberId = randomUUID();
+    await database.queryRows(
+      `insert into users (id, email_normalized, email_display, status, email_verified_at)
+       values ($1, $2, $2, 'active', now())`,
+      [memberId, `identity-p5196.${memberId.slice(0, 8)}@example.test`],
+    );
+    const identity = await identities.ensureIdentity(ownerScope(), fixture.workspaceId, memberId);
+
+    const rows = await scoped(ownerScope(), (client) =>
+      client.query(
+        `select action, outcome, target_id, metadata
+           from audit_events
+          where tenant_id = $1 and action = 'automation.identity.created'
+          order by occurred_at desc
+          limit 5`,
+        [fixture.tenantId],
+      ),
+    );
+    const events = rows.rows as readonly {
+      action: string;
+      outcome: string;
+      target_id: string;
+      metadata: Record<string, unknown>;
+    }[];
+    // A mapping decision is auditable even though it is automatic: without this, the first time a
+    // customer's workspaces appear in the vendor's system would leave no trace in the SaaS record.
+    expect(events.length).toBeGreaterThan(0);
+    expect(events[0]).toMatchObject({
+      action: 'automation.identity.created',
+      outcome: 'success',
+      target_id: fixture.workspaceId,
+      metadata: { provider: 'activepieces', state: 'pending' },
+    });
+    // The external identifier is a reference another system trusts, so it stays out of the trail.
+    expect(JSON.stringify(events)).not.toContain(identity.externalUserId);
   });
 });

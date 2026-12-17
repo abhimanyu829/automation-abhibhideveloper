@@ -49,9 +49,16 @@ export interface AuditEvent {
   readonly metadata?: Readonly<Record<string, unknown>>;
 }
 
-/** Keys whose value may never reach an audit row, whatever the caller intended. */
+/**
+ * Keys whose value may never reach an audit row, whatever the caller intended.
+ *
+ * Phase 5 widened this deliberately. The Activepieces integration has to be able to *talk* about a
+ * platform/project API key, a signing key reference, and an OAuth client secret in its own reasoning,
+ * and a missing entry here would let one of them land in an append-only table the moment an audit
+ * event carried one. `api_?key` and `private_?key` are the additions (`P5-200`).
+ */
 const FORBIDDEN_METADATA_KEY =
-  /pass(word)?|secret|token|seed|recovery|otp|hash|cookie|authorization|credential/iu;
+  /pass(word)?|secret|token|seed|recovery|otp|hash|cookie|authorization|credential|api_?key|private_?key|signing_?key/iu;
 
 /** Bounds on stored metadata, so one call cannot bloat an append-only table. */
 const MAX_METADATA_KEYS = 24;

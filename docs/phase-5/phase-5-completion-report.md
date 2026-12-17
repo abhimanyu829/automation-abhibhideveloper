@@ -69,9 +69,9 @@ check `OPS-230`. Figures and the Phase 4 coverage number (238/240, `RLS-187`/`RL
 `test-results.md`, `operations-runbook.md`, `deployment-guide.md`, `known-limitations.md`,
 `phase-4-carry-over-register.md`, stage records 5.1–5.7, ADR-011, ADR-012, ADR-013.
 
-Catalogue traceability is machine-checked: `node scripts/report/phase5-test-coverage.mjs` reports **118** ids
-named by a test, **48** declared unevidenced in `catalogue-traceability.md`, **59** mentioned only in a
-document, and **0** in none of the three. The 48 are not satisfied requirements — they are requirements this
+Catalogue traceability is machine-checked: `node scripts/report/phase5-test-coverage.mjs` reports **120** ids
+named by a test, **46** declared unevidenced in `catalogue-traceability.md`, **59** mentioned only in a
+document, and **0** in none of the three. The 46 are not satisfied requirements — they are requirements this
 deployment does not evidence, listed so that nobody reads the count of tests as the count of met criteria.
 
 ## 4. Refusals that were verified, not assumed

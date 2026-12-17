@@ -70,6 +70,13 @@ AssertionError: expected 202 to be 429
 
 All three repairs were verified by re-running `pnpm test:repo` → 72/72.
 
+Two audit controls were found missing and added while closing catalogue gaps, rather than being relabelled:
+
+| Gap | Control |
+| --- | --- |
+| no audit event when a member is first mapped into the vendor's project (P5-196) | `ensureIdentity` writes a detached `automation.identity.created` event with the provider and state, never the external identifier |
+| the audit key filter did not match an API-key-shaped key (P5-200) | the filter gained `api_?key`, `private_?key`, and `signing_?key` |
+
 ## 5. Reproducing the real-instance evidence
 
 | Command | Purpose | Result here |
@@ -91,8 +98,8 @@ Machine-checked counts (`node scripts/report/phase5-test-coverage.mjs`):
 
 | Bucket | Count |
 | --- | --- |
-| a test title names the id | 118 |
-| declared unevidenced with a reason | 48 |
+| a test title names the id | 120 |
+| declared unevidenced with a reason | 46 |
 | mentioned in a document only (a claim, not evidence) | 59 |
 | in none of the three (drift) | 0 |
 

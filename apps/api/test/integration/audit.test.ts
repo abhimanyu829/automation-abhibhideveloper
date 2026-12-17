@@ -116,7 +116,7 @@ describe('audit events (P4-AUD)', () => {
     }
   });
 
-  it('P4-AUD-193 credential-shaped metadata is redacted before it is stored', async () => {
+  it('P4-AUD-193/P5-200 credential-shaped metadata is redacted before it is stored', async () => {
     const client = await database.connect();
     try {
       const stored = await withTransaction(client, { userId, tenantId }, async (tx) => {
@@ -125,12 +125,18 @@ describe('audit events (P4-AUD)', () => {
           outcome: 'denied',
           actorId: userId,
           tenantId,
-          // A careless caller: every one of these must be neutralised.
+          // A careless caller: every one of these must be neutralised. Phase 5 added the key-shaped
+          // values, because an integration that reasons about API and signing keys must not be able to
+          // persist one through an audit event.
           metadata: {
             password: 'hunter2-correct-horse',
             session_token: 'abc123',
             mfa_seed: 'JBSWY3DPEHPK3PXP',
             recovery_code: 'abcd-efgh-jkmn',
+            api_key: 'ap_live_not_a_real_key',
+            apikey: 'ap_live_not_a_real_key_either',
+            signing_key: '-----BEGIN PRIVATE KEY-----placeholder',
+            private_key: '-----BEGIN PRIVATE KEY-----placeholder',
             nested: { token: 'deep' },
             ok: true,
           },
@@ -146,11 +152,17 @@ describe('audit events (P4-AUD)', () => {
       expect(serialized).not.toContain('hunter2');
       expect(serialized).not.toContain('JBSWY3DPEHPK3PXP');
       expect(serialized).not.toContain('abcd-efgh-jkmn');
+      expect(serialized).not.toContain('ap_live_not_a_real_key');
+      expect(serialized).not.toContain('BEGIN PRIVATE KEY');
       expect(stored).toMatchObject({
         password: '[redacted]',
         session_token: '[redacted]',
         mfa_seed: '[redacted]',
         recovery_code: '[redacted]',
+        api_key: '[redacted]',
+        apikey: '[redacted]',
+        signing_key: '[redacted]',
+        private_key: '[redacted]',
         nested: '[omitted]',
         ok: true,
       });

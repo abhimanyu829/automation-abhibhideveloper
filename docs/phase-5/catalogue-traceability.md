@@ -31,7 +31,7 @@ map before classification: an id declared here can never read as documented-as-m
 Ids that *are* behaviourally tested but were not cited in a title have been cited (33 of them) rather than
 listed here, so this list is now the residue that genuinely has no test.
 
-## 3. Classification of the 48 unevidenced ids
+## 3. Classification of the 46 unevidenced ids
 
 ### 3.1 Vendor-side facts no test in this repository can assert (15)
 
@@ -64,19 +64,26 @@ behind it.
 
 Owner: product + commercial (licence), then infrastructure (public embed origin).
 
-### 3.4 Deliberately not implemented (7)
+### 3.4 Deliberately not implemented (6)
 
 | Ids | Reason |
 | --- | --- |
 | `P5-136`, `P5-138` | no create-flow or delete-flow route exists — both are vendor writes this edition cannot serve, and a route that exists only to refuse is a promise with an HTTP verb |
 | `P5-151` | run summaries carry no step payloads by contract, so there is nothing to sanitise; adding payloads would need a data-handling decision |
-| `P5-196` | identity/binding changes are not audited yet — a real gap, not a decision |
 | `P5-197` | no destructive workflow operation exists, so there is no audit event to assert |
 | `P5-053` | the binding carries no Activepieces *instance* identity, so "mapping to another instance" is not expressible; fixing it is a schema change with an ADR |
-| `P5-200` | `sanitizeMetadata` redacts password/token/seed/recovery-shaped keys, and its own test asserts those; no test yet asserts that an `api_key`-shaped key is kept out of an audit row — a real gap |
+| `P5-059` | no billing-only role exists in the catalogue; it belongs to Phase 8 |
 
-Owner: Phase 5 author, next round. The two real gaps (`P5-196`, `P5-200`) are the ones worth closing first,
-because both are audit controls and this phase's whole argument rests on the audit trail.
+Owner: Phase 5 author, next round. Two former entries have been **closed with controls rather than
+reclassified**:
+
+| Closed | Control | Test |
+| --- | --- | --- |
+| `P5-196` (map changes are audited) | `AutomationIdentityService.ensureIdentity` now writes a detached `automation.identity.created` event carrying the provider and state, never the external identifier | `P5-196` in `automation-external-identities.test.ts` |
+| `P5-200` (no API key in the audit trail) | the audit key filter now also matches `api_key`, `apikey`, `private_key`, and `signing_key` | `P4-AUD-193/P5-200` in `audit.test.ts` |
+
+`P5-200` was a genuinely missing redaction pattern, not a missing test: the filter did not match an
+`api_key`-shaped key at all, so widening it was the fix and the test is the proof.
 
 ### 3.5 Whole-suite gates, verified by execution rather than by a title (7)
 
@@ -91,9 +98,9 @@ documented exception rather than a clean pass:
 | `P5-213` | Phase 4 runtime suite re-run with `verify-api-image` reporting `ready` (`OPS-230`) |
 | `P5-214` | load baseline: 100 users / 10 tenants, `failures: []`, connections bounded at 10 |
 
-### 3.6 Not covered, no owner assigned yet (4)
+### 3.6 Not covered, no owner assigned yet (3)
 
-`P5-059` (no billing-only role exists in the catalogue — it belongs to Phase 8), `P5-222` (no test unwinds
+`P5-222` (no test unwinds
 an enabled configuration back to disabled), `P5-224` (nothing rebuilds the Activepieces side of the
 integration from a clean checkout; `P1-DOC-003` reproduces only the SaaS side), `P5-225` (the commands are
 documented and were run, but no test asserts that every documented command is executable).
@@ -109,14 +116,25 @@ uncovered is a fact to report, not a build break.
 
 | Bucket | Count |
 | --- | --- |
-| referenced by a test (`P5-001`…`P5-225`) | **118** |
-| declared unevidenced in this register | **48** |
+| referenced by a test (`P5-001`…`P5-225`) | **120** |
+| declared unevidenced in this register | **46** |
 | mentioned in a phase document, no test | **59** |
 | in none of the three (drift) | **0** |
 
-`118 + 48 + 59 = 225`. The first number is the only one that reads as evidence. The second is the honest
-residue: 15 vendor facts, 7 licence-gated, 8 needing a real browser, 7 deliberate, 7 whole-suite gates,
-4 unassigned.
+`120 + 46 + 59 = 225`. The first number is the only one that reads as evidence. The second is the honest
+residue: 15 vendor facts, 7 licence-gated, 8 needing a real browser, 6 deliberate, 7 whole-suite gates,
+3 unassigned.
+
+## 5a. Gaps closed by adding a control, not a test
+
+Two entries left this register because the control they described did not exist:
+
+| Id | Control added | Test |
+| --- | --- | --- |
+| `P5-196` | `ensureIdentity` writes a detached `automation.identity.created` audit event (provider and state only) when it creates a mapping — the first time a customer appears in the vendor's system is now in the record | `P5-196` in `automation-external-identities.test.ts` |
+| `P5-200` | the audit key filter gained `api_?key`, `private_?key`, and `signing_?key`: it previously did not match an API-key-shaped key at all | `P4-AUD-193/P5-200` in `audit.test.ts` |
+
+Rewriting a title would have moved a number without changing behaviour. Both of these needed code.
 
 ## 6. How the 33 citations were added
 
