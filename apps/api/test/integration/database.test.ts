@@ -166,13 +166,19 @@ describe('seed hygiene (P1-DB)', () => {
     // is drift detection, so the expected inventory is maintained here explicitly.
     //
     //   Phase 1 — platform_metadata, and the migration ledger itself.
-    //   Phase 4 — identity, tenancy, authorization and audit (migrations 0002-0004).
+    //   Phase 4 — identity, tenancy, authorization and audit (migrations 0002-0004), plus the
+    //             automation-binding contract (0005-0007).
+    //   Phase 5 — the external identity mapping (0008) and embedding signing-key metadata (0009).
     //
-    // No Activepieces table is ever listed: that system owns its own database (APB-231).
+    // No Activepieces table is ever listed: that system owns its own database (APB-231). The two
+    // Phase 5 additions were reviewed against that rule: neither mirrors a vendor table, and the
+    // signing-key table holds a secret *reference*, never key material.
     expect(names).toEqual([
       'audit_events',
       'auth_sessions',
       'automation_environment_bindings',
+      'automation_external_identities',
+      'automation_signing_keys',
       'email_verification_tokens',
       'invitations',
       'mfa_recovery_codes',

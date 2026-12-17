@@ -47,10 +47,15 @@ rendering as execution proof.
   `automation_external_identities` through the **same** composite foreign key to `workspaces(id,
   tenant_id)` and the same FORCE RLS pattern; migration `0009` added platform-scoped signing-key
   metadata with no tenant data.
-- No earlier-phase guard was weakened. One guard (`APB-234`) failed during Stage 5.1 because a *code
-  comment* contained the exact phrase its scanner forbids; the comment was reworded and the guard was
-  left untouched. That decision is recorded in
-  `docs/phase-5/phase-5-stage-5.2-client-hardening.md`.
+- No earlier-phase guard was weakened. Two earlier-phase guards were touched, both deliberately and
+  both in the direction of completeness:
+  - `APB-234` failed during Stage 5.1 because a *code comment* contained the exact phrase its scanner
+    forbids; the comment was reworded and the guard was left untouched (recorded in
+    `docs/phase-5/phase-5-stage-5.2-client-hardening.md`);
+  - `P1-DB-004` (the schema drift guard) failed during Stage 5.4 because it asserts an exact table
+    inventory. The inventory was extended with the two new tables and a comment naming the migrations
+    that create them — extending a drift guard's allowlist is the approved path for a reviewed
+    migration; deleting or loosening the assertion would not be.
 
 ## 6. Phase 4 regression evidence carried into Phase 5
 
