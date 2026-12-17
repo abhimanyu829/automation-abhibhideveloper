@@ -201,14 +201,18 @@ async function join(
 }
 
 /** Active owners of a tenant, read as the runtime role inside a scoped transaction. */
-async function activeOwners(tenantId: string): Promise<readonly string[]> {
-  const actor = await currentAccount();
+async function activeOwnersAs(tenantId: string, userId: string): Promise<readonly string[]> {
   const rows = await harness.sql<{ user_id: string }>(
     "select user_id from tenant_memberships where tenant_id = $1 and role_id = 'tenant_owner' and status = 'active'",
     [tenantId],
-    { userId: actor.id, tenantId },
+    { userId, tenantId },
   );
   return rows.map((row) => row.user_id);
+}
+
+async function activeOwners(tenantId: string): Promise<readonly string[]> {
+  const actor = await currentAccount();
+  return await activeOwnersAs(tenantId, actor.id);
 }
 
 async function roleOf(tenantId: string, userId: string): Promise<string | null> {
@@ -335,8 +339,33 @@ describe('ownership transfer (TEN/RBAC/AUD/SEC)', () => {
     expect(await roleOf(tenantId, actor.id)).toBe('tenant_owner');
   });
 
-  it('AUD-194 the transfer is audited with correct tenant scope and no secrets', async () => {
-    const tenantId = await freshTenant('Transfer six');
+  it('OPS-229 a removal racing a transfer still leaves exactly one owner', async () => {
+    const tenantId = await freshTenant('Transfer seven');
+    const heir = await join(tenantId, 'ops229-heir', 'tenant_member');
+    const actor = await currentAccount();
+
+    // The owner hands the tenant over and removes themselves at the same instant. Whichever
+    // order the database serializes them in, the tenant must end with exactly one owner — the
+    // recipient — and must never be committed without an owner.
+    const results = await Promise.allSettled([
+      actor.client.post(`/tenants/${tenantId}/ownership/transfer`, {
+        userId: heir.id,
+        password: TEST_PASSWORD,
+      }),
+      actor.client.del(`/tenants/${tenantId}/members/${actor.id}`),
+    ]);
+    const statuses = results.map((result) =>
+      result.status === 'fulfilled' ? result.value.status : 0,
+    );
+    // Neither request may fail in a way that hides a broken invariant.
+    expect(statuses.filter((status) => status >= 500)).toHaveLength(0);
+
+    // Read as the recipient: the caller may have ended up removed, and the point of the case is
+    // what the tenant looks like afterwards, not what the caller can still see.
+    expect(await activeOwnersAs(tenantId, heir.id)).toEqual([heir.id]);
+  });
+
+  it('AUD-194 the transfer is audited with correct tenant scope and no secrets', async () => {    const tenantId = await freshTenant('Transfer six');
     const heir = await join(tenantId, 'aud194-heir', 'tenant_member');
     const actor = await currentAccount();
     expectStatus(

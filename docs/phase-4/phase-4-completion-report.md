@@ -8,12 +8,12 @@ change, tenants, workspaces, tenant and workspace membership, a central permissi
 catalogue, invitation-based onboarding, database row-level security with transaction-local
 tenant context, structured audit events, and a minimal web UI that calls the real API.
 
-Four executed suites back this report: API integration 259/259 across 17 files, API unit
+Four executed suites back this report: API integration 260/260 across 17 files, API unit
 330/330 across 23 files, web 71/71 across 8 files, and a root typecheck that emitted no
-diagnostics. 190 of the 240 required catalogue scenarios have a test that names them.
+diagnostics. 191 of the 240 required catalogue scenarios have a test that names them.
 
 Phase 4 is **not** complete. Two acceptance gates fail. Invitations are implemented and
-routed but only nine of their twenty scenarios are tested, and 50 catalogue
+routed but only nine of their twenty scenarios are tested, and 49 catalogue
 scenarios are unexecuted. Details are in section 17 and in `phase-4-test-results.md`.
 
 The most consequential finding of the phase was not a missing feature. It was that the
@@ -38,7 +38,7 @@ the fix is guarded by a test which was verified in both directions.
 - Gate E — Platform staff separation: holds.
 - Gate F — Operations and audit: holds, with `AUD-200` (audit-write failure behaviour)
   unexecuted.
-- Gate G — Test evidence: **fails**. 50 of 240 catalogue scenarios have no executed test.
+- Gate G — Test evidence: **fails**. 49 of 240 catalogue scenarios have no executed test.
 - Gate H — Activepieces boundary: holds. No Phase 5 work has started and automation
   bindings are restricted to `unassigned` / `not_provisioned`.
 
@@ -330,7 +330,7 @@ Residual findings, all recorded rather than closed:
 
 ## 17. Test catalogue results
 
-Measured: 190 of 240 catalogue scenarios have a test that names them; 50 do not. Per-ID
+Measured: 191 of 240 catalogue scenarios have a test that names them; 49 do not. Per-ID
 status, reason, release-blocking verdict, remediation and owning module for every
 non-passing scenario are in `phase-4-test-results.md`, generated from the coverage matrix.
 
@@ -351,7 +351,7 @@ By category:
 | Tenant context and RLS (RLS) | 15 | 20 |
 | Audit and platform staff separation (AUD) | 9 | 10 |
 | Application and API security (SEC) | 4 | 20 |
-| Resilience, concurrency, migration (OPS) | 0 | 10 |
+| Resilience, concurrency, migration (OPS) | 1 | 10 |
 | Activepieces boundary and licensing guard (APB) | 3 | 10 |
 
 The four largest gaps, each release blocking:
@@ -414,7 +414,7 @@ per request, which is the most likely first bottleneck under load.
 Release blocking:
 
 1. Fourteen invitation scenarios unexecuted (Gate C).
-3. 50 catalogue scenarios unexecuted (Gate G).
+3. 49 catalogue scenarios unexecuted (Gate G).
 
 Owner-side blockers — none of which may be worked around by fabrication:
 
@@ -452,10 +452,10 @@ To continue:
    `phase-4-test-results.md` and `phase-4-known-issues.md` first.
 2. Bring up the stack and confirm the baseline still holds before changing anything:
    `cd apps/api && pnpm --silent vitest run --config vitest.integration.config.ts` should
-   report `Tests 259 passed (259)` over 17 files, and the unit config 330 over 23 files.
+   report `Tests 260 passed (260)` over 17 files, and the unit config 330 over 23 files.
 3. Close Gate C by covering the fourteen remaining invitation scenarios (INV-133, 134, 138,
    139, 141, 142, 145, 146, 148, 149, 150), then OPS-229: a removal racing a transfer
-   (TEN-109 already covers transfer racing transfer).
+   (TEN-109 covers transfer racing transfer; OPS-229 covers removal racing transfer).
 4. Close the RLS and audit gaps: RLS-183, 184, 187, 188, 189 and AUD-200.
 5. Close the SEC matrix and the OPS migration matrix.
 6. Re-run all suites, regenerate `phase-4-test-results.md` with

@@ -6,8 +6,8 @@ the pass/fail evidence for a given run is in `phase-4-test-results.md`, which re
 command and its output for that run.
 
 - Catalogue size: 240 scenarios
-- Referenced by at least one test: 190
-- Not referenced: 50
+- Referenced by at least one test: 191
+- Not referenced: 49
 
 ## Summary by category
 
@@ -26,7 +26,7 @@ command and its output for that run.
 | Tenant context and RLS | 15 | 20 | RLS-183, RLS-184, RLS-187, RLS-188, RLS-189 |
 | Audit and platform staff separation | 9 | 10 | AUD-200 |
 | Application and API security | 4 | 20 | SEC-201, SEC-202, SEC-203, SEC-204, SEC-205, SEC-208, SEC-209, SEC-210, SEC-211, SEC-212, SEC-214, SEC-215, SEC-216, SEC-217, SEC-218, SEC-220 |
-| Resilience, concurrency, migration | 0 | 10 | OPS-221, OPS-222, OPS-223, OPS-224, OPS-225, OPS-226, OPS-227, OPS-228, OPS-229, OPS-230 |
+| Resilience, concurrency, migration | 1 | 10 | OPS-221, OPS-222, OPS-223, OPS-224, OPS-225, OPS-226, OPS-227, OPS-228, OPS-230 |
 | Activepieces boundary and licensing guard | 3 | 10 | APB-231, APB-232, APB-233, APB-234, APB-235, APB-239, APB-240 |
 
 ## Per-ID evidence
@@ -328,7 +328,7 @@ command and its output for that run.
 | OPS-226 | **NOT COVERED** |
 | OPS-227 | **NOT COVERED** |
 | OPS-228 | **NOT COVERED** |
-| OPS-229 | **NOT COVERED** |
+| OPS-229 | OPS-229 a removal racing a transfer still leaves exactly one owner (apps/api/test/integration/ownership-transfer.test.ts) |
 | OPS-230 | **NOT COVERED** |
 
 ### Activepieces boundary and licensing guard
