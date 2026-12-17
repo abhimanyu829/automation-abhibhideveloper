@@ -6,8 +6,8 @@ the pass/fail evidence for a given run is in `phase-4-test-results.md`, which re
 command and its output for that run.
 
 - Catalogue size: 240 scenarios
-- Referenced by at least one test: 237
-- Not referenced: 3
+- Referenced by at least one test: 238
+- Not referenced: 2
 
 ## Summary by category
 
@@ -26,7 +26,7 @@ command and its output for that run.
 | Tenant context and RLS | 18 | 20 | RLS-187, RLS-188 |
 | Audit and platform staff separation | 10 | 10 | — |
 | Application and API security | 20 | 20 | — |
-| Resilience, concurrency, migration | 9 | 10 | OPS-228 |
+| Resilience, concurrency, migration | 10 | 10 | — |
 | Activepieces boundary and licensing guard | 10 | 10 | — |
 
 ## Per-ID evidence
@@ -327,7 +327,7 @@ command and its output for that run.
 | OPS-225 | OPS-225 a database outage during tenant creation leaves no partial tenant, owner or workspace (apps/api/test/integration/authorization-outage.test.ts) |
 | OPS-226 | OPS-226 an instance that cannot reach Redis refuses to start instead of serving unprotected (apps/api/test/integration/cache-outage.test.ts)<br>OPS-226 no bucket is allowed while the store reports unavailable (apps/api/test/integration/cache-outage.test.ts) |
 | OPS-227 | OPS-227 the outage leaves invite and verify state accurate and retryable (apps/api/test/integration/mail-outage.test.ts) |
-| OPS-228 | **NOT COVERED** |
+| OPS-228 | OPS-228 concurrent acceptance from two sessions of one user creates one membership and refuses the replay (apps/api/test/integration/invitations-lifecycle.test.ts) |
 | OPS-229 | OPS-229 a removal racing a transfer still leaves exactly one owner (apps/api/test/integration/ownership-transfer.test.ts) |
 | OPS-230 | OPS-230 the documented image builds, carries no credential and boots ready (apps/api/test/integration/container-rebuild.test.ts) |
 

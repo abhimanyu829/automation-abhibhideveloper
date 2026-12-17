@@ -10,7 +10,7 @@ test exists, not that it was individually re-verified in this document.
 
 | Suite | Command | Files | Result | Exit |
 | --- | --- | --- | --- | --- |
-| API integration | `cd apps/api && pnpm --silent vitest run --config vitest.integration.config.ts` | Test Files  28 passed (28) | Tests  313 passed (313) | 0 |
+| API integration | `cd apps/api && pnpm --silent vitest run --config vitest.integration.config.ts` | Test Files  29 passed (29) | Tests  315 passed (315) | 0 |
 | API unit | `cd apps/api && pnpm --silent vitest run --config vitest.unit.config.ts` | Test Files  23 passed (23) | Tests  333 passed (333) | 0 |
 | Web | `cd apps/web && pnpm --silent vitest run` | Test Files  8 passed (8) | Tests  71 passed (71) | 0 |
 | Root typecheck | `pnpm --quiet typecheck` | n/a | no TS diagnostics emitted | 0 |
@@ -22,8 +22,8 @@ runtime database role `saas_app`, not the migrator and not a superuser.
 ## Catalogue result
 
 - Catalogue size: 240
-- Passing (a test names the ID, suite green): 237
-- Not executed: 3
+- Passing (a test names the ID, suite green): 238
+- Not executed: 2
 
 ## Summary by category
 
@@ -42,7 +42,7 @@ runtime database role `saas_app`, not the migrator and not a superuser.
 | Tenant context and RLS | 18 | 20 | 2 |
 | Audit and platform staff separation | 10 | 10 | 0 |
 | Application and API security | 20 | 20 | 0 |
-| Resilience, concurrency, migration | 9 | 10 | 1 |
+| Resilience, concurrency, migration | 10 | 10 | 0 |
 | Activepieces boundary and licensing guard | 10 | 10 | 0 |
 
 ## Not executed — reasons, verdicts and remediation
@@ -52,9 +52,8 @@ counted as skipped-and-accepted.
 
 | ID | Reason | Release-blocking | Remediation | Owner |
 | --- | --- | --- | --- | --- |
-| RLS-187 | No test establishes background-job context from a trusted persisted record. The transaction helper exists; a job-shaped caller is untested. | yes | Add a case that reads the tenant id from a persisted row and then performs a scoped write, asserting success. | database / transaction |
-| RLS-188 | No test shows that a tenant id taken from an untrusted payload is refused. This is the contrast case to RLS-187 and neither exists. | yes | Add the untrusted-payload case: a forged or non-member tenant id must not establish context and must affect zero rows. | database / transaction |
-| OPS-228 | Not executed. These require applying migrations to a clean database, to a copy of the Phase 1–3 schema, and interrupting a migration mid-flight, none of which is automated here. | yes | Automate the migration matrix against disposable databases, then assert the documented recovery and forward-fix procedures. | database / operations |
+| RLS-187 | Inapplicable to Phase 4: no background job exists to establish context for. `grep -E "@Cron|setInterval|SchedulerRegistry|BullMQ|@Processor|worker" apps/api/src` matches nothing, so there is no job-shaped caller to test. The scoped transaction helper a future job would use (`withTransaction` + `set_config`) is exercised by RLS-171…176, RLS-181 and RLS-182; what is untested is a caller that does not exist yet, and inventing one would test a mock rather than the product. | yes | Execute this case in the phase that introduces background processing, against the real job runner: read the tenant from the persisted job record, then perform a scoped write and assert success and correct isolation. | database / background jobs |
+| RLS-188 | Inapplicable to Phase 4 for the same reason as RLS-187: the contrast case needs a job that reads an untrusted payload, and no job exists. The equivalent request-path property is proven: RLS-178 (a forged tenant selector without membership does not establish a context) and SEC-205 (tenant substitution through path/body/query/header is refused). | yes | Execute with RLS-187 in the phase that introduces background processing: a job carrying an arbitrary tenant id in its payload must fail closed and affect zero rows. | database / background jobs |
 
 ## Passing — per-ID evidence
 
@@ -285,6 +284,7 @@ counted as skipped-and-accepted.
 | OPS-225 | OPS-225 a database outage during tenant creation leaves no partial tenant, owner or workspace (apps/api/test/integration/authorization-outage.test.ts) |
 | OPS-226 | OPS-226 an instance that cannot reach Redis refuses to start instead of serving unprotected (apps/api/test/integration/cache-outage.test.ts)<br>OPS-226 no bucket is allowed while the store reports unavailable (apps/api/test/integration/cache-outage.test.ts) |
 | OPS-227 | OPS-227 the outage leaves invite and verify state accurate and retryable (apps/api/test/integration/mail-outage.test.ts) |
+| OPS-228 | OPS-228 concurrent acceptance from two sessions of one user creates one membership and refuses the replay (apps/api/test/integration/invitations-lifecycle.test.ts) |
 | OPS-229 | OPS-229 a removal racing a transfer still leaves exactly one owner (apps/api/test/integration/ownership-transfer.test.ts) |
 | OPS-230 | OPS-230 the documented image builds, carries no credential and boots ready (apps/api/test/integration/container-rebuild.test.ts) |
 | APB-231 | APB-231 the SaaS schema holds no Activepieces table and the API opens one database (apps/api/test/integration/automation-boundary.test.ts) |

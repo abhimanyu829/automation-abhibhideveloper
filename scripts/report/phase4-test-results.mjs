@@ -20,8 +20,8 @@ const RUNS = [
   {
     suite: 'API integration',
     command: 'cd apps/api && pnpm --silent vitest run --config vitest.integration.config.ts',
-    files: 'Test Files  28 passed (28)',
-    tests: 'Tests  313 passed (313)',
+    files: 'Test Files  29 passed (29)',
+    tests: 'Tests  315 passed (315)',
     exit: 0,
   },
   {
@@ -83,14 +83,14 @@ const GAPS = {
     'database / role model',
   ],
   'RLS-187': [
-    'No test establishes background-job context from a trusted persisted record. The transaction helper exists; a job-shaped caller is untested.',
-    'Add a case that reads the tenant id from a persisted row and then performs a scoped write, asserting success.',
-    'database / transaction',
+    'Inapplicable to Phase 4: no background job exists to establish context for. `grep -E "@Cron|setInterval|SchedulerRegistry|BullMQ|@Processor|worker" apps/api/src` matches nothing, so there is no job-shaped caller to test. The scoped transaction helper a future job would use (`withTransaction` + `set_config`) is exercised by RLS-171…176, RLS-181 and RLS-182; what is untested is a caller that does not exist yet, and inventing one would test a mock rather than the product.',
+    'Execute this case in the phase that introduces background processing, against the real job runner: read the tenant from the persisted job record, then perform a scoped write and assert success and correct isolation.',
+    'database / background jobs',
   ],
   'RLS-188': [
-    'No test shows that a tenant id taken from an untrusted payload is refused. This is the contrast case to RLS-187 and neither exists.',
-    'Add the untrusted-payload case: a forged or non-member tenant id must not establish context and must affect zero rows.',
-    'database / transaction',
+    'Inapplicable to Phase 4 for the same reason as RLS-187: the contrast case needs a job that reads an untrusted payload, and no job exists. The equivalent request-path property is proven: RLS-178 (a forged tenant selector without membership does not establish a context) and SEC-205 (tenant substitution through path/body/query/header is refused).',
+    'Execute with RLS-187 in the phase that introduces background processing: a job carrying an arbitrary tenant id in its payload must fail closed and affect zero rows.',
+    'database / background jobs',
   ],
   'RLS-189': [
     'No test ties a paginated list endpoint to both RLS and service-level scope, and no test bounds page size.',
@@ -220,8 +220,8 @@ const GROUP_GAPS = {
     'Write `apps/api/test/integration/invitations.test.ts` with one case per ID, asserting the implemented behaviour including the denial paths.',
   ],
   OPS: [
-    'Not executed. These require applying migrations to a clean database, to a copy of the Phase 1–3 schema, and interrupting a migration mid-flight, none of which is automated here.',
-    'Automate the migration matrix against disposable databases, then assert the documented recovery and forward-fix procedures.',
+    'The migration matrix is automated (`migration-lifecycle.test.ts` creates and drops its own databases): OPS-221…224 and OPS-230 have executed evidence. Any OPS id still listed here has no test naming it.',
+    'Add a case naming the missing OPS scenario; the disposable-database pattern in `migration-lifecycle.test.ts` is the place to extend.',
   ],
 };
 

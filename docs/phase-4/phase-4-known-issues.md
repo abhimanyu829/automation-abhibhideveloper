@@ -184,3 +184,35 @@ is `smtp` — `SEC-215`/`SEC-216` and the mail blocker in this report are the sa
 again from a container.
 
 **Owner:** platform operations.
+## Correction to earlier entries — tenancy code and evidence (round 45)
+
+Two rows in the register above were accurate when they were written and are no longer true of
+the repository. They are corrected here rather than deleted, so the record shows what changed.
+
+**`P4-KI-32` (workspace contracts ahead of the engine) — superseded.** The row states that
+`apps/api/src/tenancy/tenant.service.ts` implements no workspace operation beyond tenant
+bootstrap and that "no workspace service exists at all". Both are now false: the tenancy module
+contains `workspace.service.ts` (735 lines) and `workspace.controller.ts` (302 lines) behind
+`@Controller('tenants/:tenantId/workspaces')`, serving create, list, read, update, archive,
+restore, member list, member add and member update at the paths the published contracts
+describe. The contract is therefore backed, not ahead of the engine. Verified by route
+inspection and by `apps/api/test/integration/load-baseline.test.ts`, which creates tenants over
+HTTP and reads `/api/v1/tenants/:tenantId/workspaces` for 100 requests.
+
+**`P4-KI-34` (tenancy untested) — superseded in substance.** The row's literal claim ("no test
+imports from `apps/api/src/tenancy/`") is still true, and it was the wrong question: the tenancy
+layer is exercised over HTTP rather than by importing its services. Route-level coverage now
+exists in `tenancy.test.ts` (127 route references), `ownership-transfer.test.ts` (12),
+`invitations-lifecycle.test.ts` (35), `api-security.test.ts` (38), `rls-pagination.test.ts` (7),
+`load-baseline.test.ts` (5) and `http-hardening.test.ts` (2). The invariants the row called
+unverified — tenant lifecycle, last-owner protection, slug collision handling, automation-binding
+state — have catalogue entries with executed evidence (see `phase-4-test-results.md`), with the
+two exceptions already recorded in the completion report: `RLS-187` and `RLS-188` describe a
+background-job path that Phase 4 does not contain.
+
+**Consequence:** neither row contributes to the Phase 4 status. The status remains governed by
+`OPS-228`, `RLS-187` and `RLS-188`, as recorded in the completion report, and by the
+owner-held external blockers (no git remote for the CI workflow, no mail provider credentials,
+no staging domain/DNS/TLS, no alert destination).
+
+**Owner:** documentation owner.

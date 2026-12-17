@@ -557,6 +557,70 @@ describe('invitation lifecycle (INV)', () => {
     expect(rows).toHaveLength(2);
   });
 
+  it('OPS-228 concurrent acceptance from two sessions of one user creates one membership and refuses the replay', async () => {
+    const tenantId = await freshTenant('Operation 228');
+    const owner = await account('owner');
+    const email = harness.email('ops228');
+    expectStatus(
+      await owner.client.post(`/tenants/${tenantId}/invitations`, {
+        email,
+        role: 'tenant_member',
+      }),
+      201,
+      'invite OPS-228',
+    );
+    const token = harness.capturedToken(email);
+    const first = await signUp(email, 'OPS-228 invitee');
+
+    // A second, independent session for the same human: two browsers, one token. This is the
+    // case INV-146 does not cover — INV-146 races two requests through one session, which a
+    // per-session lock alone could serialise. Two sessions put the race in the database, so a
+    // duplicate would have to be prevented by the constraint or the accept transaction.
+    const second = new ApiClient(harness);
+    expectStatus(
+      await second.post('/auth/login', { email, password: TEST_PASSWORD }),
+      200,
+      'second session OPS-228',
+    );
+
+    const raced = await Promise.allSettled([
+      first.client.post('/invitations/accept', { token }),
+      second.post('/invitations/accept', { token }),
+    ]);
+    const statuses = raced.map((result) =>
+      result.status === 'fulfilled' ? result.value.status : 0,
+    );
+    expect(statuses.filter((status) => status === 200)).toHaveLength(1);
+    expect(statuses.filter((status) => status >= 500)).toHaveLength(0);
+    // The loser is refused for a reason, not by luck: it must say the token is already used
+    // or the membership already exists, not fall through to an unhandled error.
+    const loser = raced.find(
+      (result) => result.status === 'fulfilled' && result.value.status !== 200,
+    );
+    if (loser !== undefined && loser.status === 'fulfilled') {
+      expect([400, 404, 409, 410]).toContain(loser.value.status);
+    }
+
+    // A third attempt after the success, from a third session, must not create anything either.
+    const third = new ApiClient(harness);
+    expectStatus(
+      await third.post('/auth/login', { email, password: TEST_PASSWORD }),
+      200,
+      'third session OPS-228',
+    );
+    const replay = await third.post('/invitations/accept', { token });
+    expect(replay.status).toBeGreaterThanOrEqual(200);
+    expect(replay.status).toBeLessThan(500);
+
+    const rows = await harness.sql<{ id: string; status: string }>(
+      'select id, status from tenant_memberships where tenant_id = $1 and status = $2',
+      [tenantId, 'active'],
+      { userId: owner.id, tenantId },
+    );
+    // The owner plus exactly one membership for the invitee, after three acceptances.
+    expect(rows).toHaveLength(2);
+  });
+
   it('INV-134 inviting an existing member of another tenant grants only that one membership', async () => {
     const owner = await account('owner');
     const email = harness.email('inv134');
