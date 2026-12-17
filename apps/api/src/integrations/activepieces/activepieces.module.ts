@@ -6,6 +6,12 @@ import {
   parseActivepiecesEnvironment,
   type ActivepiecesConfig,
 } from './activepieces.config';
+import {
+  ACTIVEPIECES_SIGNING_KEY_RESOLVER,
+  ActivepiecesEmbedSessionService,
+  createDefaultSigningKeyResolver,
+} from './activepieces.embed-session.service';
+import { AutomationSigningKeyStore } from './activepieces.signing-keys';
 
 /**
  * Injection tokens for the integration boundary.
@@ -52,7 +58,21 @@ export function buildActivepiecesConfig(
           licenceConfirmed: resolved.licenceConfirmed,
         }),
     },
+    AutomationSigningKeyStore,
+    {
+      provide: ACTIVEPIECES_SIGNING_KEY_RESOLVER,
+      // A deployment binds its secret-manager resolver by overriding this token; the default reads
+      // environment-variable references only, and refuses any reference that is not one.
+      useFactory: createDefaultSigningKeyResolver,
+    },
+    ActivepiecesEmbedSessionService,
   ],
-  exports: [ACTIVEPIECES_CONFIG, ACTIVEPIECES_ADAPTER],
+  exports: [
+    ACTIVEPIECES_CONFIG,
+    ACTIVEPIECES_ADAPTER,
+    AutomationSigningKeyStore,
+    ACTIVEPIECES_SIGNING_KEY_RESOLVER,
+    ActivepiecesEmbedSessionService,
+  ],
 })
 export class ActivepiecesModule {}

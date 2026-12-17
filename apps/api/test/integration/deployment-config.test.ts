@@ -107,6 +107,7 @@ describe('documented deployment configuration (OPS-230)', () => {
       '0006',
       '0007',
       '0008',
+      '0009',
     ]);
 
     // And the recorded set is exactly the files that ship, so "migrated" means "by the

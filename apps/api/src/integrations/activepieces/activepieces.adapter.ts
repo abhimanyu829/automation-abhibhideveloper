@@ -206,19 +206,38 @@ export class ActivepiecesAdapter {
   }
 
   /**
+   * Refuses unless a capability is `AVAILABLE`, and returns its registry entry when it is.
+   *
+   * Public because a capability can gate work the adapter does not itself perform — the embed-token
+   * service signs a JWT and never touches the network, yet it must refuse exactly when the adapter
+   * would. Routing that decision through the same function keeps one gate, not two.
+   */
+  requireCapability(id: CapabilityId, correlationId: string | null = null): CapabilityEntry {
+    this.assertAvailable(id, correlationId);
+    const entry = capabilityMap(this.capabilities())[id];
+    if (entry === undefined) {
+      // Unreachable for a member of `CAPABILITY_IDS`; explicit so callers get a value, not undefined.
+      throw new ActivepiecesError('ACTIVEPIECES_CAPABILITY_UNAVAILABLE', 'capability is not defined.', {
+        correlationId,
+      });
+    }
+    return entry;
+  }
+
+  /**
    * Refuses a call whose capability is not `AVAILABLE`.
    *
    * The error code distinguishes licence from infrastructure from configuration, because those have
    * three different owners and three different fixes (§13).
    */
-  private assertAvailable(id: CapabilityId): void {
+  private assertAvailable(id: CapabilityId, correlationId: string | null = null): void {
     const entry = capabilityMap(this.capabilities())[id];
     const refusal = refusalFor(entry);
     if (refusal === null) return;
     // A refusal is recorded before any network call, so the two failure families stay countable and
     // separate: a licence denial is not a vendor outage.
     this.metrics?.recordRefusal(id, refusal as ActivepiecesErrorCode);
-    throw new ActivepiecesError(refusal === 'PHASE3_INGRESS_NOT_READY' ? 'PHASE3_INGRESS_NOT_READY' : refusal === 'ACTIVEPIECES_FEATURE_NOT_LICENSED' ? 'ACTIVEPIECES_FEATURE_NOT_LICENSED' : 'ACTIVEPIECES_CAPABILITY_UNAVAILABLE', entry?.detail ?? `${HEALTH_TIMEOUT_SAFE_PATH} capability is unavailable.`);
+    throw new ActivepiecesError(refusal === 'PHASE3_INGRESS_NOT_READY' ? 'PHASE3_INGRESS_NOT_READY' : refusal === 'ACTIVEPIECES_FEATURE_NOT_LICENSED' ? 'ACTIVEPIECES_FEATURE_NOT_LICENSED' : 'ACTIVEPIECES_CAPABILITY_UNAVAILABLE', entry?.detail ?? `${HEALTH_TIMEOUT_SAFE_PATH} capability is unavailable.`, { correlationId });
   }
 }
 

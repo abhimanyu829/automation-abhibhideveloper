@@ -135,6 +135,7 @@ describe('Activepieces adapter — real instance', () => {
       'probe',
       'readFlags',
       'readFlagsQuietly',
+      'requireCapability',
       'snapshot',
     ]);
     for (const forbidden of ['request', 'get', 'post', 'fetch', 'proxy', 'forward']) {
