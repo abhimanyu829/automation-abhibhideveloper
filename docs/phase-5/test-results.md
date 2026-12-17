@@ -86,3 +86,15 @@ See `test-plan.md` §3 for the section map. Summary: sections A–D, F (loader/r
 I (mapping), J, K are satisfied by tests that exist and pass. Sections that describe vendor behaviour —
 token exchange, live iframe, execution, OAuth, connections, alerts — are `BLOCKED` with a named owner,
 and no test claims otherwise.
+
+Machine-checked counts (`node scripts/report/phase5-test-coverage.mjs`):
+
+| Bucket | Count |
+| --- | --- |
+| a test title names the id | 85 |
+| declared unevidenced with a reason | 81 |
+| mentioned in a document only (a claim, not evidence) | 59 |
+| in none of the three (drift) | 0 |
+
+The register that supplies the second number is `catalogue-traceability.md`; the script exits non-zero if
+an id drops out of all three lists, so a requirement cannot quietly lose its evidence.
