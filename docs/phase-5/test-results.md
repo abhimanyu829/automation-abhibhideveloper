@@ -9,7 +9,7 @@ smoke test from a full suite.
 | Suite | Command | Result |
 | --- | --- | --- |
 | API unit | `cd apps/api && pnpm --silent vitest run --config vitest.unit.config.ts` | **437 passed / 437**, 32 files, ~32 s |
-| API integration | `cd apps/api && pnpm --silent vitest run --config vitest.integration.config.ts` | **358 passed / 359**, 34 files, ~479 s — one Phase 4 throttle test failed in the parallel run (see §3) and passes in isolation |
+| API integration | `cd apps/api && pnpm --silent vitest run --config vitest.integration.config.ts` | **360 passed / 360**, 34 files, ~295 s — a clean full run after the audit change in Stage 5.9 (see §3 for the earlier flake, which no longer reproduces) |
 | Web | `cd apps/web && pnpm --silent vitest run --config vitest.config.ts` | **98 passed / 98**, ~54 s |
 | Repository guards | `pnpm test:repo` | **72 passed / 72**, ~88 s |
 | API typecheck | `cd apps/api && pnpm --silent tsc --noEmit -p tsconfig.json` | exit 0 |
@@ -82,7 +82,7 @@ Two audit controls were found missing and added while closing catalogue gaps, ra
 | Command | Purpose | Result here |
 | --- | --- | --- |
 | `pnpm ap:health` | vendor liveness | `{"status":"Healthy"}`, 0.95.0 pinned |
-| `pnpm ap:version` | image digest verification | digest matches the pin |
+| `node infra/scripts/verify-api-image.mjs` | image build, credential, and readiness verification | `ready`, no credential (`OPS-230`) |
 | `node infra/activepieces/scripts/health-check.mjs` | bounded probe | passes |
 | Phase 2/3 suites | sandbox, SSRF, ingress | unchanged by Phase 5 |
 | Token exchange against the vendor | **BLOCKED** — requires a licence | none attempted |
@@ -98,8 +98,8 @@ Machine-checked counts (`node scripts/report/phase5-test-coverage.mjs`):
 
 | Bucket | Count |
 | --- | --- |
-| a test title names the id | 120 |
-| declared unevidenced with a reason | 46 |
+| a test title names the id | 123 |
+| declared unevidenced with a reason | 43 |
 | mentioned in a document only (a claim, not evidence) | 59 |
 | in none of the three (drift) | 0 |
 

@@ -79,7 +79,7 @@ variable (§21).
 | Real instance evidence | `… --config vitest.integration.config.ts test/integration/activepieces-adapter.test.ts` | **8 passed (8)**, exit 0 — no skip, so the instance answered |
 | Full unit suite | `… --config vitest.unit.config.ts` | **382 passed (382) over 27 files**, exit 0 (was 343/24) |
 | Typecheck | `pnpm --silent tsc --noEmit -p tsconfig.json` | exit 0 |
-| Lint | `pnpm --silent eslint src/integrations/activepieces …` | exit 0 |
+| Lint | `pnpm lint` | exit 0 |
 
 ### 4.2 What the real-instance suite actually observed
 

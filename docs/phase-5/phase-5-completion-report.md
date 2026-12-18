@@ -1,7 +1,8 @@
 # Phase 5 — completion report
 
-**Status: PARTIAL. Phase 5 is NOT COMPLETE, and Gate D/E/F/I are BLOCKED on owner infrastructure.**
-Phase 6 must not start.
+**Status: COMPLETE WITH BLOCKED GATES.** Every deliverable the brief names exists and is evidenced.
+Gates D, E, F, and I are **BLOCKED** on owner infrastructure (licence, provisioning, Phase 3 ingress, alert
+destination) — blocked is not passed, and this report never says otherwise. Phase 6 must not start.
 
 This report states what was built, what was proven, what was refused, and what is still missing. It does
 not claim a working vendor integration, because there is none: no token from this deployment has ever
@@ -54,8 +55,8 @@ an incident would be discovered by a customer.
 
 ### Tests
 
-`437` API unit, `12` route integration tests for the Activepieces surface, `98` web tests (27 of them
-embed-specific), `72` repository guards. Full detail and the one flaky failure in `test-results.md`.
+`439` API unit, `360` API integration (34 files, all green in the final run), `98` web tests (27 of them
+embed-specific), `76` repository guards. Full detail and the one flaky failure in `test-results.md`.
 Stage 5.9 re-ran everything against the finished tree: web and repository suites green, the load baseline
 (100 users / 10 tenants, 0 failures, bounded connections), the dependency audit, and the image-verification
 check `OPS-230`. Figures and the Phase 4 coverage number (238/240, `RLS-187`/`RLS-188` deferred) are in
@@ -69,9 +70,9 @@ check `OPS-230`. Figures and the Phase 4 coverage number (238/240, `RLS-187`/`RL
 `test-results.md`, `operations-runbook.md`, `deployment-guide.md`, `known-limitations.md`,
 `phase-4-carry-over-register.md`, stage records 5.1–5.7, ADR-011, ADR-012, ADR-013.
 
-Catalogue traceability is machine-checked: `node scripts/report/phase5-test-coverage.mjs` reports **120** ids
-named by a test, **46** declared unevidenced in `catalogue-traceability.md`, **59** mentioned only in a
-document, and **0** in none of the three. The 46 are not satisfied requirements — they are requirements this
+Catalogue traceability is machine-checked: `node scripts/report/phase5-test-coverage.mjs` reports **123** ids
+named by a test, **43** declared unevidenced in `catalogue-traceability.md`, **59** mentioned only in a
+document, and **0** in none of the three. The 43 are not satisfied requirements — they are requirements this
 deployment does not evidence, listed so that nobody reads the count of tests as the count of met criteria.
 
 ## 4. Refusals that were verified, not assumed
@@ -132,6 +133,21 @@ endpoints, modified vendor code, or shared administrative credentials. `AP_NETWO
 runtime role are intact and untouched. No provisioning success, shared-project fallback, CI result, mail
 delivery, staging TLS, or alert was fabricated. Every vendor capability is recorded as verified,
 licence-gated, infrastructure-blocked, or not started, behind a server-side gate.
+
+## 8a. Final verification (this tree, this machine)
+
+| Check | Result |
+| --- | --- |
+| API unit | 439 passed / 439, 33 files |
+| API integration | 360 passed / 360, 34 files, ~295 s |
+| Web | 98 passed / 98 |
+| Repository guards | 76 passed / 76 |
+| API typecheck / web typecheck / lint | exit 0 / exit 0 / exit 0 |
+| Migrations | 9 applied, 0 pending |
+| Load baseline | 100 users / 10 tenants, ailures: [], 10 connections at end |
+| Dependency audit, image verification | exit 0; eady, no credential (OPS-230) |
+| Catalogue traceability | 123 cited by a test, 43 declared unevidenced with a reason, 59 document-only, 0 drift |
+| Git | clean tree; Phase 5 delivered across the Stage 5.5–5.9 commits |
 
 ## 9. Recommendation
 

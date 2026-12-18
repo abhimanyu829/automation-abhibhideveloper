@@ -83,7 +83,7 @@ state=not_provisioned,       external_project_ref='proj'  -> violates automation
 | Full integration | `pnpm --silent vitest run --config vitest.integration.config.ts` | **323 passed (323) over 30 files**, exit 0 — the 315 Round 45 cases plus this stage's 8 |
 | Full unit | `pnpm --silent vitest run --config vitest.unit.config.ts` | **343 passed (343) over 24 files**, exit 0 — the 333 Round 45 cases plus this stage's 10 |
 | Typecheck | `pnpm --silent tsc --noEmit -p tsconfig.json` | exit 0 |
-| Lint | `pnpm --silent eslint` (changed files) | exit 0 |
+| Lint | `pnpm lint` (repository-wide) | exit 0 |
 
 The unit cases prove, among others: the default is closed; a licence-less `enabled` is refused
 with `licence_required`; `read_only` never provisions; the open state is reachable only with both

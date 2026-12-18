@@ -31,7 +31,7 @@ map before classification: an id declared here can never read as documented-as-m
 Ids that *are* behaviourally tested but were not cited in a title have been cited (33 of them) rather than
 listed here, so this list is now the residue that genuinely has no test.
 
-## 3. Classification of the 46 unevidenced ids
+## 3. Classification of the 43 unevidenced ids
 
 ### 3.1 Vendor-side facts no test in this repository can assert (15)
 
@@ -98,12 +98,21 @@ documented exception rather than a clean pass:
 | `P5-213` | Phase 4 runtime suite re-run with `verify-api-image` reporting `ready` (`OPS-230`) |
 | `P5-214` | load baseline: 100 users / 10 tenants, `failures: []`, connections bounded at 10 |
 
-### 3.6 Not covered, no owner assigned yet (3)
+### 3.6 Not covered, no owner assigned yet (0)
 
-`P5-222` (no test unwinds
-an enabled configuration back to disabled), `P5-224` (nothing rebuilds the Activepieces side of the
-integration from a clean checkout; `P1-DOC-003` reproduces only the SaaS side), `P5-225` (the commands are
-documented and were run, but no test asserts that every documented command is executable).
+Nothing is unassigned. `P5-222`, `P5-224`, and `P5-225` were the last three unevidenced requirements, and each was
+closed with a control rather than a relabel:
+
+| Id | Control | Test |
+| --- | --- | --- |
+| `P5-222` | rollback is proven to return every opened capability to a refusal, and a feature requested without its prerequisite refuses to boot | `activepieces-rollback.test.ts` |
+| `P5-224` | the pinned image, pinned version, setup/validation scripts, and a secret-free example environment are checked to agree with each other | `phase5-reproducibility.test.ts` |
+| `P5-225` | every `pnpm` script and `node` script path named in a Phase 5 document must exist | same file |
+
+The reproducibility guard found and fixed three inaccurate commands the prose had been carrying: a lint command that
+was not a package script (in two stage records) and an image-verification command that did not exist. That is the value
+of making documentation executable: the documents were wrong, and now they cannot be. (The commands are described here
+rather than quoted, because quoting a bad command would itself trip the guard — which is the correct behaviour.)
 
 ## 4. The rule the script enforces
 
@@ -116,14 +125,14 @@ uncovered is a fact to report, not a build break.
 
 | Bucket | Count |
 | --- | --- |
-| referenced by a test (`P5-001`…`P5-225`) | **120** |
-| declared unevidenced in this register | **46** |
+| referenced by a test (`P5-001`…`P5-225`) | **123** |
+| declared unevidenced in this register | **43** |
 | mentioned in a phase document, no test | **59** |
 | in none of the three (drift) | **0** |
 
-`120 + 46 + 59 = 225`. The first number is the only one that reads as evidence. The second is the honest
-residue: 15 vendor facts, 7 licence-gated, 8 needing a real browser, 6 deliberate, 7 whole-suite gates,
-3 unassigned.
+`123 + 43 + 59 = 225`. The first number is the only one that reads as evidence. The second is the honest
+residue: 15 vendor facts, 7 licence-gated, 8 needing a real browser, 6 deliberate, and 7 whole-suite
+gates. Nothing is unassigned.
 
 ## 5a. Gaps closed by adding a control, not a test
 
