@@ -28,6 +28,7 @@ const PRIMARY_LINKS: readonly { readonly href: string; readonly label: string }[
   { href: '/tenants', label: 'Organizations' },
   { href: '/marketplace', label: 'Marketplace' },
   { href: '/admin/templates', label: 'Templates (staff)' },
+  { href: '/admin/ai', label: 'AI (staff)' },
 ];
 
 /**

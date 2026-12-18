@@ -1,0 +1,51 @@
+# LiteLLM Proxy configuration.
+#
+# The only job of this file is to declare *where* a model alias points. Everything that decides *whether*
+# a request may run — workspace, model allow-list, rate limit, budget, cost accounting — lives in the SaaS
+# API and its database. Keeping those decisions out of this file is what makes the platform, not the
+# gateway, the authority.
+
+model_list:
+  # Each `model_name` here is the UPSTREAM identifier the API sends as `model`, taken from
+  # `ai_model_catalog.upstream_model`. It is never the customer-facing alias: an alias is a platform
+  # concept (`ai_model_catalog.alias`) and is resolved before the gateway is called, so a customer never
+  # learns which provider serves a request unless an administrator chooses to show it.
+  - model_name: openai/gpt-4o-mini
+    litellm_params:
+      model: openai/gpt-4o-mini
+      # Read from this container's environment. The SaaS provider row references the *name*, never the
+      # value: `credential_reference = 'env:OPENAI_API_KEY'`.
+      api_key: os.environ/OPENAI_API_KEY
+
+  - model_name: anthropic/claude-3-5-haiku
+    litellm_params:
+      model: anthropic/claude-3-5-haiku-latest
+      api_key: os.environ/ANTHROPIC_API_KEY
+
+litellm_settings:
+  # No fallbacks, no retries across providers, no caching. Phase 7 records exactly one upstream attempt
+  # per request so the ledger's latency and cost are the truth about what happened. Adding fallbacks here
+  # would silently turn one metered request into two.
+  num_retries: 0
+  # Never log prompt or completion content. The ledger stores counts only, and the gateway must not be
+  # the place where customer content leaks into a log aggregator.
+  turn_off_message_logging: true
+  drop_params: true
+
+general_settings:
+  # Only the API holds this key. There are no per-tenant virtual keys: a customer credential is a
+  # `ai_access_keys` row verified by the SaaS API, so revoking it takes effect on the next request
+  # without touching this container.
+  master_key: os.environ/LITELLM_MASTER_KEY
+
+router_settings:
+  # One attempt per request (see `num_retries` above).
+  routing_strategy: simple-shuffle
+  allowed_fails: 0
+
+# Explicitly absent, and deliberately so:
+#   * `cache` and `cache_params` — a cached completion would be a request the ledger charged for and the
+#     provider never served, which breaks the meaning of a per-request cost.
+#   * `virtual_keys` / `key_management` — the SaaS API is the credential authority.
+#   * `budget_durations` and spend tracking — the platform database is the ledger (Phase 10 owns a more
+#     complete one); two ledgers would disagree and neither would be authoritative.

@@ -41,13 +41,17 @@ afterAll(async () => {
 describe('documented deployment configuration (OPS-230)', () => {
   it('P4-DEPLOY-01 the compose configuration validates and carries no embedded credential', () => {
     // Validated by compose itself, from the same file the runbook names.
-    const validated = execFileSync('docker', ['compose', '-f', join(REPO_ROOT, 'compose.yaml'), 'config', '--quiet'], {
-      cwd: REPO_ROOT,
-      encoding: 'utf8',
-      timeout: 120_000,
-      stdio: 'pipe',
-      env: process.env,
-    });
+    const validated = execFileSync(
+      'docker',
+      ['compose', '-f', join(REPO_ROOT, 'compose.yaml'), 'config', '--quiet'],
+      {
+        cwd: REPO_ROOT,
+        encoding: 'utf8',
+        timeout: 120_000,
+        stdio: 'pipe',
+        env: process.env,
+      },
+    );
     expect(validated.trim()).toBe('');
 
     const compose = readFileSync(join(REPO_ROOT, 'compose.yaml'), 'utf8');
@@ -68,7 +72,11 @@ describe('documented deployment configuration (OPS-230)', () => {
     const example = readFileSync(join(REPO_ROOT, '.env.example'), 'utf8');
     const literalSecrets = example
       .split('\n')
-      .filter((line) => /^(AUTH_MFA_ENCRYPTION_KEY|DATABASE_URL|MIGRATION_DATABASE_URL|REDIS_URL|STORAGE_SECRET_ACCESS_KEY|MAIL_SMTP_PASSWORD)=/u.test(line))
+      .filter((line) =>
+        /^(AUTH_MFA_ENCRYPTION_KEY|DATABASE_URL|MIGRATION_DATABASE_URL|REDIS_URL|STORAGE_SECRET_ACCESS_KEY|MAIL_SMTP_PASSWORD)=/u.test(
+          line,
+        ),
+      )
       // An example file may carry: nothing, a word that announces itself as a placeholder, or a
       // single repeated character — the shape configuration validation refuses in production
       // (SEC-216), which is why it is safe to publish.
@@ -109,11 +117,16 @@ describe('documented deployment configuration (OPS-230)', () => {
       '0008',
       '0009',
       '0010',
+      '0011',
+      '0012',
     ]);
 
     // And the recorded set is exactly the files that ship, so "migrated" means "by the
     // documented process" rather than "whatever is in this database".
-    const onDisk = readFileSync(join(REPO_ROOT, 'apps/api/migrations/0006_audit_hardening_and_dead_permission.sql'), 'utf8');
+    const onDisk = readFileSync(
+      join(REPO_ROOT, 'apps/api/migrations/0006_audit_hardening_and_dead_permission.sql'),
+      'utf8',
+    );
     expect(onDisk.length).toBeGreaterThan(0);
 
     // Phase 5's own migration, so a deployment that reports seven versions has the capability

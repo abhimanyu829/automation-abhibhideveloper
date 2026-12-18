@@ -17,6 +17,7 @@ import { AuthorizationModule } from './authorization/authorization.module';
 import { MailModule } from './mail/mail.module';
 import { ActivepiecesModule, type ActivepiecesResolvedConfig } from './integrations/activepieces/activepieces.module';
 import { TemplatesModule } from './templates/templates.module';
+import { AiModule } from './ai/ai.module';
 import { TenancyModule } from './tenancy/tenancy.module';
 import { InvitationsModule } from './invitations/invitations.module';
 
@@ -67,6 +68,9 @@ export class AppModule {
       // Phase 6: receives the same resolved Activepieces configuration the Phase 5 boundary uses, so
       // the marketplace's deployment preflight cannot disagree with the capability registry.
       TemplatesModule.register(activepieces),
+        // Phase 7: the AI control plane and the client for the internal LLM gateway. Registered here so
+        // the admin routes and the completion route are mounted by a real server, not only by tests.
+        AiModule,
         HealthModule,
       ],
     };

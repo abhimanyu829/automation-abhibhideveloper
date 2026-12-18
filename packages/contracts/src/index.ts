@@ -97,6 +97,18 @@ export const API_ERROR_CODES = [
   'TEMPLATE_PACKAGE_TOO_LARGE',
   'TEMPLATE_VERSION_IMMUTABLE',
   'TEMPLATE_DEPLOYMENT_UNAVAILABLE',
+  // Phase 7 — AI control plane. Each code answers a question a caller must branch on: which model,
+  // whose policy, whose budget, whose gateway. Collapsing them into FORBIDDEN would make the UI
+  // unable to say anything true.
+  'AI_PROVIDER_NOT_FOUND',
+  'AI_MODEL_NOT_FOUND',
+  'AI_MODEL_NOT_ALLOWED',
+  'AI_ACCESS_DISABLED',
+  'AI_BUDGET_EXHAUSTED',
+  'AI_GATEWAY_UNAVAILABLE',
+  'AI_GATEWAY_REJECTED',
+  'AI_KEY_INVALID',
+  'AI_PRICE_UNKNOWN',
 ] as const;
 
 export type ApiErrorCode = (typeof API_ERROR_CODES)[number];
@@ -1007,7 +1019,9 @@ export const activepiecesCapabilitiesResponseSchema = z.object({
   capabilities: z.array(activepiecesCapabilityEntrySchema).max(32),
 });
 
-export type ActivepiecesCapabilitiesResponse = z.infer<typeof activepiecesCapabilitiesResponseSchema>;
+export type ActivepiecesCapabilitiesResponse = z.infer<
+  typeof activepiecesCapabilitiesResponseSchema
+>;
 
 /**
  * The workspace's automation status.
@@ -1050,7 +1064,9 @@ export const activepiecesEmbedSessionResponseSchema = z.object({
   role: z.enum(['ADMIN', 'EDITOR', 'VIEWER']),
 });
 
-export type ActivepiecesEmbedSessionResponse = z.infer<typeof activepiecesEmbedSessionResponseSchema>;
+export type ActivepiecesEmbedSessionResponse = z.infer<
+  typeof activepiecesEmbedSessionResponseSchema
+>;
 
 /**
  * Flow and run identifiers crossing the SaaS boundary.
@@ -1153,7 +1169,9 @@ export const activepiecesConnectionListResponseSchema = z.object({
   nextCursor: z.string().max(256).nullable(),
 });
 
-export type ActivepiecesConnectionListResponse = z.infer<typeof activepiecesConnectionListResponseSchema>;
+export type ActivepiecesConnectionListResponse = z.infer<
+  typeof activepiecesConnectionListResponseSchema
+>;
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Phase 6 — the automation template marketplace.
@@ -1185,7 +1203,11 @@ export const TEMPLATE_VALIDATION_STATUSES = [
 export type TemplateValidationStatus = (typeof TEMPLATE_VALIDATION_STATUSES)[number];
 
 /** Whether the workflow payload has been checked against a real Activepieces export. */
-export const TEMPLATE_WORKFLOW_FORMAT_STATUSES = ['verified', 'unverified', 'incompatible'] as const;
+export const TEMPLATE_WORKFLOW_FORMAT_STATUSES = [
+  'verified',
+  'unverified',
+  'incompatible',
+] as const;
 export type TemplateWorkflowFormatStatus = (typeof TEMPLATE_WORKFLOW_FORMAT_STATUSES)[number];
 
 /** Display metadata only. Nothing here grants an entitlement; Phase 8 owns billing. */
@@ -1271,9 +1293,7 @@ export const updateTemplateRequestSchema = z
 export type UpdateTemplateRequest = z.infer<typeof updateTemplateRequestSchema>;
 
 /** Publishing names the version explicitly; there is no implicit "latest". */
-export const publishTemplateRequestSchema = z
-  .object({ versionId: z.string().uuid() })
-  .strict();
+export const publishTemplateRequestSchema = z.object({ versionId: z.string().uuid() }).strict();
 
 export type PublishTemplateRequest = z.infer<typeof publishTemplateRequestSchema>;
 
@@ -1566,10 +1586,25 @@ export type TemplateManifest = z.infer<typeof templateManifestSchema>;
 export const TEMPLATE_MANIFEST_FILE_NAME = 'manifest.json';
 
 /** Extensions a package may contain anywhere. Executables are absent by construction. */
-export const TEMPLATE_PACKAGE_ALLOWED_EXTENSIONS = ['.json', '.md', '.txt', '.png', '.jpg', '.jpeg', '.webp'] as const;
+export const TEMPLATE_PACKAGE_ALLOWED_EXTENSIONS = [
+  '.json',
+  '.md',
+  '.txt',
+  '.png',
+  '.jpg',
+  '.jpeg',
+  '.webp',
+] as const;
 
 /** Extensions permitted under `assets/` only, and never at the package root. */
-export const TEMPLATE_PACKAGE_ASSET_EXTENSIONS = ['.png', '.jpg', '.jpeg', '.webp', '.md', '.txt'] as const;
+export const TEMPLATE_PACKAGE_ASSET_EXTENSIONS = [
+  '.png',
+  '.jpg',
+  '.jpeg',
+  '.webp',
+  '.md',
+  '.txt',
+] as const;
 
 /**
  * Extensions refused with a named reason.
@@ -1579,8 +1614,415 @@ export const TEMPLATE_PACKAGE_ASSET_EXTENSIONS = ['.png', '.jpg', '.jpeg', '.web
  * and an administrator guessing.
  */
 export const TEMPLATE_PACKAGE_FORBIDDEN_EXTENSIONS = [
-  '.exe', '.dll', '.so', '.dylib', '.bat', '.cmd', '.com', '.scr', '.msi', '.ps1', '.psm1',
-  '.sh', '.bash', '.zsh', '.js', '.mjs', '.cjs', '.ts', '.py', '.rb', '.php', '.pl', '.jar',
-  '.class', '.wasm', '.vbs', '.wsf', '.svg', '.html', '.htm', '.hta', '.lnk', '.url', '.desktop',
-  '.apk', '.dmg', '.pkg', '.deb', '.rpm',
+  '.exe',
+  '.dll',
+  '.so',
+  '.dylib',
+  '.bat',
+  '.cmd',
+  '.com',
+  '.scr',
+  '.msi',
+  '.ps1',
+  '.psm1',
+  '.sh',
+  '.bash',
+  '.zsh',
+  '.js',
+  '.mjs',
+  '.cjs',
+  '.ts',
+  '.py',
+  '.rb',
+  '.php',
+  '.pl',
+  '.jar',
+  '.class',
+  '.wasm',
+  '.vbs',
+  '.wsf',
+  '.svg',
+  '.html',
+  '.htm',
+  '.hta',
+  '.lnk',
+  '.url',
+  '.desktop',
+  '.apk',
+  '.dmg',
+  '.pkg',
+  '.deb',
+  '.rpm',
 ] as const;
+// ─────────────────────────────────────────────────────────────────────────────
+// Phase 7 — the AI control plane.
+//
+// The contract shape mirrors the server's decision order, because that order is the security
+// property: a caller learns *which* gate refused it (model not allowed, access disabled, budget
+// exhausted, gateway down) without ever learning about another tenant, a credential, or an
+// internal address.
+// ─────────────────────────────────────────────────────────────────────────────
+
+export const AI_PROVIDER_STATUSES = ['active', 'disabled'] as const;
+export const AI_PROVIDER_VALIDATION_STATUSES = ['never', 'ok', 'failed'] as const;
+export const AI_MODEL_FEATURES = ['chat'] as const;
+export const AI_BUDGET_PERIODS = ['daily', 'monthly'] as const;
+export const AI_USAGE_STATUSES = ['success', 'provider_error', 'timeout', 'refused'] as const;
+export const AI_ACTOR_TYPES = ['user', 'service_key'] as const;
+
+export const aiProviderTypeSchema = z.string().regex(/^[a-z][a-z0-9-]{1,31}$/u);
+export const aiGatewayProviderSchema = z.string().regex(/^[a-z][a-z0-9_-]{1,31}$/u);
+export const aiModelAliasSchema = z.string().regex(/^[a-z][a-z0-9-]{1,63}$/u);
+export const aiCursorIdSchema = z.string().uuid();
+/** A pointer to where a secret lives — never the secret. `env:OPENAI_API_KEY`. */
+export const aiCredentialReferenceSchema = z.string().regex(/^env:[A-Z][A-Z0-9_]{2,63}$/u);
+export const aiCurrencySchema = z.string().regex(/^[A-Z]{3}$/u);
+
+export const createAiProviderRequestSchema = z
+  .object({
+    providerType: aiProviderTypeSchema,
+    displayName: z.string().trim().min(1).max(120),
+    gatewayProvider: aiGatewayProviderSchema,
+    credentialReference: aiCredentialReferenceSchema,
+  })
+  .strict();
+
+export const updateAiProviderRequestSchema = z
+  .object({
+    displayName: z.string().trim().min(1).max(120).optional(),
+    credentialReference: aiCredentialReferenceSchema.optional(),
+    status: z.enum(AI_PROVIDER_STATUSES).optional(),
+  })
+  .strict();
+
+export const aiProviderSummarySchema = z
+  .object({
+    id: z.string().uuid(),
+    providerType: aiProviderTypeSchema,
+    displayName: z.string().max(120),
+    gatewayProvider: aiGatewayProviderSchema,
+    credentialReference: aiCredentialReferenceSchema,
+    status: z.enum(AI_PROVIDER_STATUSES),
+    lastValidationStatus: z.enum(AI_PROVIDER_VALIDATION_STATUSES),
+    lastValidatedAt: z.string().datetime().nullable(),
+    lastValidationDetail: z.string().max(300).nullable(),
+    modelCount: z.number().int().min(0),
+    createdAt: z.string().datetime(),
+    updatedAt: z.string().datetime(),
+  })
+  .strict();
+
+export type AiProviderSummary = z.infer<typeof aiProviderSummarySchema>;
+
+export type CreateAiProviderRequest = z.infer<typeof createAiProviderRequestSchema>;
+export type UpdateAiProviderRequest = z.infer<typeof updateAiProviderRequestSchema>;
+
+export type AiProviderListResponse = z.infer<typeof aiProviderListResponseSchema>;
+
+export const aiProviderListResponseSchema = z
+  .object({
+    providers: z.array(aiProviderSummarySchema),
+    /**
+     * Whether this deployment actually has a gateway configured.
+     *
+     * It is a platform fact, not a UI nicety: an administrator needs to know that "provider saved" does
+     * not mean "a request can reach a provider" until `AI_GATEWAY_BASE_URL` and its master key exist.
+     */
+    gatewayConfigured: z.boolean(),
+  })
+  .strict();
+
+export const aiProviderConnectionTestResponseSchema = z
+  .object({
+    ok: z.boolean(),
+    status: z.enum(AI_PROVIDER_VALIDATION_STATUSES),
+    checkedAt: z.string().datetime(),
+    latencyMs: z.number().int().min(0).nullable(),
+    detail: z.string().max(300),
+  })
+  .strict();
+
+export type AiProviderConnectionTestResponse = z.infer<
+  typeof aiProviderConnectionTestResponseSchema
+>;
+
+export const createAiModelRequestSchema = z
+  .object({
+    alias: aiModelAliasSchema,
+    providerConfigId: z.string().uuid(),
+    upstreamModel: z.string().trim().min(1).max(160),
+    enabled: z.boolean().default(false),
+    features: z.array(z.enum(AI_MODEL_FEATURES)).min(1).max(4).default(['chat']),
+    maxOutputTokens: z.number().int().min(1).max(200000).nullable().default(null),
+  })
+  .strict();
+
+export const updateAiModelRequestSchema = z
+  .object({ enabled: z.boolean().optional(), alias: aiModelAliasSchema.optional() })
+  .strict();
+
+export const aiModelSummarySchema = z
+  .object({
+    id: z.string().uuid(),
+    alias: aiModelAliasSchema,
+    providerConfigId: z.string().uuid(),
+    providerType: z.string().max(32),
+    upstreamModel: z.string().max(160),
+    enabled: z.boolean(),
+    features: z.array(z.enum(AI_MODEL_FEATURES)).max(4),
+    maxOutputTokens: z.number().int().min(1).max(200000).nullable(),
+    /** The price in force for this model, or `null` when no rate has been configured. */
+    currentPrice: z
+      .object({
+        priceId: z.string().uuid(),
+        currency: aiCurrencySchema,
+        inputPerMillionMinor: z.number().int().min(0),
+        outputPerMillionMinor: z.number().int().min(0),
+        minorUnitsPerMajor: z.number().int().min(1).max(10000),
+        verified: z.boolean(),
+        effectiveFrom: z.string().datetime(),
+      })
+      .strict()
+      .nullable(),
+    createdAt: z.string().datetime(),
+    updatedAt: z.string().datetime(),
+  })
+  .strict();
+
+export type AiModelSummary = z.infer<typeof aiModelSummarySchema>;
+
+export type CreateAiModelRequest = z.infer<typeof createAiModelRequestSchema>;
+export type UpdateAiModelRequest = z.infer<typeof updateAiModelRequestSchema>;
+export type CreateAiModelPriceRequest = z.infer<typeof createAiModelPriceRequestSchema>;
+
+export type AiModelListResponse = z.infer<typeof aiModelListResponseSchema>;
+
+export const aiModelListResponseSchema = z
+  .object({ models: z.array(aiModelSummarySchema) })
+  .strict();
+
+export const createAiModelPriceRequestSchema = z
+  .object({
+    currency: aiCurrencySchema,
+    inputPerMillionMinor: z.number().int().min(0).max(10_000_000_000),
+    outputPerMillionMinor: z.number().int().min(0).max(10_000_000_000),
+    minorUnitsPerMajor: z.number().int().min(1).max(10_000).default(100),
+    verified: z.boolean().default(false),
+  })
+  .strict();
+
+/** Upsert: one policy per workspace, so the request is a full description rather than a patch. */
+export const upsertAiWorkspacePolicyRequestSchema = z
+  .object({
+    tenantId: z.string().uuid(),
+    workspaceId: z.string().uuid(),
+    enabled: z.boolean(),
+    allowedModelAliases: z.array(aiModelAliasSchema).max(50),
+    defaultModelAlias: aiModelAliasSchema.nullable().default(null),
+    requestsPerMinute: z.number().int().min(1).max(10000),
+    maxOutputTokens: z.number().int().min(1).max(200000),
+    budgetPeriod: z.enum(AI_BUDGET_PERIODS),
+    budgetLimitMinor: z.number().int().min(1).nullable().default(null),
+    budgetCurrency: aiCurrencySchema,
+  })
+  .strict();
+
+export const aiWorkspacePolicySchema = z
+  .object({
+    id: z.string().uuid(),
+    tenantId: z.string().uuid(),
+    workspaceId: z.string().uuid(),
+    enabled: z.boolean(),
+    allowedModelAliases: z.array(aiModelAliasSchema).max(50),
+    defaultModelAlias: aiModelAliasSchema.nullable(),
+    requestsPerMinute: z.number().int().min(1),
+    maxOutputTokens: z.number().int().min(1),
+    budgetPeriod: z.enum(AI_BUDGET_PERIODS),
+    budgetLimitMinor: z.number().int().min(1).nullable(),
+    budgetCurrency: aiCurrencySchema,
+    updatedAt: z.string().datetime(),
+  })
+  .strict();
+
+export type AiWorkspacePolicy = z.infer<typeof aiWorkspacePolicySchema>;
+
+export type UpsertAiWorkspacePolicyRequest = z.infer<typeof upsertAiWorkspacePolicyRequestSchema>;
+
+export type AiWorkspacePolicyListResponse = z.infer<typeof aiWorkspacePolicyListResponseSchema>;
+
+export const aiWorkspacePolicyListResponseSchema = z
+  .object({ policies: z.array(aiWorkspacePolicySchema) })
+  .strict();
+
+export const issueAiAccessKeyRequestSchema = z
+  .object({
+    tenantId: z.string().uuid(),
+    workspaceId: z.string().uuid(),
+    expiresInDays: z.number().int().min(1).max(365).nullable().default(null),
+  })
+  .strict();
+
+/** The only response that ever contains raw key material, and only once. */
+export const issuedAiAccessKeyResponseSchema = z
+  .object({
+    id: z.string().uuid(),
+    keyPrefix: z.string().max(32),
+    tenantId: z.string().uuid(),
+    workspaceId: z.string().uuid(),
+    expiresAt: z.string().datetime().nullable(),
+    createdAt: z.string().datetime(),
+    secret: z.string().min(20).max(200),
+    warning: z.literal('shown_once'),
+  })
+  .strict();
+
+export type IssuedAiAccessKeyResponse = z.infer<typeof issuedAiAccessKeyResponseSchema>;
+
+export const aiAccessKeySummarySchema = z
+  .object({
+    id: z.string().uuid(),
+    keyPrefix: z.string().max(32),
+    tenantId: z.string().uuid(),
+    workspaceId: z.string().uuid(),
+    status: z.enum(['active', 'revoked']),
+    expiresAt: z.string().datetime().nullable(),
+    createdAt: z.string().datetime(),
+    revokedAt: z.string().datetime().nullable(),
+    lastUsedAt: z.string().datetime().nullable(),
+  })
+  .strict();
+
+export type IssueAiAccessKeyRequest = z.infer<typeof issueAiAccessKeyRequestSchema>;
+
+export type AiAccessKeySummary = z.infer<typeof aiAccessKeySummarySchema>;
+export type AiAccessKeyListResponse = z.infer<typeof aiAccessKeyListResponseSchema>;
+
+export const aiAccessKeyListResponseSchema = z
+  .object({ keys: z.array(aiAccessKeySummarySchema) })
+  .strict();
+
+export const aiChatMessageSchema = z
+  .object({
+    role: z.enum(['system', 'user', 'assistant']),
+    content: z.string().max(32_000),
+  })
+  .strict();
+
+/**
+ * The one AI request a caller may send.
+ *
+ * `model` is an ALIAS from the platform catalogue — never an upstream provider model string, and never
+ * a URL. `tenantId`, `workspaceId`, and any cost or budget figure are deliberately absent: they are
+ * derived server-side from the authenticated identity, so a body cannot claim them.
+ */
+export const aiChatCompletionRequestSchema = z
+  .object({
+    model: aiModelAliasSchema,
+    messages: z.array(aiChatMessageSchema).min(1).max(100),
+    maxOutputTokens: z.number().int().min(1).max(200000).nullable().default(null),
+    temperature: z.number().min(0).max(2).nullable().default(null),
+  })
+  .strict();
+
+export type AiChatCompletionRequest = z.infer<typeof aiChatCompletionRequestSchema>;
+
+/**
+ * The HTTP body the completion route accepts.
+ *
+ * Identical to the request contract plus one optional field: the workspace a *session* caller selected.
+ * It is optional because a service key already carries its workspace binding, and a session that names
+ * none is refused rather than defaulted. Membership is verified server-side, so selecting a workspace is
+ * a request, never an authorization.
+ */
+export const aiChatCompletionHttpRequestSchema = aiChatCompletionRequestSchema
+  .extend({ workspaceId: z.string().uuid().optional() })
+  .strict();
+
+export type AiChatCompletionHttpRequest = z.infer<typeof aiChatCompletionHttpRequestSchema>;
+
+export const aiChatCompletionResponseSchema = z
+  .object({
+    id: z.string().uuid(),
+    model: aiModelAliasSchema,
+    providerType: z.string().max(32),
+    upstreamModel: z.string().max(160),
+    content: z.string(),
+    finishReason: z.string().max(64).nullable(),
+    usage: z
+      .object({
+        promptTokens: z.number().int().min(0).nullable(),
+        completionTokens: z.number().int().min(0).nullable(),
+        totalTokens: z.number().int().min(0).nullable(),
+      })
+      .strict(),
+    cost: z
+      .object({
+        amountMinor: z.number().int().min(0),
+        currency: aiCurrencySchema,
+        minorUnitsPerMajor: z.number().int().min(1).max(10000),
+        source: z.enum(['platform_rate', 'provider_reported']),
+      })
+      .strict()
+      .nullable(),
+    latencyMs: z.number().int().min(0),
+  })
+  .strict();
+
+export type AiChatCompletionResponse = z.infer<typeof aiChatCompletionResponseSchema>;
+
+export const aiUsageEventSchema = z
+  .object({
+    id: z.string().uuid(),
+    requestId: z.string().max(128),
+    tenantId: z.string().uuid(),
+    workspaceId: z.string().uuid(),
+    modelAlias: aiModelAliasSchema,
+    providerType: z.string().max(32),
+    upstreamModel: z.string().max(160),
+    promptTokens: z.number().int().min(0).nullable(),
+    completionTokens: z.number().int().min(0).nullable(),
+    totalTokens: z.number().int().min(0).nullable(),
+    latencyMs: z.number().int().min(0).nullable(),
+    status: z.enum(AI_USAGE_STATUSES),
+    errorCode: z.string().max(64).nullable(),
+    costMinor: z.number().int().min(0).nullable(),
+    costCurrency: aiCurrencySchema.nullable(),
+    createdAt: z.string().datetime(),
+  })
+  .strict();
+
+export type AiUsageEvent = z.infer<typeof aiUsageEventSchema>;
+export type AiUsageListResponse = z.infer<typeof aiUsageListResponseSchema>;
+
+export const aiUsageListResponseSchema = z
+  .object({
+    events: z.array(aiUsageEventSchema).max(200),
+    periodConsumption: z
+      .object({
+        period: z.string().max(16),
+        spentMinor: z.number().int().min(0),
+        limitMinor: z.number().int().min(1).nullable(),
+        currency: aiCurrencySchema,
+        requests: z.number().int().min(0),
+        unknownCostRequests: z.number().int().min(0),
+      })
+      .strict(),
+  })
+  .strict();
+
+export const aiWorkspaceAccessResponseSchema = z
+  .object({
+    tenantId: z.string().uuid(),
+    workspaceId: z.string().uuid(),
+    enabled: z.boolean(),
+    allowedModelAliases: z.array(aiModelAliasSchema).max(50),
+    defaultModelAlias: aiModelAliasSchema.nullable(),
+    requestsPerMinute: z.number().int().min(1),
+    maxOutputTokens: z.number().int().min(1),
+    budgetPeriod: z.enum(AI_BUDGET_PERIODS),
+    budgetLimitMinor: z.number().int().min(1).nullable(),
+    budgetCurrency: aiCurrencySchema,
+  })
+  .strict();
+
+export type AiWorkspaceAccessResponse = z.infer<typeof aiWorkspaceAccessResponseSchema>;

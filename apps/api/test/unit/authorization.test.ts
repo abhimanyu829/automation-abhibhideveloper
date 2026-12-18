@@ -163,6 +163,10 @@ const SEEDED_ROLE_GRANTS: Readonly<Record<string, readonly string[]>> = {
     'platform.templates.draft.manage',
     'platform.templates.publish',
     'platform.templates.read',
+    'platform.ai.providers.manage',
+    'platform.ai.models.manage',
+    'platform.ai.policies.manage',
+    'platform.ai.usage.read',
   ],
   platform_support_readonly: [
     'account.security.manage',
@@ -171,6 +175,7 @@ const SEEDED_ROLE_GRANTS: Readonly<Record<string, readonly string[]>> = {
     'platform.operations.read',
     'platform.tenants.read',
     'platform.templates.read',
+    'platform.ai.usage.read',
   ],
   platform_operations: [
     'account.security.manage',
@@ -178,15 +183,17 @@ const SEEDED_ROLE_GRANTS: Readonly<Record<string, readonly string[]>> = {
     'account.sessions.revoke',
     'platform.operations.read',
     'platform.templates.read',
+    'platform.ai.usage.read',
   ],
 };
 
 /**
  * The seeded permissions, in the order the migrations insert them.
  *
- * 0003 inserts 28; 0010 adds the three `platform.templates.*` keys, so the fixture has to grow with the
- * migration. This list is the independent copy the catalogue is checked against — editing it is only
- * legitimate because 0010 really did insert these keys.
+ * 0003 inserts 28; 0010 adds the three `platform.templates.*` keys and 0011 adds the four
+ * `platform.ai.*` keys, so the fixture grows with each migration. This list is the independent copy the
+ * catalogue is checked against — editing it is only legitimate because 0010 and 0011 really did insert
+ * these keys.
  */
 const SEEDED_PERMISSIONS: readonly string[] = [
   'tenant.read',
@@ -220,6 +227,10 @@ const SEEDED_PERMISSIONS: readonly string[] = [
   'platform.templates.read',
   'platform.templates.draft.manage',
   'platform.templates.publish',
+  'platform.ai.providers.manage',
+  'platform.ai.models.manage',
+  'platform.ai.policies.manage',
+  'platform.ai.usage.read',
 ];
 
 function sorted(values: Iterable<string>): string[] {
@@ -267,7 +278,7 @@ function supportStaffContext(): PlatformContext {
 describe('permission catalogue (P4-RBAC)', () => {
   it('P4-RBAC-162 (unit) the catalogue mirrors the seeded permissions exactly', () => {
     expect(sorted(PERMISSIONS)).toEqual(sorted(SEEDED_PERMISSIONS));
-    // 28 distinct keys: a duplicate would halve the meaning of one of them.
+    // 35 distinct keys: a duplicate would halve the meaning of one of them.
     expect(new Set(PERMISSIONS).size).toBe(SEEDED_PERMISSIONS.length);
     for (const permission of PERMISSIONS) {
       expect(permission).toMatch(/^[a-z][a-z0-9_.]*$/u);

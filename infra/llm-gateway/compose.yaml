@@ -1,0 +1,72 @@
+# The internal LLM gateway, as a pinned, private service.
+#
+# Why a separate process rather than a library call from the API:
+#
+#  - **Credential isolation.** Provider keys live in this container's environment. They are not in the
+#    SaaS database, not in the API's environment, and — because this service publishes no host port —
+#    not reachable from anywhere except the API's own network.
+#  - **One routing layer.** The API sends `model: <upstream-model>` and nothing else; retries, provider
+#    dialects, and provider-side rate limits stay inside the gateway.
+#  - **Replaceable.** The API's contract with this container is two HTTP calls. Swapping the gateway for
+#    another implementation is a configuration change, not a code change.
+#
+# Why this file is not evidence that the gateway runs: no container runtime was available in the build
+# environment, so this is a deployment artifact an operator runs. Until `AI_GATEWAY_BASE_URL` is set and
+# this compose file is up, the platform reports `AI_GATEWAY_UNAVAILABLE / gateway_not_configured` — an
+# honest refusal, not a silent fake.
+
+name: saas-llm-gateway
+
+services:
+  llm-gateway:
+    # Pinned to a minor version on purpose. LiteLLM moves fast and its response shapes move with it;
+    # `main-latest` would let a Tuesday-morning restart change what this platform parses.
+    #
+    # IMPORTANT: verify the digest before deploying. `docker pull` resolves the tag, and an operator
+    # should pin the resulting digest in a private registry rather than trusting a mutable tag.
+    image: ghcr.io/berriai/litellm:main-v1.55.0
+    restart: unless-stopped
+    # No `ports:` section. The gateway is reachable only from other containers on the compose network:
+    #   * a public port would expose an unauthenticated-for-all-intents proxy to the internet;
+    #   * a host port would make it reachable by anything else on the host.
+    # The API reaches it as `http://llm-gateway:4000`.
+    expose:
+      - '4000'
+    environment:
+      # The master key the API presents. Generate it with `openssl rand -hex 32` and put the SAME value
+      # in the API's AI_GATEWAY_MASTER_KEY. It is never given to a browser or a customer.
+      LITELLM_MASTER_KEY: ${LITELLM_MASTER_KEY:?LITELLM_MASTER_KEY is required}
+      # A database-backed LiteLLM would add a second source of truth for keys and spend. This deployment
+      # is stateless: the SaaS database is the only ledger (see docs/phase-7/handoff.md).
+      STORE_MODEL_IN_DB: 'False'
+      # Provider credentials. Referenced by name from `ai_provider_configs.credential_reference`
+      # (`env:OPENAI_API_KEY`), so a provider row never holds material.
+      OPENAI_API_KEY: ${OPENAI_API_KEY:-}
+      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
+    volumes:
+      - ./config.example.yaml:/app/config.yaml:ro
+    command: ['--config', '/app/config.yaml', '--port', '4000']
+    healthcheck:
+      # Liveness only: it must not spend a token. A provider round-trip is the admin screen's job, where
+      # the result is recorded on the provider row with a timestamp.
+      test: ['CMD-SHELL', 'python -c "import urllib.request;urllib.request.urlopen(\'http://127.0.0.1:4000/health/liveliness\', timeout=3)"']
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 30s
+    # Bounded resources: a runaway provider response must not take the host with it.
+    deploy:
+      resources:
+        limits:
+          cpus: '1.0'
+          memory: 512M
+    read_only: true
+    tmpfs:
+      - /tmp
+    security_opt:
+      - no-new-privileges:true
+    logging:
+      driver: json-file
+      options:
+        max-size: '10m'
+        max-file: '3'

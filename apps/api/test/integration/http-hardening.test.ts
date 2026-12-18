@@ -258,6 +258,9 @@ describe('OpenAPI document (P1-API)', () => {
       '/api/v1/invitations',
       '/api/v1/templates',
       '/api/v1/admin/templates',
+      // Phase 7 mounts the AI control plane (`admin/ai`) and the one completion surface (`ai`).
+      '/api/v1/ai',
+      '/api/v1/admin/ai',
     ];
     for (const path of paths) {
       expect(advertisedNamespaces.some((prefix) => path.startsWith(prefix))).toBe(true);

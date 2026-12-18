@@ -80,6 +80,23 @@ export interface AppConfig {
     readonly maxEntries: number;
   };
   /**
+   * Phase 7 AI gateway settings.
+   *
+   * No provider credential lives here: the gateway process holds those, and this API holds one
+   * master key to reach it. When the base URL is absent the platform reports the gateway as
+   * unconfigured instead of failing to start — a deployment without AI is a legitimate deployment.
+   */
+  readonly ai: {
+    /** Internal LiteLLM base URL, e.g. `http://llm-gateway:4000`. `null` when not deployed. */
+    readonly gatewayBaseUrl: string | null;
+    /** The gateway master key. Never logged, never returned, never accepted from a caller. */
+    readonly gatewayMasterKey: string | null;
+    /** Abort timeout for one upstream call. */
+    readonly requestTimeoutMs: number;
+    /** Hard ceiling on `max_output_tokens`, whatever a policy or a caller asks for. */
+    readonly maxOutputTokens: number;
+  };
+  /**
    * Phase 4 identity settings.
    *
    * `mfaEncryptionKey` protects TOTP seeds at rest with AES-256-GCM. It is required
@@ -479,14 +496,16 @@ function readBucketName(
  * catch. Checking by literal value rather than by a "looks weak" heuristic keeps the rule
  * objective: it can name the reason, and it cannot fire on a generated key.
  */
-const PUBLISHED_DEVELOPMENT_SECRETS: readonly { readonly description: string; readonly value: string }[] =
-  [
-    { description: 'local application database password', value: 'saas_app_local_dev_pw' },
-    { description: 'local migrator database password', value: 'saas_migrator_local_dev_pw' },
-    { description: 'local Redis password', value: 'saas_redis_local_dev_pw' },
-    { description: 'local object storage secret', value: 'saas_local_secret_dev_only' },
-    { description: 'local MFA encryption key', value: 'a'.repeat(64) },
-  ];
+const PUBLISHED_DEVELOPMENT_SECRETS: readonly {
+  readonly description: string;
+  readonly value: string;
+}[] = [
+  { description: 'local application database password', value: 'saas_app_local_dev_pw' },
+  { description: 'local migrator database password', value: 'saas_migrator_local_dev_pw' },
+  { description: 'local Redis password', value: 'saas_redis_local_dev_pw' },
+  { description: 'local object storage secret', value: 'saas_local_secret_dev_only' },
+  { description: 'local MFA encryption key', value: 'a'.repeat(64) },
+];
 
 /**
  * Refuses published development secrets in a production-like environment.
@@ -766,6 +785,36 @@ export function parseEnvironment(env: EnvSource): AppConfig {
       ? templatePackageMaxBytes
       : Math.min(templatePackageMaxBytes, storageMaxObjectBytes);
 
+  // ── AI gateway (Phase 7) ───────────────────────────────────────────────────
+  // An unset base URL is not an error: it means this deployment has no gateway, which the AI routes
+  // then report as `AI_GATEWAY_UNAVAILABLE / gateway_not_configured`. A master key without a base
+  // URL (or the reverse) is half a configuration and IS an error, because it can only ever fail at
+  // request time.
+  const aiGatewayBaseUrl =
+    readUrl(env, collector, 'AI_GATEWAY_BASE_URL', {
+      allowedProtocols: ['http', 'https'],
+    }) ?? null;
+  // Read through the same string reader as every other value, so a too-short or whitespace-only key is
+  // a startup problem rather than a request-time 401 nobody can explain.
+  const aiGatewayMasterKey =
+    readString(env, collector, 'AI_GATEWAY_MASTER_KEY', { minLength: 16, maxLength: 512 }) ?? null;
+  if ((aiGatewayBaseUrl === null) !== (aiGatewayMasterKey === null)) {
+    collector.add(
+      'AI_GATEWAY_BASE_URL',
+      'AI_GATEWAY_BASE_URL and AI_GATEWAY_MASTER_KEY must be set together, or both left unset',
+    );
+  }
+  const aiRequestTimeoutMs = readInteger(env, collector, 'AI_REQUEST_TIMEOUT_MS', {
+    defaultValue: 20000,
+    min: 1000,
+    max: 120000,
+  });
+  const aiMaxOutputTokens = readInteger(env, collector, 'AI_MAX_OUTPUT_TOKENS', {
+    defaultValue: 4096,
+    min: 1,
+    max: 200000,
+  });
+
   // ── HTTP limits ────────────────────────────────────────────────────────────
   const bodyLimit = readByteSize(env, collector, 'HTTP_BODY_LIMIT', '1mb');
   const requestTimeoutMs = readInteger(env, collector, 'HTTP_REQUEST_TIMEOUT_MS', {
@@ -841,7 +890,10 @@ export function parseEnvironment(env: EnvSource): AppConfig {
   rejectPublishedSecrets(collector, isProductionLike, [
     { variable: 'DATABASE_URL', value: rawValue(env, 'DATABASE_URL') ?? null },
     { variable: 'REDIS_URL', value: rawValue(env, 'REDIS_URL') ?? null },
-    { variable: 'STORAGE_SECRET_ACCESS_KEY', value: rawValue(env, 'STORAGE_SECRET_ACCESS_KEY') ?? null },
+    {
+      variable: 'STORAGE_SECRET_ACCESS_KEY',
+      value: rawValue(env, 'STORAGE_SECRET_ACCESS_KEY') ?? null,
+    },
     { variable: 'MAIL_SMTP_PASSWORD', value: rawValue(env, 'MAIL_SMTP_PASSWORD') ?? null },
     { variable: 'AUTH_MFA_ENCRYPTION_KEY', value: mfaEncryptionKey ?? null },
   ]);
@@ -996,15 +1048,18 @@ export function parseEnvironment(env: EnvSource): AppConfig {
     templates: {
       // Derived: see `effectiveTemplatePackageMaxBytes` — the ceiling is the smaller of the configured
       // upload limit and what one stored object may be.
-      maxPackageBytes: requireValue(
-        effectiveTemplatePackageMaxBytes,
-        'TEMPLATE_PACKAGE_MAX_BYTES',
-      ),
+      maxPackageBytes: requireValue(effectiveTemplatePackageMaxBytes, 'TEMPLATE_PACKAGE_MAX_BYTES'),
       maxUncompressedBytes: requireValue(
         templatePackageMaxUncompressedBytes,
         'TEMPLATE_PACKAGE_MAX_UNCOMPRESSED_BYTES',
       ),
       maxEntries: requireValue(templatePackageMaxEntries, 'TEMPLATE_PACKAGE_MAX_ENTRIES'),
+    },
+    ai: {
+      gatewayBaseUrl: aiGatewayBaseUrl,
+      gatewayMasterKey: aiGatewayMasterKey,
+      requestTimeoutMs: requireValue(aiRequestTimeoutMs, 'AI_REQUEST_TIMEOUT_MS'),
+      maxOutputTokens: requireValue(aiMaxOutputTokens, 'AI_MAX_OUTPUT_TOKENS'),
     },
     auth: {
       sessionCookieName: requireValue(sessionCookieName, 'AUTH_SESSION_COOKIE_NAME'),

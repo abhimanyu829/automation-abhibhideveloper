@@ -106,53 +106,61 @@ describe('migration state (P1-DB)', () => {
     expect(bootstrap?.value).toBe('phase-1');
   });
 
-  it('P1-DB-006 re-running the migration command is safe and applies nothing', { timeout: 120_000 }, () => {
-    const apiRoot = path.resolve(__dirname, '../..');
-    const output = execFileSync(
-      'node',
-      ['node_modules/tsx/dist/cli.mjs', 'src/database/cli/migrate.ts', 'up'],
-      {
-        cwd: apiRoot,
-        encoding: 'utf8',
-        timeout: 60_000,
-        env: process.env,
-      },
-    );
-
-    expect(output).toContain('No pending migrations');
-    expect(output).not.toContain('Applied 0001');
-  });
-
-  it('P1-DB-007 a failing migration is reported with actionable, non-secret output', { timeout: 120_000 }, async () => {
-    const apiRoot = path.resolve(__dirname, '../..');
-    let stderr = '';
-    let exitCode = 0;
-
-    try {
-      execFileSync(
+  it(
+    'P1-DB-006 re-running the migration command is safe and applies nothing',
+    { timeout: 120_000 },
+    () => {
+      const apiRoot = path.resolve(__dirname, '../..');
+      const output = execFileSync(
         'node',
-        ['node_modules/tsx/dist/cli.mjs', 'src/database/cli/migrate.ts', 'status'],
+        ['node_modules/tsx/dist/cli.mjs', 'src/database/cli/migrate.ts', 'up'],
         {
           cwd: apiRoot,
           encoding: 'utf8',
           timeout: 60_000,
-          env: {
-            ...process.env,
-            MIGRATION_DATABASE_URL: 'postgres://saas_migrator:wrong@127.0.0.1:55832/saas',
-          },
-          stdio: 'pipe',
+          env: process.env,
         },
       );
-    } catch (error) {
-      const failure = error as { status?: number; stderr?: string; stdout?: string };
-      exitCode = failure.status ?? 1;
-      stderr = `${failure.stderr ?? ''}${failure.stdout ?? ''}`;
-    }
 
-    expect(exitCode).not.toBe(0);
-    expect(stderr).not.toContain('wrong');
-    expect(stderr.toLowerCase()).toMatch(/fail|error|denied|auth/);
-  });
+      expect(output).toContain('No pending migrations');
+      expect(output).not.toContain('Applied 0001');
+    },
+  );
+
+  it(
+    'P1-DB-007 a failing migration is reported with actionable, non-secret output',
+    { timeout: 120_000 },
+    async () => {
+      const apiRoot = path.resolve(__dirname, '../..');
+      let stderr = '';
+      let exitCode = 0;
+
+      try {
+        execFileSync(
+          'node',
+          ['node_modules/tsx/dist/cli.mjs', 'src/database/cli/migrate.ts', 'status'],
+          {
+            cwd: apiRoot,
+            encoding: 'utf8',
+            timeout: 60_000,
+            env: {
+              ...process.env,
+              MIGRATION_DATABASE_URL: 'postgres://saas_migrator:wrong@127.0.0.1:55832/saas',
+            },
+            stdio: 'pipe',
+          },
+        );
+      } catch (error) {
+        const failure = error as { status?: number; stderr?: string; stdout?: string };
+        exitCode = failure.status ?? 1;
+        stderr = `${failure.stderr ?? ''}${failure.stdout ?? ''}`;
+      }
+
+      expect(exitCode).not.toBe(0);
+      expect(stderr).not.toContain('wrong');
+      expect(stderr.toLowerCase()).toMatch(/fail|error|denied|auth/);
+    },
+  );
 });
 
 describe('seed hygiene (P1-DB)', () => {
@@ -173,7 +181,19 @@ describe('seed hygiene (P1-DB)', () => {
     // No Activepieces table is ever listed: that system owns its own database (APB-231). The two
     // Phase 5 additions were reviewed against that rule: neither mirrors a vendor table, and the
     // signing-key table holds a secret *reference*, never key material.
+    //
+    //   Phase 7 -- the AI control plane (0011): provider and model catalogue, price history, per-workspace
+    //             policy, workspace access keys, budget reservations and the usage ledger. Seven tables,
+    //             all platform-owned; none mirrors a vendor table, and a provider row holds a credential
+    //             *reference* (`env:OPENAI_API_KEY`), never key material.
     expect(names).toEqual([
+      'ai_access_keys',
+      'ai_budget_reservations',
+      'ai_model_catalog',
+      'ai_model_prices',
+      'ai_provider_configs',
+      'ai_usage_events',
+      'ai_workspace_policies',
       'audit_events',
       'auth_sessions',
       'automation_environment_bindings',

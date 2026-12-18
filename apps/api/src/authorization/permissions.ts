@@ -75,6 +75,13 @@ const CATALOGUE = {
     'platform.templates.read',
     'platform.templates.draft.manage',
     'platform.templates.publish',
+    // Phase 7 â€” the AI control plane. Provider credentials, the model catalogue, and per-workspace
+    // policy are platform decisions: a tenant administrator cannot widen its own model access or budget.
+    // Migration 0011 seeds these four keys and the same role grants.
+    'platform.ai.providers.manage',
+    'platform.ai.models.manage',
+    'platform.ai.policies.manage',
+    'platform.ai.usage.read',
   ],
 } as const satisfies Readonly<Record<PermissionScope, readonly string[]>>;
 
@@ -244,6 +251,10 @@ const PLATFORM_ROLE_PERMISSIONS = {
     'platform.templates.read',
     'platform.templates.draft.manage',
     'platform.templates.publish',
+    'platform.ai.providers.manage',
+    'platform.ai.models.manage',
+    'platform.ai.policies.manage',
+    'platform.ai.usage.read',
     'account.security.manage',
     'account.sessions.read',
     'account.sessions.revoke',
@@ -255,6 +266,9 @@ const PLATFORM_ROLE_PERMISSIONS = {
     // hold neither draft nor publish authority, so reading support questions cannot change what a
     // customer sees.
     'platform.templates.read',
+    // Support may read AI usage to answer a billing question, and nothing more: it cannot change a
+    // provider, a price, a policy, or a key.
+    'platform.ai.usage.read',
     'account.security.manage',
     'account.sessions.read',
     'account.sessions.revoke',
@@ -262,6 +276,7 @@ const PLATFORM_ROLE_PERMISSIONS = {
   platform_operations: [
     'platform.operations.read',
     'platform.templates.read',
+    'platform.ai.usage.read',
     'account.security.manage',
     'account.sessions.read',
     'account.sessions.revoke',

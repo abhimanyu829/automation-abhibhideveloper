@@ -68,11 +68,11 @@ values from an approved secret store — see `docs/architecture/environment-matr
 
 ### Template packages (Phase 6)
 
-| Variable | Required | Default | Notes |
-| --- | --- | --- | --- |
-| `TEMPLATE_PACKAGE_MAX_BYTES` | no | `5242880` (5 MiB) | Upload-body limit for `POST /api/v1/admin/templates/:id/versions`. The effective limit is the smaller of this value and `STORAGE_MAX_OBJECT_BYTES`, because the validated archive is stored whole. |
-| `TEMPLATE_PACKAGE_MAX_UNCOMPRESSED_BYTES` | no | `26214400` (25 MiB) | Total uncompressed size the in-memory reader will accept. Must be ≥ `TEMPLATE_PACKAGE_MAX_BYTES`. |
-| `TEMPLATE_PACKAGE_MAX_ENTRIES` | no | `200` | Maximum archive entry count. |
+| Variable                                  | Required | Default             | Notes                                                                                                                                                                                              |
+| ----------------------------------------- | -------- | ------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `TEMPLATE_PACKAGE_MAX_BYTES`              | no       | `5242880` (5 MiB)   | Upload-body limit for `POST /api/v1/admin/templates/:id/versions`. The effective limit is the smaller of this value and `STORAGE_MAX_OBJECT_BYTES`, because the validated archive is stored whole. |
+| `TEMPLATE_PACKAGE_MAX_UNCOMPRESSED_BYTES` | no       | `26214400` (25 MiB) | Total uncompressed size the in-memory reader will accept. Must be ≥ `TEMPLATE_PACKAGE_MAX_BYTES`.                                                                                                  |
+| `TEMPLATE_PACKAGE_MAX_ENTRIES`            | no       | `200`               | Maximum archive entry count.                                                                                                                                                                       |
 
 ## HTTP limits
 
@@ -96,23 +96,23 @@ The session cookie carries an opaque 256-bit secret; the database stores only a 
 it, so a database dump cannot be replayed as a live session. Settings below tune that
 mechanism and the protection around it.
 
-| Variable                                   | Required            | Default                                       | Description                                                                                                                                                           |
-| ------------------------------------------ | ------------------- | --------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `AUTH_SESSION_COOKIE_NAME`                 | no                  | `saas_session`                                | Name of the session cookie. `HttpOnly`, `SameSite=Lax`, and `Secure` where the API is served over https.                                                              |
-| `AUTH_CSRF_COOKIE_NAME`                    | no                  | `saas_csrf`                                   | Name of the double-submit CSRF cookie. It is readable by script by design; it is not a credential on its own.                                                         |
-| `AUTH_SESSION_COOKIE_SECURE`               | no                  | `true` in staging/production, `false` locally | Marks the cookie `Secure`. The parser refuses the mismatched combination of `true` with a plain-`http` `API_PUBLIC_BASE_URL`, which would break every login silently. |
-| `AUTH_SESSION_IDLE_TIMEOUT_MINUTES`        | no                  | `60`                                          | Idle timeout. Each authenticated request slides this window forward, up to the absolute limit.                                                                        |
-| `AUTH_SESSION_ABSOLUTE_TIMEOUT_HOURS`      | no                  | `720` (30 days)                               | Hard ceiling on a session's life, regardless of activity.                                                                                                             |
-| `AUTH_MFA_ENCRYPTION_KEY`                  | **yes, everywhere** | none                                          | Exactly 64 hex characters (a 32-byte AES-256-GCM key) protecting TOTP seeds at rest. There is no default: a built-in key would be indistinguishable from a real one.  |
-| `AUTH_MFA_ENCRYPTION_KEY_ID`               | no                  | `v1`                                          | Identifier stored beside each sealed seed, so a rotation can decrypt old rows while writing new ones.                                                                 |
-| `AUTH_TOTP_ISSUER`                         | no                  | `SERVICE_NAME`                                | Issuer shown in the authenticator app.                                                                                                                                |
-| `AUTH_EMAIL_LINK_BASE_URL`                 | in staging/prod     | first `WEB_ALLOWED_ORIGINS` entry             | Base URL for verification, reset and invitation links. Must point at the browser application, never at the API.                                                       |
-| `AUTH_LOGIN_RATE_LIMIT_ATTEMPTS`           | no                  | `10`                                          | Failed logins allowed per email+IP inside the window before the attempt is refused. Distributed through Redis.                                                        |
-| `AUTH_LOGIN_RATE_LIMIT_WINDOW_SECONDS`     | no                  | `300`                                         | Window for the login limit.                                                                                                                                           |
-| `AUTH_SENSITIVE_RATE_LIMIT_ATTEMPTS`       | no                  | `5`                                           | Limit for token-bearing and step-up operations: verification resend, password reset, MFA verification, invitation acceptance.                                         |
-| `AUTH_SENSITIVE_RATE_LIMIT_WINDOW_SECONDS` | no                  | `900`                                         | Window for the sensitive-operation limit.                                                                                                                             |
+| Variable                                   | Required            | Default                                       | Description                                                                                                                                                                                                   |
+| ------------------------------------------ | ------------------- | --------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `AUTH_SESSION_COOKIE_NAME`                 | no                  | `saas_session`                                | Name of the session cookie. `HttpOnly`, `SameSite=Lax`, and `Secure` where the API is served over https.                                                                                                      |
+| `AUTH_CSRF_COOKIE_NAME`                    | no                  | `saas_csrf`                                   | Name of the double-submit CSRF cookie. It is readable by script by design; it is not a credential on its own.                                                                                                 |
+| `AUTH_SESSION_COOKIE_SECURE`               | no                  | `true` in staging/production, `false` locally | Marks the cookie `Secure`. The parser refuses the mismatched combination of `true` with a plain-`http` `API_PUBLIC_BASE_URL`, which would break every login silently.                                         |
+| `AUTH_SESSION_IDLE_TIMEOUT_MINUTES`        | no                  | `60`                                          | Idle timeout. Each authenticated request slides this window forward, up to the absolute limit.                                                                                                                |
+| `AUTH_SESSION_ABSOLUTE_TIMEOUT_HOURS`      | no                  | `720` (30 days)                               | Hard ceiling on a session's life, regardless of activity.                                                                                                                                                     |
+| `AUTH_MFA_ENCRYPTION_KEY`                  | **yes, everywhere** | none                                          | Exactly 64 hex characters (a 32-byte AES-256-GCM key) protecting TOTP seeds at rest. There is no default: a built-in key would be indistinguishable from a real one.                                          |
+| `AUTH_MFA_ENCRYPTION_KEY_ID`               | no                  | `v1`                                          | Identifier stored beside each sealed seed, so a rotation can decrypt old rows while writing new ones.                                                                                                         |
+| `AUTH_TOTP_ISSUER`                         | no                  | `SERVICE_NAME`                                | Issuer shown in the authenticator app.                                                                                                                                                                        |
+| `AUTH_EMAIL_LINK_BASE_URL`                 | in staging/prod     | first `WEB_ALLOWED_ORIGINS` entry             | Base URL for verification, reset and invitation links. Must point at the browser application, never at the API.                                                                                               |
+| `AUTH_LOGIN_RATE_LIMIT_ATTEMPTS`           | no                  | `10`                                          | Failed logins allowed per email+IP inside the window before the attempt is refused. Distributed through Redis.                                                                                                |
+| `AUTH_LOGIN_RATE_LIMIT_WINDOW_SECONDS`     | no                  | `300`                                         | Window for the login limit.                                                                                                                                                                                   |
+| `AUTH_SENSITIVE_RATE_LIMIT_ATTEMPTS`       | no                  | `5`                                           | Limit for token-bearing and step-up operations: verification resend, password reset, MFA verification, invitation acceptance.                                                                                 |
+| `AUTH_SENSITIVE_RATE_LIMIT_WINDOW_SECONDS` | no                  | `900`                                         | Window for the sensitive-operation limit.                                                                                                                                                                     |
 | `INVITATION_RATE_LIMIT_ATTEMPTS`           | no                  | `30`                                          | Invitations a tenant admin may send inside the window before the send is refused with `429`. Separate from the sensitive bucket because inviting is a bulk admin action, not a per-user credential operation. |
-| `INVITATION_RATE_LIMIT_WINDOW_SECONDS`     | no                  | `3600`                                        | Window for the invitation limit.                                                                                                                                      |
+| `INVITATION_RATE_LIMIT_WINDOW_SECONDS`     | no                  | `3600`                                        | Window for the invitation limit.                                                                                                                                                                              |
 
 ## Mail delivery (Phase 4)
 
@@ -130,6 +130,26 @@ message was sent � the caller sees a safe operational error instead of a false
 | `MAIL_SMTP_SECURE`   | no              | `false`            | Implicit TLS (port 465 style). Leave `false` for STARTTLS on 587.                                                                                                                                  |
 | `MAIL_SMTP_USER`     | with `smtp`     | none               | Relay username. When set, `MAIL_SMTP_PASSWORD` becomes required.                                                                                                                                   |
 | `MAIL_SMTP_PASSWORD` | with `smtp`     | none               | Relay password. Supply from a secret manager; never commit it.                                                                                                                                     |
+
+## AI gateway (Phase 7)
+
+The platform routes every AI request through one internal gateway. These four settings are how this API
+reaches it. `AI_GATEWAY_BASE_URL` and `AI_GATEWAY_MASTER_KEY` are set **together or not at all**: a URL
+without a key would call an unauthenticated gateway, and a key without a URL would silently do nothing,
+so the parser refuses both halves rather than guessing. When they are absent the API still starts and the
+AI administration screens still work, but `POST /v1/ai/chat/completions` answers `AI_GATEWAY_UNAVAILABLE`
+and `GET /v1/admin/ai/providers` reports `gatewayConfigured: false`.
+
+No provider API key is ever read by this API. A provider row stores a credential **reference**
+(`env:OPENAI_API_KEY`) that the gateway process resolves from its own environment, so provider secrets do
+not enter this database, this API's responses, or its logs.
+
+| Variable                | Required | Default | Description                                                                                                                                                     |
+| ----------------------- | -------- | ------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `AI_GATEWAY_BASE_URL`   | no       | none    | Origin of the internal gateway, e.g. `http://llm-gateway:4000`. `http` or `https`, no path, no credentials. Paired with the master key.                         |
+| `AI_GATEWAY_MASTER_KEY` | no       | none    | Gateway master key the API presents as `Authorization: Bearer …`. 16–512 characters, supplied from a secret manager, never committed. Paired with the base URL. |
+| `AI_REQUEST_TIMEOUT_MS` | no       | `20000` | Per-request deadline (1000–120000). On expiry the request fails `AI_GATEWAY_UNAVAILABLE` and its budget reservation is released rather than left held.          |
+| `AI_MAX_OUTPUT_TOKENS`  | no       | `4096`  | Deployment-wide ceiling on requested output tokens (1–200000). The effective cap is the smallest of the caller's request, the workspace policy, and this value. |
 
 ## Backup and restore
 
@@ -163,14 +183,14 @@ reset the volume (`pnpm infra:reset -- --yes`) and re-run `pnpm infra:up && pnpm
 
 ## Web application (`apps/web`)
 
-| Variable                     | Required                 | Default                 | Description                                                                                                                                         |
-| ---------------------------- | ------------------------ | ----------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `NEXT_PUBLIC_API_BASE_URL`   | outside development/test | `http://127.0.0.1:3001` | Absolute API base URL, no trailing slash, no credentials, no query. A production build **fails** without it rather than shipping a localhost build. |
-| `NEXT_PUBLIC_APP_ENV`        | no                       | `development`           | Cosmetic environment label rendered in the UI footer. Not a security boundary.                                                                      |
-| `NEXT_PUBLIC_API_TIMEOUT_MS` | no                       | `8000`                  | Browser request timeout in milliseconds (250–60000).                                                                                                |
-| `NEXT_PUBLIC_CSRF_COOKIE_NAME` | no                     | `saas_csrf`             | Name of the double-submit CSRF cookie the browser reads. Public by design: the cookie is readable by script and is not a credential on its own (the matching server-side secret is the session). |
-| `NEXT_PUBLIC_CSRF_HEADER_NAME` | no                     | `x-csrf-token`          | Header the browser echoes the CSRF cookie in. Must match `AUTH_CSRF_HEADER_NAME` on the API or every mutation fails `403`.                          |
-| `NODE_ENV`                   | set by the framework     | —                       | `production` for a production build; `readWebConfig()` refuses a production build without an API base URL.                                          |
+| Variable                       | Required                 | Default                 | Description                                                                                                                                                                                      |
+| ------------------------------ | ------------------------ | ----------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `NEXT_PUBLIC_API_BASE_URL`     | outside development/test | `http://127.0.0.1:3001` | Absolute API base URL, no trailing slash, no credentials, no query. A production build **fails** without it rather than shipping a localhost build.                                              |
+| `NEXT_PUBLIC_APP_ENV`          | no                       | `development`           | Cosmetic environment label rendered in the UI footer. Not a security boundary.                                                                                                                   |
+| `NEXT_PUBLIC_API_TIMEOUT_MS`   | no                       | `8000`                  | Browser request timeout in milliseconds (250–60000).                                                                                                                                             |
+| `NEXT_PUBLIC_CSRF_COOKIE_NAME` | no                       | `saas_csrf`             | Name of the double-submit CSRF cookie the browser reads. Public by design: the cookie is readable by script and is not a credential on its own (the matching server-side secret is the session). |
+| `NEXT_PUBLIC_CSRF_HEADER_NAME` | no                       | `x-csrf-token`          | Header the browser echoes the CSRF cookie in. Must match `AUTH_CSRF_HEADER_NAME` on the API or every mutation fails `403`.                                                                       |
+| `NODE_ENV`                     | set by the framework     | —                       | `production` for a production build; `readWebConfig()` refuses a production build without an API base URL.                                                                                       |
 
 ## Adding a variable
 
