@@ -31,13 +31,15 @@ alert, and not a scheduler for the Phase 4 jobs that remain deferred.
 | D | Real token exchange accepted by the vendor | **BLOCKED** | requires a licence; never attempted, never simulated |
 | E | Builder rendered in a real iframe against a project | **BLOCKED** | requires licence + provisioned project + public embed origin |
 | F | Project provisioning per workspace | **BLOCKED** | edition cannot provision; `external_project_ref` constrained null |
-| G | Workflow/run/connection operations | **PARTIAL** | routes and gates implemented and tested; every operation refuses (`LICENSE_GATED`) |
+| G | Workflow/run/connection operations | **PARTIAL** | routes and gates implemented and tested; every operation refuses (`LICENSE_GATED` / `CAPABILITY_UNAVAILABLE`) |
 | H | Execution and activation controls | **PARTIAL** | activation refuses `409 PHASE3_INGRESS_NOT_READY`; no flow can execute here |
-| I | Observability and alerts | **PARTIAL** | counters/logs/audit in place and tested; **no alert destination exists**, so delivery is BLOCKED |
-| J | Documentation set | **PASS** | 15 §22 documents plus three ADRs and eight stage records |
+| I | Observability | **PASS** | counters distinguish licence denials from outages, latency carries no identifier, audit covers issue/deny/fail; **alert delivery is a separate blocker** recorded below |
+| J | Documentation set | **PASS** | 15 §22 documents, a traceability register, three ADRs, stage records 5.1–5.9, and a guard that fails if a documented command does not exist |
 
-"PARTIAL" is not a polite "done". Gate G has zero working vendor operations. Gate I has no paging path —
-an incident would be discovered by a customer.
+"PARTIAL" is not a polite "done". Gate G has zero working vendor operations: the routes exist, are
+scoped, are tested, and refuse. Gate H is blocked by Phase 3, not by this phase. And there is no alert
+destination at all, so nothing pages anyone — an incident would currently be discovered by a customer.
+That is recorded as a blocker, not absorbed into a green status.
 
 ## 3. What was delivered
 
