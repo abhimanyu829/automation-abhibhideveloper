@@ -256,6 +256,8 @@ describe('OpenAPI document (P1-API)', () => {
       '/api/v1/tenants',
       '/api/v1/workspaces',
       '/api/v1/invitations',
+      '/api/v1/templates',
+      '/api/v1/admin/templates',
     ];
     for (const path of paths) {
       expect(advertisedNamespaces.some((prefix) => path.startsWith(prefix))).toBe(true);

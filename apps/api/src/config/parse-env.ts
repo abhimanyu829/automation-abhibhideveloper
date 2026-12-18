@@ -68,6 +68,18 @@ export interface AppConfig {
     readonly trustProxy: boolean;
   };
   /**
+   * Phase 6 template-package limits.
+   *
+   * These bound what the upload endpoint will read and what the archive may declare. They are
+   * configuration rather than constants so an operator can raise them deliberately, and the
+   * relationship between the two byte budgets is validated at startup (see below).
+   */
+  readonly templates: {
+    readonly maxPackageBytes: number;
+    readonly maxUncompressedBytes: number;
+    readonly maxEntries: number;
+  };
+  /**
    * Phase 4 identity settings.
    *
    * `mfaEncryptionKey` protects TOTP seeds at rest with AES-256-GCM. It is required
@@ -710,6 +722,50 @@ export function parseEnvironment(env: EnvSource): AppConfig {
     collector.add('STORAGE_AUTO_CREATE_BUCKET', 'must be false outside development and test');
   }
 
+  // Phase 6 template packages. The brief asks for these limits to be configuration-driven (§4.3),
+  // so they are read like every other limit instead of drifting upward as constants in code. The
+  // defaults are conservative: a template is a handful of JSON files, not a media bundle.
+  const templatePackageMaxBytes = readInteger(env, collector, 'TEMPLATE_PACKAGE_MAX_BYTES', {
+    // 5 MB, matching the default object-storage ceiling: a workflow export is a handful of JSON
+    // files. Raising this means raising STORAGE_MAX_OBJECT_BYTES too, which the check below says.
+    defaultValue: 5 * 1024 * 1024,
+    min: 1024,
+    max: 100 * 1024 * 1024,
+  });
+  const templatePackageMaxUncompressedBytes = readInteger(
+    env,
+    collector,
+    'TEMPLATE_PACKAGE_MAX_UNCOMPRESSED_BYTES',
+    { defaultValue: 25 * 1024 * 1024, min: 1024, max: 500 * 1024 * 1024 },
+  );
+  const templatePackageMaxEntries = readInteger(env, collector, 'TEMPLATE_PACKAGE_MAX_ENTRIES', {
+    defaultValue: 200,
+    min: 1,
+    max: 2000,
+  });
+  // An uncompressed budget below the compressed one would refuse a legitimate package for no
+  // reason, so the relationship is refused at startup rather than discovered by the first upload.
+  if (
+    templatePackageMaxBytes !== undefined &&
+    templatePackageMaxUncompressedBytes !== undefined &&
+    templatePackageMaxUncompressedBytes < templatePackageMaxBytes
+  ) {
+    collector.add(
+      'TEMPLATE_PACKAGE_MAX_UNCOMPRESSED_BYTES',
+      'must be at least TEMPLATE_PACKAGE_MAX_BYTES, or a package at the size limit would be refused after decompression',
+    );
+  }
+  // The storage layer has its own ceiling, and a package it cannot hold would fail after validation
+  // instead of before it — after the archive was accepted and before anything is stored. Rather than
+  // refusing to start (a smaller object ceiling is a legitimate operator choice, and refusing would
+  // make the whole API unusable because of one route), the effective upload limit is the smaller of
+  // the two. It is not a silent downgrade: the derived value is what the route enforces and what a
+  // `413` describes.
+  const effectiveTemplatePackageMaxBytes =
+    templatePackageMaxBytes === undefined || storageMaxObjectBytes === undefined
+      ? templatePackageMaxBytes
+      : Math.min(templatePackageMaxBytes, storageMaxObjectBytes);
+
   // ── HTTP limits ────────────────────────────────────────────────────────────
   const bodyLimit = readByteSize(env, collector, 'HTTP_BODY_LIMIT', '1mb');
   const requestTimeoutMs = readInteger(env, collector, 'HTTP_REQUEST_TIMEOUT_MS', {
@@ -936,6 +992,19 @@ export function parseEnvironment(env: EnvSource): AppConfig {
       bodyLimitBytes: bodyLimit.bytes,
       requestTimeoutMs: requireValue(requestTimeoutMs, 'HTTP_REQUEST_TIMEOUT_MS'),
       trustProxy,
+    },
+    templates: {
+      // Derived: see `effectiveTemplatePackageMaxBytes` — the ceiling is the smaller of the configured
+      // upload limit and what one stored object may be.
+      maxPackageBytes: requireValue(
+        effectiveTemplatePackageMaxBytes,
+        'TEMPLATE_PACKAGE_MAX_BYTES',
+      ),
+      maxUncompressedBytes: requireValue(
+        templatePackageMaxUncompressedBytes,
+        'TEMPLATE_PACKAGE_MAX_UNCOMPRESSED_BYTES',
+      ),
+      maxEntries: requireValue(templatePackageMaxEntries, 'TEMPLATE_PACKAGE_MAX_ENTRIES'),
     },
     auth: {
       sessionCookieName: requireValue(sessionCookieName, 'AUTH_SESSION_COOKIE_NAME'),

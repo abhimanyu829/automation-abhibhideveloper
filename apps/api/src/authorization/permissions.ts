@@ -69,6 +69,12 @@ const CATALOGUE = {
     'platform.tenants.read',
     'platform.operations.read',
     'platform.config.manage',
+    // Phase 6 — the template marketplace. Draft management and publishing are separate grants so
+    // that the authority to change customer-visible catalogue content is not implied by the
+    // authority to prepare it (brief §3.1). Migration 0010 seeds the same three keys.
+    'platform.templates.read',
+    'platform.templates.draft.manage',
+    'platform.templates.publish',
   ],
 } as const satisfies Readonly<Record<PermissionScope, readonly string[]>>;
 
@@ -227,14 +233,17 @@ const WORKSPACE_ROLE_PERMISSIONS = {
 } as const satisfies Readonly<Record<WorkspaceRoleId, readonly WorkspaceRoleGrant[]>>;
 
 const PLATFORM_ROLE_PERMISSIONS = {
-  // Deliberately narrow: platform configuration and staff administration, no customer
-  // content and no impersonation.
+  // Deliberately narrow: platform configuration, staff administration, and (from Phase 6) the
+  // template catalogue. Still no customer content access and no impersonation.
   platform_super_admin: [
     'platform.staff.read',
     'platform.staff.manage',
     'platform.tenants.read',
     'platform.operations.read',
     'platform.config.manage',
+    'platform.templates.read',
+    'platform.templates.draft.manage',
+    'platform.templates.publish',
     'account.security.manage',
     'account.sessions.read',
     'account.sessions.revoke',
@@ -242,12 +251,17 @@ const PLATFORM_ROLE_PERMISSIONS = {
   platform_support_readonly: [
     'platform.tenants.read',
     'platform.operations.read',
+    // Read-only support staff may see the catalogue (including drafts) to answer a question, but
+    // hold neither draft nor publish authority, so reading support questions cannot change what a
+    // customer sees.
+    'platform.templates.read',
     'account.security.manage',
     'account.sessions.read',
     'account.sessions.revoke',
   ],
   platform_operations: [
     'platform.operations.read',
+    'platform.templates.read',
     'account.security.manage',
     'account.sessions.read',
     'account.sessions.revoke',

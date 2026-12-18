@@ -179,6 +179,8 @@ describe('seed hygiene (P1-DB)', () => {
       'automation_environment_bindings',
       'automation_external_identities',
       'automation_signing_keys',
+      'automation_template_versions',
+      'automation_templates',
       'email_verification_tokens',
       'invitations',
       'mfa_recovery_codes',

@@ -87,6 +87,14 @@ export interface ApiRequestOptions {
   readonly method?: HttpMethod;
   /** JSON body. Omitted entirely (no `content-type`) when `undefined`. */
   readonly body?: unknown;
+  /**
+   * A non-JSON body, sent verbatim with the given content type.
+   *
+   * Only the template package upload uses this: the artefact is a ZIP, and base64 or multipart
+   * wrapping would add a layer the API does not accept. Mutually exclusive with `body`; when both are
+   * supplied the bytes win, because a caller that prepared bytes meant them.
+   */
+  readonly bodyBytes?: { readonly bytes: Uint8Array; readonly contentType: string };
   /** Extra request headers, e.g. the CSRF double-submit token. */
   readonly headers?: Readonly<Record<string, string>>;
   /** Per-request timeout in milliseconds. */
@@ -155,8 +163,16 @@ async function execute(options: ApiRequestOptions): Promise<ApiResult<RawRespons
     ...options.headers,
   };
 
-  let payload: string | undefined;
-  if (options.body !== undefined) {
+  let payload: string | ArrayBuffer | undefined;
+  if (options.bodyBytes !== undefined) {
+    headers['content-type'] = options.bodyBytes.contentType;
+    // A fresh ArrayBuffer copy: Fetch's BodyInit accepts one, and a view into a larger buffer would
+    // otherwise send the whole thing.
+    payload = options.bodyBytes.bytes.buffer.slice(
+      options.bodyBytes.bytes.byteOffset,
+      options.bodyBytes.bytes.byteOffset + options.bodyBytes.bytes.byteLength,
+    ) as ArrayBuffer;
+  } else if (options.body !== undefined) {
     headers['content-type'] = 'application/json';
     payload = JSON.stringify(options.body);
   }

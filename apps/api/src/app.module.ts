@@ -16,6 +16,7 @@ import { AuthModule } from './auth/auth.module';
 import { AuthorizationModule } from './authorization/authorization.module';
 import { MailModule } from './mail/mail.module';
 import { ActivepiecesModule, type ActivepiecesResolvedConfig } from './integrations/activepieces/activepieces.module';
+import { TemplatesModule } from './templates/templates.module';
 import { TenancyModule } from './tenancy/tenancy.module';
 import { InvitationsModule } from './invitations/invitations.module';
 
@@ -63,6 +64,9 @@ export class AppModule {
         // startup validation and let a test or a stray export silently change the gate.
         ActivepiecesModule.register(activepieces),
         InvitationsModule,
+      // Phase 6: receives the same resolved Activepieces configuration the Phase 5 boundary uses, so
+      // the marketplace's deployment preflight cannot disagree with the capability registry.
+      TemplatesModule.register(activepieces),
         HealthModule,
       ],
     };

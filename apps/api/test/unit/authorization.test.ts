@@ -160,6 +160,9 @@ const SEEDED_ROLE_GRANTS: Readonly<Record<string, readonly string[]>> = {
     'platform.staff.manage',
     'platform.staff.read',
     'platform.tenants.read',
+    'platform.templates.draft.manage',
+    'platform.templates.publish',
+    'platform.templates.read',
   ],
   platform_support_readonly: [
     'account.security.manage',
@@ -167,16 +170,24 @@ const SEEDED_ROLE_GRANTS: Readonly<Record<string, readonly string[]>> = {
     'account.sessions.revoke',
     'platform.operations.read',
     'platform.tenants.read',
+    'platform.templates.read',
   ],
   platform_operations: [
     'account.security.manage',
     'account.sessions.read',
     'account.sessions.revoke',
     'platform.operations.read',
+    'platform.templates.read',
   ],
 };
 
-/** The 28 permissions, in the order migration 0003 inserts them. */
+/**
+ * The seeded permissions, in the order the migrations insert them.
+ *
+ * 0003 inserts 28; 0010 adds the three `platform.templates.*` keys, so the fixture has to grow with the
+ * migration. This list is the independent copy the catalogue is checked against — editing it is only
+ * legitimate because 0010 really did insert these keys.
+ */
 const SEEDED_PERMISSIONS: readonly string[] = [
   'tenant.read',
   'tenant.update',
@@ -206,6 +217,9 @@ const SEEDED_PERMISSIONS: readonly string[] = [
   'platform.tenants.read',
   'platform.operations.read',
   'platform.config.manage',
+  'platform.templates.read',
+  'platform.templates.draft.manage',
+  'platform.templates.publish',
 ];
 
 function sorted(values: Iterable<string>): string[] {

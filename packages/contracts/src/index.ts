@@ -84,6 +84,19 @@ export const API_ERROR_CODES = [
   'ACTIVEPIECES_REQUEST_REJECTED',
   'WORKFLOW_ACTIVATION_BLOCKED',
   'PHASE3_INGRESS_NOT_READY',
+  // Phase 6 — the template marketplace. Each code answers a different question: is the template
+  // missing, is it merely unpublished, was the package rejected, or is deployment impossible in
+  // this environment. A single "template error" would force a client to parse prose.
+  //
+  // Deliberately absent again: a `TEMPLATE_PERMISSION_DENIED` alias of `FORBIDDEN`. The Phase 5
+  // note above applies unchanged — one refusal, one code.
+  'TEMPLATE_NOT_FOUND',
+  'TEMPLATE_NOT_PUBLISHED',
+  'TEMPLATE_VERSION_NOT_FOUND',
+  'TEMPLATE_PACKAGE_INVALID',
+  'TEMPLATE_PACKAGE_TOO_LARGE',
+  'TEMPLATE_VERSION_IMMUTABLE',
+  'TEMPLATE_DEPLOYMENT_UNAVAILABLE',
 ] as const;
 
 export type ApiErrorCode = (typeof API_ERROR_CODES)[number];
@@ -1141,3 +1154,433 @@ export const activepiecesConnectionListResponseSchema = z.object({
 });
 
 export type ActivepiecesConnectionListResponse = z.infer<typeof activepiecesConnectionListResponseSchema>;
+
+// ─────────────────────────────────────────────────────────────────────────────
+// Phase 6 — the automation template marketplace.
+//
+// Two audiences share one catalogue, and the schemas are split accordingly. An admin schema may
+// carry staff-only facts (the private object key, the validation summary); a marketplace schema may
+// not, and it is `.strict()` so an added field is a build error rather than a quiet leak. The split
+// is the schema-level half of the rule; the SQL half is that `automation_template_versions` is
+// unreadable to a customer except for the version their entry currently publishes.
+// ─────────────────────────────────────────────────────────────────────────────
+
+/** Lifecycle states of a catalogue entry, in the order they are normally reached. */
+export const TEMPLATE_STATUSES = ['draft', 'in_review', 'published', 'archived'] as const;
+export type TemplateStatus = (typeof TEMPLATE_STATUSES)[number];
+
+/**
+ * The outcome of static package validation.
+ *
+ * `valid_with_warnings` is publishable, after the administrator acknowledges the warnings;
+ * `compatibility_unverified` says the package is structurally sound but nothing in this deployment
+ * can confirm the workflow format, which is the honest state while no licensed instance exists.
+ */
+export const TEMPLATE_VALIDATION_STATUSES = [
+  'valid',
+  'valid_with_warnings',
+  'invalid',
+  'compatibility_unverified',
+] as const;
+export type TemplateValidationStatus = (typeof TEMPLATE_VALIDATION_STATUSES)[number];
+
+/** Whether the workflow payload has been checked against a real Activepieces export. */
+export const TEMPLATE_WORKFLOW_FORMAT_STATUSES = ['verified', 'unverified', 'incompatible'] as const;
+export type TemplateWorkflowFormatStatus = (typeof TEMPLATE_WORKFLOW_FORMAT_STATUSES)[number];
+
+/** Display metadata only. Nothing here grants an entitlement; Phase 8 owns billing. */
+export const TEMPLATE_PRICING_TYPES = ['free', 'included', 'paid', 'custom'] as const;
+export type TemplatePricingType = (typeof TEMPLATE_PRICING_TYPES)[number];
+
+export const TEMPLATE_SLUG_PATTERN = /^[a-z0-9][a-z0-9-]{2,63}$/u;
+export const TEMPLATE_CATEGORY_PATTERN = /^[a-z][a-z0-9-]{1,31}$/u;
+export const TEMPLATE_SEMVER_PATTERN = /^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$/u;
+/** A max bound may name a series (`0.95.x`), because that is how a vendor range is usually stated. */
+export const TEMPLATE_VERSION_RANGE_PATTERN = /^[0-9]+\.[0-9]+(\.[0-9]+|\.[xX])?$/u;
+
+export const templateSlugSchema = z.string().min(3).max(64).regex(TEMPLATE_SLUG_PATTERN);
+export const templateCategorySchema = z.string().min(2).max(32).regex(TEMPLATE_CATEGORY_PATTERN);
+export const templateSemverSchema = z.string().max(32).regex(TEMPLATE_SEMVER_PATTERN);
+export const templateVersionRangeSchema = z.string().max(32).regex(TEMPLATE_VERSION_RANGE_PATTERN);
+
+export const templateTagSchema = z
+  .string()
+  .min(2)
+  .max(32)
+  .regex(/^[a-z0-9][a-z0-9-]*$/u);
+
+export const templatePricingSchema = z
+  .object({
+    type: z.enum(TEMPLATE_PRICING_TYPES),
+    /** Present only for `paid`; the database enforces the same rule. */
+    amount: z.number().min(0).max(1_000_000).nullable().optional(),
+    currency: z
+      .string()
+      .regex(/^[A-Z]{3}$/u)
+      .nullable()
+      .optional(),
+    note: z.string().max(280).nullable().optional(),
+  })
+  .strict();
+
+export type TemplatePricing = z.infer<typeof templatePricingSchema>;
+
+const templateMetadataShape = {
+  name: z.string().min(3).max(120),
+  summary: z.string().min(10).max(280),
+  description: z.string().max(8000),
+  category: templateCategorySchema,
+  tags: z.array(templateTagSchema).max(20),
+  pricing: templatePricingSchema,
+} as const;
+
+/**
+ * Creates a draft. Every field is catalogue metadata; the package arrives later, in its own request,
+ * because uploading bytes and describing them are different failures and deserve different answers.
+ */
+export const createTemplateRequestSchema = z
+  .object({
+    slug: templateSlugSchema,
+    ...templateMetadataShape,
+  })
+  .strict();
+
+export type CreateTemplateRequest = z.infer<typeof createTemplateRequestSchema>;
+
+/**
+ * Edits draft metadata.
+ *
+ * The slug is not editable: it is the customer-facing address and the lookup key for published
+ * templates, so changing it would silently break every link that already points at the template.
+ * A new address means a new template.
+ */
+export const updateTemplateRequestSchema = z
+  .object({
+    name: templateMetadataShape.name.optional(),
+    summary: templateMetadataShape.summary.optional(),
+    description: templateMetadataShape.description.optional(),
+    category: templateMetadataShape.category.optional(),
+    tags: templateMetadataShape.tags.optional(),
+    pricing: templateMetadataShape.pricing.optional(),
+  })
+  .strict()
+  .refine((value) => Object.keys(value).length > 0, {
+    message: 'At least one field must be provided',
+  });
+
+export type UpdateTemplateRequest = z.infer<typeof updateTemplateRequestSchema>;
+
+/** Publishing names the version explicitly; there is no implicit "latest". */
+export const publishTemplateRequestSchema = z
+  .object({ versionId: z.string().uuid() })
+  .strict();
+
+export type PublishTemplateRequest = z.infer<typeof publishTemplateRequestSchema>;
+
+/**
+ * A stored version, as platform staff see it.
+ *
+ * `storageObjectKey` is staff-only on purpose: it is an internal reference to a private object and
+ * is never part of a marketplace schema. `validationSummary` carries redacted findings, never a
+ * detected value.
+ */
+export const templateVersionSummarySchema = z
+  .object({
+    id: z.string().uuid(),
+    version: templateSemverSchema,
+    packageSchemaVersion: z.number().int().min(1).max(1),
+    activepiecesMinVersion: templateVersionRangeSchema,
+    activepiecesMaxVersion: templateVersionRangeSchema.nullable(),
+    requiredPieces: z.array(z.string().max(128)).max(50),
+    setupInstructions: z.array(z.string().max(1000)).max(30),
+    storageObjectKey: z.string().min(1).max(512),
+    sha256Checksum: z.string().regex(/^[0-9a-f]{64}$/u),
+    compressedSizeBytes: z.number().int().positive(),
+    validationStatus: z.enum(TEMPLATE_VALIDATION_STATUSES),
+    workflowFormatStatus: z.enum(TEMPLATE_WORKFLOW_FORMAT_STATUSES),
+    createdAt: z.string().datetime(),
+  })
+  .strict();
+
+export type TemplateVersionSummary = z.infer<typeof templateVersionSummarySchema>;
+
+/** A staff-facing validation finding. `code` is stable; `message` is safe prose. */
+export const templateValidationFindingSchema = z
+  .object({
+    code: z.string().min(1).max(64),
+    severity: z.enum(['error', 'warning']),
+    path: z.string().max(256).nullable(),
+    message: z.string().min(1).max(512),
+  })
+  .strict();
+
+export type TemplateValidationFinding = z.infer<typeof templateValidationFindingSchema>;
+
+export const adminTemplateSummarySchema = z
+  .object({
+    id: z.string().uuid(),
+    slug: templateSlugSchema,
+    name: z.string().max(120),
+    summary: z.string().max(280),
+    category: templateCategorySchema,
+    tags: z.array(templateTagSchema).max(20),
+    status: z.enum(TEMPLATE_STATUSES),
+    publishedVersion: templateSemverSchema.nullable(),
+    latestVersion: templateSemverSchema.nullable(),
+    createdAt: z.string().datetime(),
+    updatedAt: z.string().datetime(),
+    publishedAt: z.string().datetime().nullable(),
+  })
+  .strict();
+
+export type AdminTemplateSummary = z.infer<typeof adminTemplateSummarySchema>;
+
+export const adminTemplateDetailSchema = adminTemplateSummarySchema
+  .extend({
+    description: z.string().max(8000),
+    pricing: templatePricingSchema,
+    versions: z.array(templateVersionSummarySchema).max(100),
+  })
+  .strict();
+
+export type AdminTemplateDetail = z.infer<typeof adminTemplateDetailSchema>;
+
+export const ADMIN_TEMPLATE_LIST_MAX_PAGE_SIZE = 100;
+export const MARKETPLACE_MAX_PAGE_SIZE = 50;
+
+export const adminTemplateListQuerySchema = z
+  .object({
+    status: z.enum(TEMPLATE_STATUSES).optional(),
+    query: z.string().max(120).optional(),
+    page: z.coerce.number().int().min(1).max(1000).default(1),
+    pageSize: z.coerce.number().int().min(1).max(ADMIN_TEMPLATE_LIST_MAX_PAGE_SIZE).default(20),
+  })
+  .strict();
+
+export type AdminTemplateListQuery = z.infer<typeof adminTemplateListQuerySchema>;
+
+export const adminTemplateListResponseSchema = z
+  .object({
+    templates: z.array(adminTemplateSummarySchema).max(ADMIN_TEMPLATE_LIST_MAX_PAGE_SIZE),
+    page: z.number().int().min(1),
+    pageSize: z.number().int().min(1).max(ADMIN_TEMPLATE_LIST_MAX_PAGE_SIZE),
+    total: z.number().int().min(0),
+  })
+  .strict();
+
+export type AdminTemplateListResponse = z.infer<typeof adminTemplateListResponseSchema>;
+
+export const adminTemplateVersionListResponseSchema = z
+  .object({ versions: z.array(templateVersionSummarySchema).max(100) })
+  .strict();
+
+export type AdminTemplateVersionListResponse = z.infer<
+  typeof adminTemplateVersionListResponseSchema
+>;
+
+/**
+ * The upload response: what the validator decided, before anything is published.
+ *
+ * It is returned even when validation failed, because an administrator needs the reasons; a request
+ * that stored an unusable package answers 400 with the same `findings` shape inside `details`.
+ */
+export const templatePackageUploadResponseSchema = z
+  .object({
+    version: templateVersionSummarySchema,
+    findings: z.array(templateValidationFindingSchema).max(50),
+    /** True only when the version may be published without further acknowledgement. */
+    publishable: z.boolean(),
+  })
+  .strict();
+
+export type TemplatePackageUploadResponse = z.infer<typeof templatePackageUploadResponseSchema>;
+
+/**
+ * The customer-facing catalogue entry.
+ *
+ * Deliberately narrower than the admin schema: no id, no storage reference, no validation internals.
+ * The version shown is the version currently published, because a superseded package is not a
+ * customer artefact.
+ */
+export const marketplaceTemplateSummarySchema = z
+  .object({
+    slug: templateSlugSchema,
+    name: z.string().max(120),
+    summary: z.string().max(280),
+    category: templateCategorySchema,
+    tags: z.array(templateTagSchema).max(20),
+    version: templateSemverSchema,
+    pricing: templatePricingSchema,
+    publishedAt: z.string().datetime(),
+    /** Always false while the deployment cannot import a package; never optimistically true. */
+    deploymentReady: z.boolean(),
+  })
+  .strict();
+
+export type MarketplaceTemplateSummary = z.infer<typeof marketplaceTemplateSummarySchema>;
+
+export const marketplaceTemplateListQuerySchema = z
+  .object({
+    query: z.string().max(120).optional(),
+    category: templateCategorySchema.optional(),
+    tag: templateTagSchema.optional(),
+    sort: z.enum(['newest', 'name']).default('newest'),
+    page: z.coerce.number().int().min(1).max(1000).default(1),
+    pageSize: z.coerce.number().int().min(1).max(MARKETPLACE_MAX_PAGE_SIZE).default(20),
+  })
+  .strict();
+
+export type MarketplaceTemplateListQuery = z.infer<typeof marketplaceTemplateListQuerySchema>;
+
+export const marketplaceTemplateListResponseSchema = z
+  .object({
+    templates: z.array(marketplaceTemplateSummarySchema).max(MARKETPLACE_MAX_PAGE_SIZE),
+    page: z.number().int().min(1),
+    pageSize: z.number().int().min(1).max(MARKETPLACE_MAX_PAGE_SIZE),
+    total: z.number().int().min(0),
+  })
+  .strict();
+
+export type MarketplaceTemplateListResponse = z.infer<typeof marketplaceTemplateListResponseSchema>;
+
+/** The customer-facing detail, including the honest availability answer for this environment. */
+export const marketplaceTemplateDetailSchema = marketplaceTemplateSummarySchema
+  .extend({
+    description: z.string().max(8000),
+    /** Reconciliation declarations carried from the package manifest, shown as requirements. */
+    activepiecesMinVersion: templateVersionRangeSchema,
+    activepiecesMaxVersion: templateVersionRangeSchema.nullable(),
+    requiredPieces: z.array(z.string().max(128)).max(50),
+    setupInstructions: z.array(z.string().max(1000)).max(30),
+    deployment: z.lazy(() => templateDeploymentPreflightResponseSchema),
+  })
+  .strict();
+
+export type MarketplaceTemplateDetail = z.infer<typeof marketplaceTemplateDetailSchema>;
+
+/**
+ * The deployment answer.
+ *
+ * `ready` is computed from the live Phase 5 capability registry, never from a route existing or a
+ * configuration variable being set. `blockedCapabilities` names what is missing, so the UI can
+ * explain the block instead of implying the feature is around the corner.
+ */
+export const templateDeploymentPreflightResponseSchema = z
+  .object({
+    ready: z.boolean(),
+    code: z.enum(['TEMPLATE_DEPLOYMENT_UNAVAILABLE']).nullable(),
+    blockedCapabilities: z
+      .array(z.enum(['LICENCE', 'PROJECT_PROVISIONING', 'WORKFLOW_IMPORT', 'ACTIVATION_INGRESS']))
+      .max(4),
+    message: z.string().min(1).max(512),
+  })
+  .strict();
+
+export type TemplateDeploymentPreflightResponse = z.infer<
+  typeof templateDeploymentPreflightResponseSchema
+>;
+/**
+ * One published version, as a customer sees it.
+ *
+ * Same rule as the detail schema: no storage reference, no validation internals, no draft state.
+ */
+export const marketplaceTemplateVersionSchema = z
+  .object({
+    slug: templateSlugSchema,
+    version: templateSemverSchema,
+    activepiecesMinVersion: templateVersionRangeSchema,
+    activepiecesMaxVersion: templateVersionRangeSchema.nullable(),
+    requiredPieces: z.array(z.string().max(128)).max(50),
+    setupInstructions: z.array(z.string().max(1000)).max(30),
+    publishedAt: z.string().datetime(),
+  })
+  .strict();
+
+export type MarketplaceTemplateVersion = z.infer<typeof marketplaceTemplateVersionSchema>;
+// ─────────────────────────────────────────────────────────────────────────────
+// Phase 6 — the template package manifest (schema version 1).
+//
+// The manifest lives in the contracts package because it is a published format: an administrator
+// packaging a template outside this UI needs the same rules the upload endpoint applies. It is
+// deliberately not extensible — `.strict()` means an unknown field is an error, not a field a future
+// version silently ignores.
+//
+// What the manifest is *not*: it is not the workflow format. The workflow payload it points at is
+// Activepieces' own export format, and this deployment has no licensed instance to verify that
+// format against, so its compatibility status is recorded as `unverified` rather than assumed.
+// ─────────────────────────────────────────────────────────────────────────────
+
+export const TEMPLATE_PACKAGE_SCHEMA_VERSION = 1;
+
+/** A workflow file reference: a plain relative JSON file name at the package root. */
+export const templateWorkflowFileSchema = z
+  .string()
+  .min(5)
+  .max(128)
+  .regex(/^[A-Za-z0-9][A-Za-z0-9._-]*\.json$/u);
+
+/** A piece name as the vendor spells it. Loose on purpose: the installed inventory is unverified. */
+export const templatePieceNameSchema = z
+  .string()
+  .min(2)
+  .max(128)
+  .regex(/^[@A-Za-z0-9][A-Za-z0-9._/-]*$/u);
+
+export const templateManifestSchema = z
+  .object({
+    packageSchemaVersion: z.literal(TEMPLATE_PACKAGE_SCHEMA_VERSION),
+    templateSlug: templateSlugSchema,
+    version: templateSemverSchema,
+
+    /** Listing metadata: advisory, because the platform catalogue decides what a customer reads. */
+    name: z.string().min(3).max(120),
+    summary: z.string().min(10).max(280),
+    description: z.string().max(8000).optional(),
+    category: templateCategorySchema,
+    tags: z.array(templateTagSchema).max(20).optional(),
+
+    activepieces: z
+      .object({
+        minVersion: templateVersionRangeSchema,
+        maxVersion: templateVersionRangeSchema.optional(),
+        requiredPieces: z.array(templatePieceNameSchema).max(50).default([]),
+      })
+      .strict(),
+
+    setupInstructions: z.array(z.string().min(1).max(1000)).max(30).default([]),
+
+    workflowFile: templateWorkflowFileSchema,
+    /** Optional documentation file inside the package, declared so the validator can check it exists. */
+    readmeFile: z
+      .string()
+      .min(4)
+      .max(64)
+      .regex(/^[A-Za-z0-9][A-Za-z0-9._-]*\.md$/u)
+      .optional(),
+  })
+  .strict();
+
+export type TemplateManifest = z.infer<typeof templateManifestSchema>;
+
+/** The manifest file name is fixed; a package cannot decide what its own manifest is called. */
+export const TEMPLATE_MANIFEST_FILE_NAME = 'manifest.json';
+
+/** Extensions a package may contain anywhere. Executables are absent by construction. */
+export const TEMPLATE_PACKAGE_ALLOWED_EXTENSIONS = ['.json', '.md', '.txt', '.png', '.jpg', '.jpeg', '.webp'] as const;
+
+/** Extensions permitted under `assets/` only, and never at the package root. */
+export const TEMPLATE_PACKAGE_ASSET_EXTENSIONS = ['.png', '.jpg', '.jpeg', '.webp', '.md', '.txt'] as const;
+
+/**
+ * Extensions refused with a named reason.
+ *
+ * The allowlist above already excludes these; this list exists so the refusal can say *why* rather
+ * than report an unexpected file, which is the difference between an administrator fixing a package
+ * and an administrator guessing.
+ */
+export const TEMPLATE_PACKAGE_FORBIDDEN_EXTENSIONS = [
+  '.exe', '.dll', '.so', '.dylib', '.bat', '.cmd', '.com', '.scr', '.msi', '.ps1', '.psm1',
+  '.sh', '.bash', '.zsh', '.js', '.mjs', '.cjs', '.ts', '.py', '.rb', '.php', '.pl', '.jar',
+  '.class', '.wasm', '.vbs', '.wsf', '.svg', '.html', '.htm', '.hta', '.lnk', '.url', '.desktop',
+  '.apk', '.dmg', '.pkg', '.deb', '.rpm',
+] as const;

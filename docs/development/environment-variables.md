@@ -66,6 +66,14 @@ values from an approved secret store — see `docs/architecture/environment-matr
 | `STORAGE_SIGNED_URL_TTL_SECONDS` | no       | `60`                                          | Upper bound for signed-URL lifetime (15–3600); callers can request less, never more.                                                                                |
 | `STORAGE_AUTO_CREATE_BUCKET`     | no       | `false` (`.env.example` sets `true` locally)  | Lets the API create the bucket when absent. Configuration validation **rejects** it in staging/production, where buckets are provisioned by infrastructure-as-code. |
 
+### Template packages (Phase 6)
+
+| Variable | Required | Default | Notes |
+| --- | --- | --- | --- |
+| `TEMPLATE_PACKAGE_MAX_BYTES` | no | `5242880` (5 MiB) | Upload-body limit for `POST /api/v1/admin/templates/:id/versions`. The effective limit is the smaller of this value and `STORAGE_MAX_OBJECT_BYTES`, because the validated archive is stored whole. |
+| `TEMPLATE_PACKAGE_MAX_UNCOMPRESSED_BYTES` | no | `26214400` (25 MiB) | Total uncompressed size the in-memory reader will accept. Must be ≥ `TEMPLATE_PACKAGE_MAX_BYTES`. |
+| `TEMPLATE_PACKAGE_MAX_ENTRIES` | no | `200` | Maximum archive entry count. |
+
 ## HTTP limits
 
 | Variable                  | Required | Default | Description                                                                                                                  |

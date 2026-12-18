@@ -125,6 +125,16 @@ export async function createApplication(
     }),
   );
   app.use(express.json({ limit: config.http.bodyLimit, type: ['application/json'] }));
+  // Phase 6: a template package arrives as a ZIP, so it is read raw and bounded *before* the JSON
+  // parser sees it. The limit is the template ceiling rather than the document ceiling, and the parser
+  // is mounted on the one route that needs it — everything else keeps the application limit.
+  app.use(
+    `${API_V1_PREFIX}/admin/templates/:templateId/versions`,
+    express.raw({
+      type: ['application/zip', 'application/octet-stream'],
+      limit: config.templates.maxPackageBytes,
+    }),
+  );
   app.use(createBodyParserErrorHandler(logger));
 
   // The allowlist is passed as a static array (not a callback): the `cors`

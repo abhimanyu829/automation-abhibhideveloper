@@ -10,7 +10,7 @@ export const metadata: Metadata = {
     template: '%s · Automation platform',
   },
   description:
-    'Multi-tenant automation platform. This release contains identity, tenancy, and their minimal UI. The workflow builder, template marketplace, billing, and AI governance are not available yet.',
+    'Multi-tenant automation platform. This release contains identity, tenancy, and their minimal UI. The workflow builder, billing, and AI governance are not available yet. Templates can be browsed in the marketplace; installing them is not enabled.',
   // Pre-launch: no public onboarding surface exists yet, so keep crawlers out.
   robots: { index: false, follow: false },
 };
@@ -26,6 +26,8 @@ const PRIMARY_LINKS: readonly { readonly href: string; readonly label: string }[
   { href: '/register', label: 'Register' },
   { href: '/account', label: 'Account' },
   { href: '/tenants', label: 'Organizations' },
+  { href: '/marketplace', label: 'Marketplace' },
+  { href: '/admin/templates', label: 'Templates (staff)' },
 ];
 
 /**
