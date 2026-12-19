@@ -124,7 +124,9 @@ log(
     `${String(report.metadata?.devDependencies ?? '?')} dev + ` +
     `${String(report.metadata?.optionalDependencies ?? '?')} optional dependencies.`,
 );
-log(`Findings: ${findings.length}; accepted: ${register.accepted.length}; unaccepted: ${unaccepted.length}.`);
+log(
+  `Findings: ${findings.length}; accepted: ${register.accepted.length}; unaccepted: ${unaccepted.length}.`,
+);
 
 if (unaccepted.length > 0) {
   process.stderr.write('error: unaccepted advisories:\n');

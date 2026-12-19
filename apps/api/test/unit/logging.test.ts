@@ -74,6 +74,39 @@ describe('structured logging (P1-OBS)', () => {
     expect(capture.text()).not.toContain('password@host');
   });
 
+  it('redacts gateway, webhook, and alerting secrets at top level, nested, and in headers', () => {
+    const { logger, capture } = makeLogger();
+
+    logger.info(
+      {
+        webhookSecret: 'whsec-1',
+        gatewayMasterKey: 'mk-1',
+        req: { headers: { 'x-razorpay-signature': 'sig-1' } },
+        request: { headers: { 'x-razorpay-signature': 'sig-2' } },
+        razorpay: { keyId: 'rzp_id', keySecret: 'rzp-secret-1', webhookUrl: 'https://hooks/x' },
+        alerts: { alertWebhookUrl: 'https://hooks/y', credentialRef: 'cred-1' },
+        safe: 'visible',
+      },
+      'gateway',
+    );
+
+    const text = capture.text();
+    for (const leaked of [
+      'whsec-1',
+      'mk-1',
+      'sig-1',
+      'sig-2',
+      'rzp_id',
+      'rzp-secret-1',
+      'hooks/x',
+      'hooks/y',
+      'cred-1',
+    ]) {
+      expect(text).not.toContain(leaked);
+    }
+    expect(capture.lines()[0]?.['safe']).toBe('visible');
+  });
+
   it('P1-OBS-015 attaches the active request id to every line', () => {
     const { logger, capture } = makeLogger();
 

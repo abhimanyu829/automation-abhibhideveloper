@@ -40,9 +40,33 @@ export const REDACT_PATHS: readonly string[] = [
   'privateKey',
   'connectionString',
 
+  // Payment gateway, webhook, and alerting secrets
+  '["x-razorpay-signature"]',
+  'razorpayKeyId',
+  'razorpayKeySecret',
+  'RAZORPAY_KEY_ID',
+  'RAZORPAY_KEY_SECRET',
+  'RAZORPAY_WEBHOOK_SECRET',
+  'keyId',
+  'keySecret',
+  'webhookSecret',
+  'gatewayMasterKey',
+  'GATEWAY_MASTER_KEY',
+  'masterKey',
+  'alertWebhookUrl',
+  'ALERT_WEBHOOK_URL',
+  'webhookUrl',
+  'credentialRef',
+  'credentialReference',
+
   // Common HTTP placements
   'req.headers.authorization',
   'req.headers.cookie',
+  'req.headers["x-razorpay-signature"]',
+  'request.headers.authorization',
+  'request.headers.cookie',
+  'request.headers["x-razorpay-signature"]',
+  'headers["x-razorpay-signature"]',
   'res.headers["set-cookie"]',
 
   // One level of nesting (e.g. { config: { password } })
@@ -59,6 +83,17 @@ export const REDACT_PATHS: readonly string[] = [
   '*.databaseUrl',
   '*.redisUrl',
   '*.connectionString',
+  '*.razorpayKeyId',
+  '*.razorpayKeySecret',
+  '*.keyId',
+  '*.keySecret',
+  '*.webhookSecret',
+  '*.gatewayMasterKey',
+  '*.masterKey',
+  '*.alertWebhookUrl',
+  '*.webhookUrl',
+  '*.credentialRef',
+  '*.credentialReference',
 ];
 
 /**

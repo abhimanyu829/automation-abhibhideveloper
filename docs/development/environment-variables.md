@@ -151,11 +151,41 @@ not enter this database, this API's responses, or its logs.
 | `AI_REQUEST_TIMEOUT_MS` | no       | `20000` | Per-request deadline (1000–120000). On expiry the request fails `AI_GATEWAY_UNAVAILABLE` and its budget reservation is released rather than left held.          |
 | `AI_MAX_OUTPUT_TOKENS`  | no       | `4096`  | Deployment-wide ceiling on requested output tokens (1–200000). The effective cap is the smallest of the caller's request, the workspace policy, and this value. |
 
+## Billing (subscriptions and payments)
+
+The three `RAZORPAY_*` variables are set **together or not at all**. When absent the API still starts and
+reports billing as unconfigured. The secrets must be at least 16 characters and come from a secret manager.
+Configuration errors name the variable and never print its value.
+
+| Variable                      | Required | Default | Description                                                                            |
+| ----------------------------- | -------- | ------- | -------------------------------------------------------------------------------------- |
+| `RAZORPAY_KEY_ID`             | no       | none    | Razorpay API key id. Paired with the other two Razorpay variables.                     |
+| `RAZORPAY_KEY_SECRET`         | no       | none    | Razorpay API key secret (16+ characters). Never committed.                             |
+| `RAZORPAY_WEBHOOK_SECRET`     | no       | none    | Secret used to verify webhook signatures (16+ characters). Never committed.            |
+| `BILLING_ENFORCEMENT`         | no       | `off`   | `off` or `on`. Entitlement limits are enforced only when `on`.                         |
+| `BILLING_PAST_DUE_GRACE_DAYS` | no       | `3`     | Days of access kept after a failed payment (0–30).                                     |
+| `BILLING_PROVIDER_TIMEOUT_MS` | no       | `10000` | Deadline for one provider call (1000–30000).                                           |
+| `BILLING_RETURN_URL`          | no       | none    | Absolute `http`/`https` URL the hosted checkout returns to. No credentials in the URL. |
+
+## Alerting
+
+| Variable                 | Required | Default | Description                                                                                                                                                                                                                                  |
+| ------------------------ | -------- | ------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `ALERT_WEBHOOK_URL`      | no       | none    | `https` URL that receives alert JSON (`code`, `severity`, `component`, `correlationId`, `timestamp`, `environment`). No credentials in the URL. Never logged or returned. When unset, alerts are logged as `ALERT_DESTINATION_UNCONFIGURED`. |
+| `ALERT_COOLDOWN_SECONDS` | no       | `300`   | Seconds before the same alert code and component is sent again (10–86400).                                                                                                                                                                   |
+
 ## Backup and restore
 
-| Variable     | Required | Default               | Description                                                            |
-| ------------ | -------- | --------------------- | ---------------------------------------------------------------------- |
-| `BACKUP_DIR` | no       | `./artifacts/backups` | Local directory for backup artifacts and their manifests. Git-ignored. |
+| Variable                 | Required | Default                                            | Description                                                                                                                           |
+| ------------------------ | -------- | -------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------- |
+| `BACKUP_DIR`             | no       | `./artifacts/backups`                              | Local directory for backup artifacts and their manifests. Git-ignored.                                                                |
+| `BACKUP_DATABASE`        | no       | `saas`                                             | Database name `db:backup` dumps.                                                                                                      |
+| `BACKUP_ROLE`            | no       | `RESTORE_ADMIN_ROLE`                               | Recovery role used by `db:backup`. Production must set a dedicated role.                                                              |
+| `BACKUP_LABEL`           | no       | `remote` (`production` when `NODE_ENV=production`) | Label for a remote-URL backup.                                                                                                        |
+| `BACKUP_DATABASE_URL`    | no       | none                                               | Connection string for the remote-URL backup script and a last-resort source for the object integrity check. Secret.                   |
+| `BACKUP_ARTIFACTS_ROOT`  | no       | `./artifacts`                                      | Root directory that `ops:backup-status` reads.                                                                                        |
+| `INTEGRITY_DATABASE_URL` | no       | none                                               | Recovery-role connection string for `ops:verify-objects`. Falls back to `MIGRATION_DATABASE_URL`, then `BACKUP_DATABASE_URL`. Secret. |
+| `PGSSLMODE`              | no       | none                                               | libpq SSL mode passed to the remote-URL backup when the URL has no `sslmode`.                                                         |
 
 | Variable             | Required | Default         | Description                                                                                                                                                                                                                                                                         |
 | -------------------- | -------- | --------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |

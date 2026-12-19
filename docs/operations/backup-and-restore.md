@@ -1,17 +1,17 @@
-﻿# Backup and restore
+# Backup and restore
 
 A backup is not proven until a restore has succeeded. This document describes the Phase 1 procedure,
 what it does and does not cover, and the evidence required to claim it works.
 
 ## What is backed up in Phase 1
 
-| Item                            | Covered              | Notes                                                                                                          |
-| ------------------------------- | -------------------- | -------------------------------------------------------------------------------------------------------------- |
-| SaaS PostgreSQL schema and data | **Yes**              | `pg_dump` custom format, compressed, verified on creation                                                      |
-| Infrastructure configuration    | **Yes**              | Everything is version-controlled (`compose.yaml`, `infra/**`, `.env.example`)                                  |
-| Object storage contents         | **No** (design only) | Local volumes are disposable; staging/production must use bucket versioning + lifecycle rules (see the matrix) |
-| Redis                           | **No**               | Redis holds no durable business state in Phase 1 (persistence disabled, `noeviction`)                          |
-| Secrets                         | **Never**            | Secrets live in a secret store and are excluded from every backup and artifact                                 |
+| Item                            | Covered                 | Notes                                                                                                                                                                                                                      |
+| ------------------------------- | ----------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| SaaS PostgreSQL schema and data | **Yes**                 | `pg_dump` custom format, compressed, verified on creation                                                                                                                                                                  |
+| Infrastructure configuration    | **Yes**                 | Everything is version-controlled (`compose.yaml`, `infra/**`, `.env.example`)                                                                                                                                              |
+| Object storage contents         | **Yes** (local storage) | `pnpm ops:backup-objects`; backup, restore and readback proven on local storage. A real R2/production bucket has not been exercised; staging/production must also use bucket versioning + lifecycle rules (see the matrix) |
+| Redis                           | **No**                  | Redis holds no durable business state in Phase 1 (persistence disabled, `noeviction`)                                                                                                                                      |
+| Secrets                         | **Never**               | Secrets live in a secret store and are excluded from every backup and artifact                                                                                                                                             |
 
 ## Create a backup
 
@@ -72,6 +72,8 @@ BACKUP_LABEL=production \
   node infra/scripts/backup-db-url.mjs --allow-production
 ```
 
+If `pg_dump` is not on PATH and the target is local, the script falls back to `docker exec` in the `saas-postgres` container (override with `BACKUP_DOCKER_CONTAINER`); output, manifest and checksum are the same.
+
 What this script guarantees:
 
 1. **The password never appears in argv or a log line.** It is parsed out of the URL and passed to
@@ -106,6 +108,7 @@ Guards, each of which fails the command rather than proceeding:
 | `--confirm-target` must equal `--database` → refuse otherwise                                         | Forces the operator to name the target twice      |
 | Target database already exists → refuse                                                               | Guarantees a **fresh** target every run           |
 | Artifact SHA-256 differs from its manifest → refuse                                                   | A corrupted or modified backup is not restorable  |
+| Missing manifest → refuse before creating anything, unless `--no-manifest` is passed (warns)          | An unverified archive is never restored silently  |
 | Missing input file, or an empty one → refuse                                                          | No silent no-op                                   |
 
 Then it creates the target database owned by `saas_migrator` **as the local bootstrap superuser**
@@ -151,11 +154,21 @@ provisioned or claimed as done:
 | RPO / RTO      | **Not invented.** The owner must set them; they determine frequency and retention                           |
 | Monitoring     | Backup success/failure alerts to the on-call channel; a missing backup is treated as an incident            |
 
+## Object storage backup
+
+`pnpm ops:backup-objects` copies every object of the configured `STORAGE_BUCKET` to
+`artifacts/object-backups/objects-<UTC timestamp>/` with a `manifest.json` (key, size, SHA-256,
+totals). `pnpm ops:restore-objects -- [--from <dir>] [--keep]` verifies every file against the
+manifest, restores into a disposable `restore-check-<timestamp>` bucket (never the live bucket),
+reads each object back, prints counts and durations, and deletes the bucket unless `--keep`.
+`pnpm ops:backup-status` also reports the newest object backup and prints `NO_BACKUP objects` when
+none exists.
+
 ## Known limitations (Phase 1)
 
 1. Local artifacts are **unencrypted**, because they contain only disposable development data. This is
    recorded in each manifest and must not be copied to a system holding real data.
-2. Redis and object storage are not part of the local backup set, by design.
+2. Redis is not part of the local backup set, by design. Object storage has its own backup (above).
 3. The restore script targets only the local compose PostgreSQL instance; a remote restore path is
    provider-specific and does not exist yet.
 4. There is no scheduled backup job yet — Phase 1 proves the mechanism and the guardrails, and CI runs

@@ -25,7 +25,10 @@ function read(path: string): string {
 function phase5Docs(): { readonly file: string; readonly text: string }[] {
   return readdirSync(PHASE5)
     .filter((name) => name.endsWith('.md'))
-    .map((name) => ({ file: `docs/phase-5/${name}`, text: readFileSync(join(PHASE5, name), 'utf8') }));
+    .map((name) => ({
+      file: `docs/phase-5/${name}`,
+      text: readFileSync(join(PHASE5, name), 'utf8'),
+    }));
 }
 
 interface Scripts {
@@ -66,7 +69,9 @@ describe('documented Phase 5 commands (P5-225)', () => {
 
     const missing: string[] = [];
     for (const document of phase5Docs()) {
-      for (const match of document.text.matchAll(/pnpm\s+(?:--silent\s+|--filter\s+\S+\s+)?([a-z][\w:-]*)/gu)) {
+      for (const match of document.text.matchAll(
+        /pnpm\s+(?:--silent\s+|--filter\s+\S+\s+)?([a-z][\w:-]*)/gu,
+      )) {
         const name = match[1] ?? '';
         if (builtins.has(name) || name === 'vitest' || name === 'tsc') {
           continue;
@@ -82,7 +87,9 @@ describe('documented Phase 5 commands (P5-225)', () => {
   it('P5-225 every node script path named in a Phase 5 document exists on disk', () => {
     const missing: string[] = [];
     for (const document of phase5Docs()) {
-      for (const match of document.text.matchAll(/node\s+((?:scripts|infra|apps)\/[\w./-]+\.(?:mjs|cjs|js|ts))/gu)) {
+      for (const match of document.text.matchAll(
+        /node\s+((?:scripts|infra|apps)\/[\w./-]+\.(?:mjs|cjs|js|ts))/gu,
+      )) {
         const path = match[1] ?? '';
         if (!existsSync(join(ROOT, path))) {
           missing.push(`${document.file}: node ${path}`);
@@ -100,7 +107,8 @@ describe('reproducible integration setup (P5-224)', () => {
   const configSource = read('apps/api/src/integrations/activepieces/activepieces.config.ts');
 
   it('P5-224 the pinned image and the pinned version are the same fact in every file', () => {
-    const pinnedVersion = /PINNED_ACTIVEPIECES_VERSION\s*=\s*'([^']+)'/u.exec(configSource)?.[1] ?? '';
+    const pinnedVersion =
+      /PINNED_ACTIVEPIECES_VERSION\s*=\s*'([^']+)'/u.exec(configSource)?.[1] ?? '';
     expect(pinnedVersion).toBe('0.95.0');
 
     // The compose file must name that exact version, never a floating tag.

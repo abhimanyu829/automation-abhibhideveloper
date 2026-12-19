@@ -50,6 +50,11 @@ export class HealthService {
     @Inject(ObservabilityService) private readonly observability: ObservabilityService,
   ) {}
 
+  /** Pool occupancy counts for readiness alerting and diagnostics. */
+  poolStats(): { total: number; idle: number; waiting: number } {
+    return this.database.poolStats();
+  }
+
   liveness(): LivenessResponse {
     return livenessResponseSchema.parse({
       status: 'ok',
@@ -116,6 +121,9 @@ export class HealthService {
         allowedOriginCount: this.config.api.allowedOrigins.length,
       },
       dependencies,
+      pool: this.database.poolStats(),
+      // Whether a destination exists, never the URL itself.
+      alerting: { configured: this.config.alerts.webhookUrl !== null },
       metrics,
     });
   }

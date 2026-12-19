@@ -217,7 +217,8 @@ describe('backup and restore (P1-REC, P1-DB)', () => {
     // PATH whose major version matches the server. Skip (never pass) when the
     // tool is absent, and say exactly why.
     const probe = run('pg_dump', ['--version']);
-    if (probe.status !== 0) {
+    const viaDocker = run('docker', ['inspect', '--format', '{{.State.Running}}', 'saas-postgres']);
+    if (probe.status !== 0 && !(viaDocker.status === 0 && viaDocker.stdout.trim() === 'true')) {
       context.skip(
         'pg_dump is not installed on this machine: install postgresql-client to exercise the release-path backup',
       );
@@ -228,11 +229,19 @@ describe('backup and restore (P1-REC, P1-DB)', () => {
     const migrationUrl = /^MIGRATION_DATABASE_URL=(.+)$/m.exec(envFile)?.[1]?.trim();
     expect(migrationUrl, '.env must define MIGRATION_DATABASE_URL').toBeDefined();
 
-    const password = new URL(migrationUrl ?? '').password;
+    // The dump runs as the recovery role, not the schema owner: forced
+    // row-level security hides tenant rows from the owner (see backup-db.mjs).
+    const recoveryUser = process.env['POSTGRES_USER'] ?? 'postgres';
+    const recoveryPassword = /^POSTGRES_SUPERUSER_PASSWORD=(.+)$/m.exec(envFile)?.[1]?.trim();
+    expect(recoveryPassword, '.env must define POSTGRES_SUPERUSER_PASSWORD').toBeDefined();
+    const recoveryUrl = new URL(migrationUrl ?? '');
+    recoveryUrl.username = encodeURIComponent(recoveryUser);
+    recoveryUrl.password = encodeURIComponent(recoveryPassword ?? '');
+    const password = decodeURIComponent(recoveryUrl.password);
     const output = path.join(backupsDir, `url-check-${Date.now()}.dump`);
 
     const result = run('node', ['infra/scripts/backup-db-url.mjs', '--output', output], {
-      env: { ...process.env, NODE_ENV: 'test', BACKUP_DATABASE_URL: migrationUrl },
+      env: { ...process.env, NODE_ENV: 'test', BACKUP_DATABASE_URL: recoveryUrl.toString() },
       timeoutMs: 300_000,
     });
 

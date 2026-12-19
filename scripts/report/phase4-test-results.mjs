@@ -249,7 +249,10 @@ function parseCoverage() {
     if (evidence.includes('NOT COVERED')) continue;
     // The generator that wrote this file double-encoded its own dashes; strip the artefacts
     // so the results document does not inherit the corruption.
-    const clean = evidence.replace(/â€"/g, '\u2014').replace(/â€“/g, '\u2013').replace(/â€™/g, '\u2019');
+    const clean = evidence
+      .replace(/â€"/g, '\u2014')
+      .replace(/â€“/g, '\u2013')
+      .replace(/â€™/g, '\u2019');
     found.set(id, clean);
   }
   return found;
@@ -342,9 +345,7 @@ lines.push('');
 lines.push('| ID | Reason | Release-blocking | Remediation | Owner |');
 lines.push('| --- | --- | --- | --- | --- |');
 for (const row of failed) {
-  lines.push(
-    `| ${row.id} | ${row.reason} | ${row.blocking} | ${row.remediation} | ${row.owner} |`,
-  );
+  lines.push(`| ${row.id} | ${row.reason} | ${row.blocking} | ${row.remediation} | ${row.owner} |`);
 }
 lines.push('');
 lines.push('## Passing — per-ID evidence');
@@ -358,7 +359,9 @@ lines.push('');
 lines.push('## Corrected test assumptions');
 lines.push('');
 lines.push('`TEN-093` originally asserted that no tenant was committed when default-workspace');
-lines.push('creation failed, without proving the request ever reached the workspace insert — so it');
+lines.push(
+  'creation failed, without proving the request ever reached the workspace insert — so it',
+);
 lines.push('would have passed even if the route had returned 404. It was rewritten to hold');
 lines.push('`lock table workspaces in exclusive mode` from a second connection and observe the');
 lines.push('request block until its own 5 s `statement_timeout` cancelled it, then assert a 5xx,');
@@ -366,10 +369,18 @@ lines.push('`INTERNAL_ERROR`, elapsed > 4000 ms, and exactly one `canceling stat
 lines.push('statement timeout` log line. This was a false-positive test, not a product failure.');
 lines.push('');
 lines.push('A second false assumption was corrected at commit `56e370d`: `TenancyModule` and');
-lines.push('`InvitationsModule` were reachable only through the test-only `extraModules` seam, so the');
-lines.push('whole Phase 4 route tree returned 404 in a real server while 241 tests passed. The suite');
-lines.push('was exercising a module graph production never built. `module-wiring.test.ts` now asserts');
-lines.push('a non-404 with no injected modules, and it was verified both ways — 2 failed with the fix');
+lines.push(
+  '`InvitationsModule` were reachable only through the test-only `extraModules` seam, so the',
+);
+lines.push(
+  'whole Phase 4 route tree returned 404 in a real server while 241 tests passed. The suite',
+);
+lines.push(
+  'was exercising a module graph production never built. `module-wiring.test.ts` now asserts',
+);
+lines.push(
+  'a non-404 with no injected modules, and it was verified both ways — 2 failed with the fix',
+);
 lines.push('reverted, 2 passed with it in place.');
 lines.push('');
 

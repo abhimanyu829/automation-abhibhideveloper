@@ -72,7 +72,9 @@ const documented = await collect(DOC_ROOTS);
 for (const files of documented.values()) {
   files.delete(REGISTER);
 }
-const declared = new Set((await readFile(join(ROOT, REGISTER), 'utf8')).match(new RegExp(ID.source, 'gu')) ?? []);
+const declared = new Set(
+  (await readFile(join(ROOT, REGISTER), 'utf8')).match(new RegExp(ID.source, 'gu')) ?? [],
+);
 
 const all = [];
 for (let number = FIRST; number <= LAST; number += 1) {
@@ -98,7 +100,10 @@ if (process.argv.includes('--json')) {
   process.stdout.write(
     `${JSON.stringify(
       {
-        range: { first: `P5-${String(FIRST).padStart(3, '0')}`, last: `P5-${String(LAST).padStart(3, '0')}` },
+        range: {
+          first: `P5-${String(FIRST).padStart(3, '0')}`,
+          last: `P5-${String(LAST).padStart(3, '0')}`,
+        },
         tested: implemented.length,
         declaredUnevidenced: unevidenced.length,
         documentedOnly: documentedOnly.length,

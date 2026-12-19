@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { readFile, walk } from './helpers';
+import { parse } from 'yaml';
+import { exists, readFile, walk } from './helpers';
 
 /**
  * Security posture of the committed tree.
@@ -91,6 +92,78 @@ describe('server hygiene (P1-OBS, P1-API)', () => {
   });
 });
 
+interface PostureService {
+  readonly privileged?: boolean;
+  readonly network_mode?: string;
+  readonly ports?: readonly (string | { readonly host_ip?: string })[];
+  readonly volumes?: readonly (string | { readonly source?: string })[];
+}
+
+const composeFiles = [
+  ...(exists('compose.yaml') ? ['compose.yaml'] : []),
+  ...walk('infra', ['.yaml', '.yml']).filter((file) => /(^|\/)compose[^/]*\.ya?ml$/u.test(file)),
+];
+
+describe('container posture across every compose file (6.1, 6.3)', () => {
+  it('discovers the root, Activepieces, and LLM gateway compose files', () => {
+    for (const file of [
+      'compose.yaml',
+      'infra/activepieces/compose.yaml',
+      'infra/llm-gateway/compose.yaml',
+    ]) {
+      expect(composeFiles, file).toContain(file);
+    }
+  });
+
+  for (const file of composeFiles) {
+    const parsed = parse(readFile(file)) as { services?: Record<string, PostureService> };
+    const services = Object.entries(parsed.services ?? {});
+
+    it(`${file} has no privileged container, Docker socket mount, or host networking`, () => {
+      expect(services.length, file).toBeGreaterThan(0);
+      for (const [name, service] of services) {
+        expect(service.privileged ?? false, `${file} ${name} privileged`).not.toBe(true);
+        expect(service.network_mode, `${file} ${name} network_mode`).not.toBe('host');
+        for (const volume of service.volumes ?? []) {
+          const text = typeof volume === 'string' ? volume : (volume.source ?? '');
+          expect(text, `${file} ${name} volume`).not.toContain('docker.sock');
+        }
+      }
+    });
+
+    it(`${file} publishes ports on 127.0.0.1 only`, () => {
+      for (const [name, service] of services) {
+        for (const port of service.ports ?? []) {
+          if (typeof port === 'string') {
+            expect(port, `${file} ${name} port`).toMatch(/^127\.0\.0\.1:/u);
+          } else {
+            expect(port.host_ip, `${file} ${name} host_ip`).toBe('127.0.0.1');
+          }
+        }
+      }
+    });
+  }
+
+  it('the LLM gateway publishes no port', () => {
+    const parsed = parse(readFile('infra/llm-gateway/compose.yaml')) as {
+      services: Record<string, PostureService>;
+    };
+    for (const [name, service] of Object.entries(parsed.services)) {
+      expect(service.ports ?? [], name).toEqual([]);
+    }
+  });
+
+  it('Activepieces keeps strict egress and code-only sandboxing', () => {
+    const composeText = readFile('infra/activepieces/compose.yaml');
+    expect(composeText).toContain('AP_NETWORK_MODE: ${AP_NETWORK_MODE}');
+    expect(composeText).toContain('AP_EXECUTION_MODE: ${AP_EXECUTION_MODE}');
+
+    const env = readFile('infra/activepieces/.env.example');
+    expect(env).toMatch(/^AP_NETWORK_MODE=STRICT\s*$/mu);
+    expect(env).toMatch(/^AP_EXECUTION_MODE=SANDBOX_CODE_ONLY\s*$/mu);
+  });
+});
+
 describe('shipped secrets and image contents (P1-INF)', () => {
   const DISPOSABLE = [
     'saas_app_local_dev_pw',
@@ -141,9 +214,14 @@ describe('shipped secrets and image contents (P1-INF)', () => {
     const occurrences = readFile('apps/api/src/config/parse-env.ts')
       .split('\n')
       .filter((line) => DISPOSABLE.some((value) => line.includes(value)));
-    expect(occurrences.length, 'the guard should still list the published secrets').toBeGreaterThanOrEqual(4);
+    expect(
+      occurrences.length,
+      'the guard should still list the published secrets',
+    ).toBeGreaterThanOrEqual(4);
     for (const line of occurrences) {
-      expect(line.trim(), 'a published secret outside the published-secrets list').toMatch(/^\{ description: '/u);
+      expect(line.trim(), 'a published secret outside the published-secrets list').toMatch(
+        /^\{ description: '/u,
+      );
     }
   });
 

@@ -9,6 +9,11 @@ import { tap, type Observable } from 'rxjs';
 import type { Request, Response } from 'express';
 import type { InMemoryMetricSink } from './metrics';
 import { METRIC_SINK } from './observability.module';
+import type { AlertService } from './alert.service';
+import { ThresholdWindow } from './event-window';
+
+const SERVER_ERROR_THRESHOLD = 10;
+const SERVER_ERROR_WINDOW_MS = 60_000;
 
 /**
  * Records one metric per completed request.
@@ -22,7 +27,15 @@ import { METRIC_SINK } from './observability.module';
  */
 @Injectable()
 export class HttpMetricsInterceptor implements NestInterceptor {
-  constructor(@Inject(METRIC_SINK) private readonly sink: InMemoryMetricSink) {}
+  private readonly serverErrors = new ThresholdWindow(
+    SERVER_ERROR_THRESHOLD,
+    SERVER_ERROR_WINDOW_MS,
+  );
+
+  constructor(
+    @Inject(METRIC_SINK) private readonly sink: InMemoryMetricSink,
+    private readonly alerts?: AlertService,
+  ) {}
 
   intercept(context: ExecutionContext, next: CallHandler): Observable<unknown> {
     if (context.getType() !== 'http') {
@@ -34,19 +47,53 @@ export class HttpMetricsInterceptor implements NestInterceptor {
     const response = http.getResponse<Response>();
     const startedAt = process.hrtime.bigint();
 
-    const record = (): void => {
+    const record = (failure?: unknown): void => {
       const durationMs = Number(process.hrtime.bigint() - startedAt) / 1_000_000;
       const matchedRoute = readMatchedRoute(request) ?? 'unmatched';
       this.sink.recordHttpRequest(matchedRoute, response.statusCode, Math.round(durationMs));
+      this.noteServerError(
+        failure === undefined ? response.statusCode : statusOfFailure(failure),
+        response,
+      );
     };
 
     return next.handle().pipe(
       tap({
         next: () => record(),
-        error: () => record(),
+        error: (failure: unknown) => record(failure ?? 500),
       }),
     );
   }
+
+  /**
+   * Counts responses with status 500 or above and raises API_ERROR_RATE at the threshold. Alert
+   * failures are contained inside AlertService.raise, so this never affects the response.
+   */
+  private noteServerError(status: number, response: Response): void {
+    if (this.alerts === undefined || status < 500) {
+      return;
+    }
+    if (this.serverErrors.record(Date.now())) {
+      const header = response.getHeader?.('x-request-id');
+      void this.alerts.raise({
+        code: 'API_ERROR_RATE',
+        severity: 'critical',
+        component: 'api',
+        correlationId: typeof header === 'string' ? header : undefined,
+      });
+    }
+  }
+}
+
+function statusOfFailure(failure: unknown): number {
+  const candidate = (failure as { getStatus?: unknown } | null)?.getStatus;
+  if (typeof candidate === 'function') {
+    const status = (candidate as () => unknown).call(failure);
+    if (typeof status === 'number') {
+      return status;
+    }
+  }
+  return 500;
 }
 
 function readMatchedRoute(request: Request): string | null {

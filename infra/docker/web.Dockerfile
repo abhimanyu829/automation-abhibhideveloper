@@ -56,8 +56,13 @@ RUN --mount=type=cache,id=pnpm-web,target=/pnpm/store \
 
 # ── Stage 4: runtime ───────────────────────────────────────────────────────
 FROM ${NODE_IMAGE} AS runtime
+# Server components read NEXT_PUBLIC_API_BASE_URL at request time and refuse to render in
+# production without it, so the same public (non-secret) build argument must also be present in
+# the runtime environment. It can still be overridden with `docker run -e`.
+ARG NEXT_PUBLIC_API_BASE_URL
 ENV NODE_ENV=production \
     NEXT_TELEMETRY_DISABLED=1 \
+    NEXT_PUBLIC_API_BASE_URL=${NEXT_PUBLIC_API_BASE_URL} \
     PORT=3000
 WORKDIR /app
 
@@ -68,6 +73,8 @@ COPY --from=prod-deps --chown=node:node /app/packages/contracts/node_modules ./p
 COPY --from=build --chown=node:node /app/package.json ./package.json
 COPY --from=build --chown=node:node /app/apps/web/package.json ./apps/web/package.json
 COPY --from=build --chown=node:node /app/apps/web/next.config.ts ./apps/web/next.config.ts
+# next.config.ts imports ./lib/embed-sdk (no further local imports); without it `next start` fails.
+COPY --from=build --chown=node:node /app/apps/web/lib/embed-sdk.ts ./apps/web/lib/embed-sdk.ts
 COPY --from=build --chown=node:node /app/apps/web/.next ./apps/web/.next
 COPY --from=build --chown=node:node /app/packages/contracts/package.json ./packages/contracts/package.json
 COPY --from=build --chown=node:node /app/packages/contracts/dist ./packages/contracts/dist

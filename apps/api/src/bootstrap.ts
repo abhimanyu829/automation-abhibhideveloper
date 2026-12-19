@@ -1,6 +1,6 @@
 import 'reflect-metadata';
 import type { Server } from 'node:http';
-import express, { type Express } from 'express';
+import express, { type Express, type NextFunction, type Request, type Response } from 'express';
 import { NestFactory } from '@nestjs/core';
 import { DocumentBuilder, SwaggerModule, type OpenAPIObject } from '@nestjs/swagger';
 import type { DynamicModule, INestApplication, Type } from '@nestjs/common';
@@ -23,6 +23,7 @@ import { createBodyParserErrorHandler } from './common/middleware/body-parser-er
 import { CSRF_HEADER_NAME } from './auth/csrf';
 import { TENANT_ID_HEADER, WORKSPACE_ID_HEADER } from './authorization/selectors';
 import { StorageService } from './storage/storage.service';
+import { AlertService } from './observability/alert.service';
 
 /** API route prefix without the leading slash, as Nest's setGlobalPrefix expects. */
 const GLOBAL_PREFIX = API_V1_PREFIX.replace(/^\//, '');
@@ -124,6 +125,15 @@ export async function createApplication(
         config.api.publicBaseUrl !== null && config.api.publicBaseUrl.startsWith('https://'),
     }),
   );
+  // Phase 8: the payment-provider webhook signature is an HMAC over the exact bytes the provider
+  // sent, so the body must reach the controller unparsed as a Buffer. body-parser marks a request it
+  // has read, so the JSON parser registered next skips this route. Mounted on one path only, and
+  // before `express.json`, with a fixed 256 KiB ceiling; oversize yields a 413 that the body-parser
+  // error handler below renders in the standard envelope.
+  app.use(
+    `${API_V1_PREFIX}/billing/webhooks/razorpay`,
+    express.raw({ type: () => true, limit: 262144 }),
+  );
   app.use(express.json({ limit: config.http.bodyLimit, type: ['application/json'] }));
   // Phase 6: a template package arrives as a ZIP, so it is read raw and bounded *before* the JSON
   // parser sees it. The limit is the template ceiling rather than the document ceiling, and the parser
@@ -142,6 +152,19 @@ export async function createApplication(
   // which turns a rejected preflight into a confusing 404. With an array, a
   // disallowed origin simply receives no Access-Control-Allow-Origin header while
   // the request itself is processed normally.
+  // The `cors` package sets Access-Control-Allow-Credentials unconditionally when `credentials` is
+  // true, even for an origin it did not approve. Registered before enableCors so it wraps the CORS
+  // response: just before headers are flushed, drop the credentials grant if no origin was granted.
+  app.use((_req: Request, res: Response, next: NextFunction) => {
+    const originalWriteHead = res.writeHead as (...args: unknown[]) => Response;
+    res.writeHead = function patchedWriteHead(this: Response, ...args: unknown[]): Response {
+      if (!this.hasHeader('Access-Control-Allow-Origin')) {
+        this.removeHeader('Access-Control-Allow-Credentials');
+      }
+      return originalWriteHead.apply(this, args);
+    } as typeof res.writeHead;
+    next();
+  });
   app.enableCors({
     origin: [...config.api.allowedOrigins],
     credentials: true,
@@ -166,7 +189,7 @@ export async function createApplication(
 
   app.setGlobalPrefix(GLOBAL_PREFIX);
   app.useGlobalFilters(new AllExceptionsFilter(logger));
-  app.useGlobalInterceptors(new HttpMetricsInterceptor(metrics));
+  app.useGlobalInterceptors(new HttpMetricsInterceptor(metrics, app.get(AlertService)));
 
   // Documentation routes must be registered BEFORE `init()`: Nest installs its
   // own unmatched-request handling during init, and anything mounted after it is

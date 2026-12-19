@@ -1,5 +1,6 @@
 import { afterAll, describe, expect, it } from 'vitest';
-import { run } from '../repo/helpers';
+import { readdirSync } from 'node:fs';
+import { repoRoot, run } from '../repo/helpers';
 
 /**
  * Runtime checks against the local Docker Compose stack.
@@ -237,7 +238,12 @@ describe('local infrastructure runtime (P1-INF)', () => {
     ]);
 
     expect(result.status, result.stderr).toBe(0);
-    expect(result.stdout.trim()).toBe('0001');
+    const committed = readdirSync(`${repoRoot}/apps/api/migrations`)
+      .filter((name) => /^\d{4}_.+\.sql$/.test(name))
+      .map((name) => name.slice(0, 4))
+      .sort();
+    expect(committed.length).toBeGreaterThan(0);
+    expect(result.stdout.trim().split(/\r?\n/)).toEqual(committed);
   });
 });
 

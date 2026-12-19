@@ -22,7 +22,11 @@ const SECRET_PATTERN =
 
 function classify(name) {
   if (SECRET_PATTERN.test(name)) return 'secret';
-  if (/MODE|ENVIRONMENT|TYPE|HOST|PORT|REGION|BUCKET|USER|USERNAME|NAME|PATH|LOG_LEVEL|NODE_ENV/iu.test(name)) {
+  if (
+    /MODE|ENVIRONMENT|TYPE|HOST|PORT|REGION|BUCKET|USER|USERNAME|NAME|PATH|LOG_LEVEL|NODE_ENV/iu.test(
+      name,
+    )
+  ) {
     return 'config';
   }
   return 'flag';

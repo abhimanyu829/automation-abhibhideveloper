@@ -9,7 +9,9 @@
  *   * requires --confirm-target to equal --database, so a typo cannot overwrite
  *     something unintended,
  *   * refuses to continue when the target database already exists,
- *   * verifies the artifact's SHA-256 against its manifest before restoring.
+ *   * verifies the artifact's SHA-256 against its manifest before restoring, and refuses a
+ *     missing manifest (before creating anything) unless --no-manifest is passed,
+ *   * drops the throwaway database it created if anything fails after creation.
  *
  * Usage:
  *   pnpm db:restore -- --input artifacts/backups/saas-....dump \
@@ -19,7 +21,14 @@ import { createHash } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { parseArgs } from 'node:util';
-import { composeExec, dockerCapture, fail, loadLocalEnvironment, log, setting } from './lib/common.mjs';
+import {
+  composeExec,
+  dockerCapture,
+  fail,
+  loadLocalEnvironment,
+  log,
+  setting,
+} from './lib/common.mjs';
 
 loadLocalEnvironment();
 
@@ -29,6 +38,7 @@ const { values } = parseArgs({
     input: { type: 'string' },
     database: { type: 'string' },
     'confirm-target': { type: 'string' },
+    'no-manifest': { type: 'boolean', default: false },
   },
   allowPositionals: true,
 });
@@ -93,9 +103,37 @@ if (fs.existsSync(manifestPath)) {
     fail('artifact checksum does not match its manifest; the backup was modified or corrupted.');
   }
   log(`Checksum verified against manifest (${actual.slice(0, 16)}…).`);
+} else if (values['no-manifest'] === true) {
+  log('WARNING: --no-manifest given and no manifest found; checksum verification is skipped.');
 } else {
-  log('No manifest found; skipping checksum verification.');
+  fail(
+    `no manifest found at ${manifestPath}. Refusing to restore an unverified archive; ` +
+      'pass --no-manifest to restore without checksum verification.',
+  );
 }
+
+// Cleanup guarantee (the finally of create-restore-verify). `fail` calls process.exit, which
+// skips `finally` blocks, so cleanup is a synchronous exit hook instead. It runs on every exit
+// path, including uncaught exceptions, and only ever drops the database this run created.
+let createdByThisRun = false;
+let completed = false;
+process.on('exit', () => {
+  if (!createdByThisRun || completed) {
+    return;
+  }
+  const dropped = composeExec('postgres', [
+    'dropdb',
+    '--username',
+    adminRole,
+    '--if-exists',
+    database,
+  ]);
+  log(
+    dropped.status === 0
+      ? `Dropped throwaway database "${database}" after failure.`
+      : `WARNING: could not drop throwaway database "${database}": ${String(dropped.stderr).trim()}`,
+  );
+});
 
 log(`Creating empty target database "${database}" owned by "${migratorRole}" as "${adminRole}"...`);
 const create = composeExec('postgres', [
@@ -106,6 +144,9 @@ const create = composeExec('postgres', [
   migratorRole,
   database,
 ]);
+if (create.status === 0) {
+  createdByThisRun = true;
+}
 if (create.status !== 0) {
   fail(
     `could not create "${database}" (it may already exist; drop it first with: ` +
@@ -176,7 +217,9 @@ const ownership = composeExec('postgres', [
    $$;`,
 ]);
 if (ownership.status !== 0) {
-  fail(`could not restore object ownership to "${migratorRole}": ${String(ownership.stderr).trim()}`);
+  fail(
+    `could not restore object ownership to "${migratorRole}": ${String(ownership.stderr).trim()}`,
+  );
 }
 
 // Grants are re-applied explicitly: the runtime role's privileges are part of the
@@ -247,6 +290,7 @@ if (bootstrapMarker !== 'phase-1') {
   fail(`unexpected bootstrap marker "${bootstrapMarker}" in the restored database.`);
 }
 
+completed = true;
 const port = setting('POSTGRES_HOST_PORT', '55832');
 log('');
 log('Restored successfully and verified.');

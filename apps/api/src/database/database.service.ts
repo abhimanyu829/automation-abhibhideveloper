@@ -73,6 +73,18 @@ export class DatabaseService implements OnModuleDestroy {
     }
   }
 
+  /** Point-in-time pool occupancy. Zeros once the pool is closed. */
+  poolStats(): { total: number; idle: number; waiting: number } {
+    if (this.closed) {
+      return { total: 0, idle: 0, waiting: 0 };
+    }
+    return {
+      total: this.pool.totalCount,
+      idle: this.pool.idleCount,
+      waiting: this.pool.waitingCount,
+    };
+  }
+
   /**
    * Executes a parameterized query with duration logging.
    *

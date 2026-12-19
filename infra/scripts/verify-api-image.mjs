@@ -109,7 +109,10 @@ function readEnvironment() {
     if (separator === -1) continue;
     values.set(
       trimmed.slice(0, separator).trim(),
-      trimmed.slice(separator + 1).trim().replace(/^["']|["']$/gu, ''),
+      trimmed
+        .slice(separator + 1)
+        .trim()
+        .replace(/^["']|["']$/gu, ''),
     );
   }
   return values;
@@ -134,8 +137,14 @@ function imageExists() {
 function ensureBuilder() {
   const listed = run('docker', ['buildx', 'ls']);
   if (!listed.stdout.includes(BUILDER)) {
-    log(`Creating the buildx builder "${BUILDER}" (the default instance cannot commit pnpm layers here)...`);
-    mustRun('docker', ['buildx', 'create', '--name', BUILDER, '--driver', 'docker-container', '--bootstrap'], 'creating the builder');
+    log(
+      `Creating the buildx builder "${BUILDER}" (the default instance cannot commit pnpm layers here)...`,
+    );
+    mustRun(
+      'docker',
+      ['buildx', 'create', '--name', BUILDER, '--driver', 'docker-container', '--bootstrap'],
+      'creating the builder',
+    );
   }
 }
 
@@ -144,7 +153,18 @@ function build() {
   log(`Building ${IMAGE} from infra/docker/api.Dockerfile...`);
   mustRun(
     'docker',
-    ['buildx', 'build', '--builder', BUILDER, '-f', 'infra/docker/api.Dockerfile', '-t', IMAGE, '--load', '.'],
+    [
+      'buildx',
+      'build',
+      '--builder',
+      BUILDER,
+      '-f',
+      'infra/docker/api.Dockerfile',
+      '-t',
+      IMAGE,
+      '--load',
+      '.',
+    ],
     'building the image',
     { stdio: 'pipe' },
   );
@@ -160,17 +180,27 @@ if (skipBuild) {
 
 // ── 2. the image carries no credential ──────────────────────────────────────
 
-const imageConfig = mustRun('docker', ['image', 'inspect', IMAGE, '--format', '{{json .Config.Env}}'], 'inspecting the image').stdout;
+const imageConfig = mustRun(
+  'docker',
+  ['image', 'inspect', IMAGE, '--format', '{{json .Config.Env}}'],
+  'inspecting the image',
+).stdout;
 const imageEnv = JSON.parse(imageConfig === '' ? '[]' : imageConfig);
 
 const secretNames = /(PASSWORD|SECRET|TOKEN|KEY|DATABASE_URL|MIGRATION_DATABASE_URL|REDIS_URL)/u;
 const bakedSecrets = imageEnv.filter((entry) => secretNames.test(entry.split('=')[0] ?? ''));
 if (bakedSecrets.length > 0) {
-  fail(`the image bakes in configuration: ${bakedSecrets.map((entry) => entry.split('=')[0]).join(', ')}`);
+  fail(
+    `the image bakes in configuration: ${bakedSecrets.map((entry) => entry.split('=')[0]).join(', ')}`,
+  );
 }
 log(`Image environment: ${imageEnv.length} entries, none of them a credential.`);
 
-const tree = mustRun('docker', ['run', '--rm', '--entrypoint', 'ls', IMAGE, '-a', '/app'], 'listing the image tree').stdout;
+const tree = mustRun(
+  'docker',
+  ['run', '--rm', '--entrypoint', 'ls', IMAGE, '-a', '/app'],
+  'listing the image tree',
+).stdout;
 const envFiles = tree
   .split('\n')
   .map((line) => line.trim())
@@ -197,9 +227,7 @@ runtime.set('NODE_ENV', nodeEnv);
 runtime.set('API_PORT', '3001');
 runtime.set(
   'DATABASE_URL',
-  toContainerUrl(local.get('DATABASE_URL') ?? '', [
-    [`${port}`, 'saas-postgres:5432'],
-  ]),
+  toContainerUrl(local.get('DATABASE_URL') ?? '', [[`${port}`, 'saas-postgres:5432']]),
 );
 runtime.set(
   'REDIS_URL',

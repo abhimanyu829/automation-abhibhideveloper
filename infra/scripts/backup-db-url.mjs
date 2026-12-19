@@ -124,38 +124,97 @@ function clientVersion(binary) {
   return String(probe.stdout).trim();
 }
 
-const dumpVersion = clientVersion('pg_dump');
-if (dumpVersion === null) {
+const directVersion = clientVersion('pg_dump');
+/**
+ * Fallback when no PostgreSQL client is on PATH: run the same pg_dump inside the
+ * local compose postgres container. Only for a local target, because the URL's
+ * host:port is rewritten to the container's own loopback for the exec call.
+ */
+const dockerContainer = setting('BACKUP_DOCKER_CONTAINER', 'saas-postgres');
+const dockerPort = setting('BACKUP_DOCKER_PG_PORT', '5432');
+function dockerAvailable() {
+  const probe = spawnSync(
+    'docker',
+    ['inspect', '--format', '{{.State.Running}}', dockerContainer],
+    { encoding: 'utf8' },
+  );
+  return probe.error === undefined && probe.status === 0 && String(probe.stdout).trim() === 'true';
+}
+const useDocker = directVersion === null && isLocal && dockerAvailable();
+if (directVersion === null && !useDocker) {
   fail(
     'pg_dump is not available on PATH. Install the PostgreSQL client package whose major ' +
       'version matches the server (for example `apt-get install postgresql-client-18` on the ' +
-      'PostgreSQL APT repository). A mismatched client aborts before dumping anything.',
+      'PostgreSQL APT repository). A mismatched client aborts before dumping anything. ' +
+      `(Docker fallback needs a local target and a running "${dockerContainer}" container.)`,
   );
 }
-if (clientVersion('pg_restore') === null) {
+if (!useDocker && clientVersion('pg_restore') === null) {
   fail('pg_restore is not available on PATH; the backup could not be verified.');
 }
-
+/** `docker exec -i <container> <binary> ...`; the password travels only in the environment. */
+function dockerExec(binary, args, options = {}) {
+  return spawnSync(
+    'docker',
+    ['exec', '-i', '-e', 'PGPASSWORD', '-e', 'PGCONNECT_TIMEOUT', dockerContainer, binary, ...args],
+    {
+      maxBuffer: 1024 * 1024 * 256,
+      ...options,
+      env: {
+        ...process.env,
+        PGPASSWORD: password,
+        PGCONNECT_TIMEOUT: setting('PGCONNECT_TIMEOUT', '30'),
+      },
+    },
+  );
+}
+const dumpVersion = useDocker
+  ? `${String(dockerExec('pg_dump', ['--version'], { encoding: 'utf8' }).stdout).trim()} (docker exec ${dockerContainer})`
+  : directVersion;
 fs.mkdirSync(path.dirname(finalPath), { recursive: true });
-
 log(`Backing up ${maskedTarget} (${sslMode ?? 'driver default'}) with ${dumpVersion} ...`);
-
-const dump = runClient('pg_dump', [
-  '--host',
-  host,
-  '--port',
-  port,
-  '--username',
-  username,
-  '--dbname',
-  database,
-  '--format=custom',
-  '--compress=9',
-  '--no-owner',
-  '--file',
-  partialPath,
-]);
-
+const dumpFlags = ['--format=custom', '--compress=9', '--no-owner'];
+let dump;
+if (useDocker) {
+  const out = fs.openSync(partialPath, 'w');
+  try {
+    dump = dockerExec(
+      'pg_dump',
+      [
+        '--host',
+        '127.0.0.1',
+        '--port',
+        dockerPort,
+        '--username',
+        username,
+        '--dbname',
+        database,
+        ...dumpFlags,
+      ],
+      { stdio: ['ignore', out, 'pipe'], encoding: 'utf8' },
+    );
+  } finally {
+    fs.closeSync(out);
+  }
+  if (dump.error !== undefined || dump.status !== 0) {
+    // Never leave a half-written archive behind after a failed dump.
+    fs.rmSync(partialPath, { force: true });
+  }
+} else {
+  dump = runClient('pg_dump', [
+    '--host',
+    host,
+    '--port',
+    port,
+    '--username',
+    username,
+    '--dbname',
+    database,
+    ...dumpFlags,
+    '--file',
+    partialPath,
+  ]);
+}
 if (dump.error !== undefined) {
   fail(`pg_dump could not be started: ${dump.error.message}`);
 }
@@ -177,7 +236,9 @@ if (artifact.byteLength === 0) {
   fail('pg_dump produced an empty archive; refusing to record a meaningless backup.');
 }
 
-const listing = runClient('pg_restore', ['--list', partialPath]);
+const listing = useDocker
+  ? dockerExec('pg_restore', ['--list'], { input: artifact, encoding: 'utf8' })
+  : runClient('pg_restore', ['--list', partialPath]);
 if (listing.status !== 0) {
   fail(`the produced archive cannot be read by pg_restore: ${String(listing.stderr).trim()}`);
 }

@@ -6,7 +6,20 @@ import { ROOT_LOGGER } from '../common/logging/logging.module';
 import { withTimeout } from '../common/probe';
 import { APP_CONFIG } from '../config/config.module';
 import type { AppConfig } from '../config/parse-env';
+import { AlertService } from '../observability/alert.service';
+import { ThresholdWindow } from '../observability/event-window';
 import { hashSecret, normaliseEmail } from './secret';
+
+const AUTH_ABUSE_THRESHOLD = 10;
+const AUTH_ABUSE_WINDOW_MS = 60_000;
+
+function isAuthBucket(bucketKey: string): boolean {
+  return (
+    bucketKey.startsWith(`${KEY_NAMESPACE}login:`) ||
+    (bucketKey.startsWith(`${KEY_NAMESPACE}sensitive:`) &&
+      !bucketKey.startsWith(`${KEY_NAMESPACE}sensitive:invitation-create:`))
+  );
+}
 
 /**
  * Fixed-window rate limiting for authentication and sensitive operations.
@@ -108,12 +121,14 @@ export class RateLimitService {
   private readonly config: AppConfig;
   private readonly logger: Logger;
   private readonly store: RateLimitStore;
+  private readonly refusals = new ThresholdWindow(AUTH_ABUSE_THRESHOLD, AUTH_ABUSE_WINDOW_MS);
 
   constructor(
     @Inject(APP_CONFIG) config: AppConfig,
     @Inject(ROOT_LOGGER) rootLogger: Logger,
     @Optional() options: RateLimitOptions = {},
     @Optional() @Inject(CacheService) cache?: CacheService,
+    @Optional() @Inject(AlertService) private readonly alerts?: AlertService,
   ) {
     this.config = config;
     this.logger = rootLogger.child({ component: 'rate-limit' });
@@ -145,6 +160,9 @@ export class RateLimitService {
     // The attempt that brings the counter to the cap is still permitted; the next one
     // is the one that finds the budget spent.
     const allowed = count <= bucket.policy.maxAttempts;
+    if (!allowed) {
+      this.noteRefusal(bucket.key);
+    }
     return {
       allowed,
       remaining: allowed ? Math.max(0, bucket.policy.maxAttempts - count) : 0,
@@ -253,6 +271,20 @@ export class RateLimitService {
       // store refused to answer, and the driver logs its own socket errors.
       this.warnUnavailable(bucket);
       return 'unavailable';
+    }
+  }
+
+  /**
+   * Counts refusals on authentication buckets (login and credential-sensitive operations) and
+   * raises `AUTH_ABUSE` at 10 within 60 seconds. Invitation mail has its own budget and is not
+   * an authentication signal. Counters are per process.
+   */
+  private noteRefusal(bucketKey: string): void {
+    if (this.alerts === undefined || !isAuthBucket(bucketKey)) {
+      return;
+    }
+    if (this.refusals.record(Date.now())) {
+      void this.alerts.raise({ code: 'AUTH_ABUSE', severity: 'warning', component: 'auth' });
     }
   }
 

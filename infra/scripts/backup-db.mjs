@@ -14,7 +14,15 @@ import { createHash } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { parseArgs } from 'node:util';
-import { composeExec, dockerCapture, fail, loadLocalEnvironment, log, repoRoot, setting } from './lib/common.mjs';
+import {
+  composeExec,
+  dockerCapture,
+  fail,
+  loadLocalEnvironment,
+  log,
+  repoRoot,
+  setting,
+} from './lib/common.mjs';
 
 loadLocalEnvironment();
 
@@ -100,9 +108,13 @@ const checksum = createHash('sha256').update(artifact).digest('hex');
 // the whole archive into `spawnSync`'s input fails with an EOF from the child, which looked
 // like a corrupt backup and was not one.
 const remotePath = `/tmp/${path.basename(target)}.verify`;
-const copied = dockerCapture(['compose', 'cp', target, `postgres:${remotePath}`], { encoding: 'utf8' });
+const copied = dockerCapture(['compose', 'cp', target, `postgres:${remotePath}`], {
+  encoding: 'utf8',
+});
 if (copied.status !== 0) {
-  fail(`could not copy the archive into the container for verification: ${String(copied.stderr).trim()}`);
+  fail(
+    `could not copy the archive into the container for verification: ${String(copied.stderr).trim()}`,
+  );
 }
 const listing = composeExec('postgres', ['pg_restore', '--list', remotePath], { encoding: 'utf8' });
 composeExec('postgres', ['rm', '-f', remotePath], { encoding: 'utf8' });

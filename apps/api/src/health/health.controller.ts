@@ -9,6 +9,7 @@ import type {
 } from '@saas/contracts';
 import { APP_CONFIG } from '../config/config.module';
 import type { AppConfig } from '../config/parse-env';
+import { AlertService } from '../observability/alert.service';
 import { HealthService } from './health.service';
 import { parseReadinessQuery } from './readiness-query';
 
@@ -25,6 +26,7 @@ export class HealthController {
   constructor(
     @Inject(HealthService) private readonly health: HealthService,
     @Inject(APP_CONFIG) private readonly config: AppConfig,
+    @Inject(AlertService) private readonly alerts: AlertService,
   ) {}
 
   @Get('live')
@@ -59,6 +61,7 @@ export class HealthController {
     const selected: readonly DependencyName[] = parseReadinessQuery(query);
     const result = await this.health.readiness(selected);
     response.status(result.httpStatus);
+    this.raiseReadinessAlerts(result.response.dependencies, response);
     return result.response;
   }
 
@@ -76,5 +79,35 @@ export class HealthController {
       throw new NotFoundException('Resource not found');
     }
     return this.health.diagnostics();
+  }
+
+  /**
+   * Fire-and-forget: `AlertService.raise` never throws, and readiness must not wait on a webhook.
+   * The pool check runs on every readiness call, including when only some dependencies are probed.
+   */
+  private raiseReadinessAlerts(
+    dependencies: ReadinessResponse['dependencies'],
+    response: Response,
+  ): void {
+    const header = response.getHeader('x-request-id');
+    const correlationId = typeof header === 'string' ? header : undefined;
+    for (const dependency of dependencies) {
+      if (dependency.status !== 'ok') {
+        void this.alerts.raise({
+          code: 'DEPENDENCY_DOWN',
+          severity: 'critical',
+          component: dependency.name,
+          correlationId,
+        });
+      }
+    }
+    if (this.health.poolStats().waiting > 0) {
+      void this.alerts.raise({
+        code: 'DB_POOL_SATURATED',
+        severity: 'warning',
+        component: 'database',
+        correlationId,
+      });
+    }
   }
 }

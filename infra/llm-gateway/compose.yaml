@@ -49,7 +49,11 @@ services:
     healthcheck:
       # Liveness only: it must not spend a token. A provider round-trip is the admin screen's job, where
       # the result is recorded on the provider row with a timestamp.
-      test: ['CMD-SHELL', 'python -c "import urllib.request;urllib.request.urlopen(\'http://127.0.0.1:4000/health/liveliness\', timeout=3)"']
+      test:
+        [
+          'CMD-SHELL',
+          'python -c "import urllib.request;urllib.request.urlopen(''http://127.0.0.1:4000/health/liveliness'', timeout=3)"',
+        ]
       interval: 30s
       timeout: 5s
       retries: 3
