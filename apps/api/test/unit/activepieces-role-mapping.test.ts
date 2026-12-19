@@ -34,7 +34,11 @@ describe('role mapping', () => {
   });
 
   it('gives platform staff no customer project role at all', () => {
-    for (const role of ['platform_super_admin', 'platform_support_readonly', 'platform_operations']) {
+    for (const role of [
+      'platform_super_admin',
+      'platform_support_readonly',
+      'platform_operations',
+    ]) {
       expect(mapSaasRoleToVendorRole(role), role).toBeNull();
     }
   });

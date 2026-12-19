@@ -1,4 +1,9 @@
-import { ConflictException, GoneException, NotFoundException, ServiceUnavailableException } from '@nestjs/common';
+import {
+  ConflictException,
+  GoneException,
+  NotFoundException,
+  ServiceUnavailableException,
+} from '@nestjs/common';
 import type { ApiErrorCode, ApiErrorDetail } from '@saas/contracts';
 
 /**
@@ -40,9 +45,7 @@ export type InvitationUnusableReason =
 
 /** Why the platform could not perform the write an invitation asked for. */
 export type InvitationStoreReason =
-  | 'invitation_write_refused'
-  | 'unreadable_state'
-  | 'scope_not_applied';
+  'invitation_write_refused' | 'unreadable_state' | 'scope_not_applied';
 
 const NOT_FOUND: ApiErrorCode = 'NOT_FOUND';
 const INVITATION_INVALID: ApiErrorCode = 'INVITATION_INVALID';
@@ -107,14 +110,7 @@ export class InvitationTargetExistsError extends ConflictException {
   readonly reason: 'membership_exists';
 
   constructor(reason: 'membership_exists' = 'membership_exists') {
-    super(
-      refusalBody(
-        CONFLICT,
-        'That account is already a member here',
-        'membership',
-        reason,
-      ),
-    );
+    super(refusalBody(CONFLICT, 'That account is already a member here', 'membership', reason));
     this.name = 'InvitationTargetExistsError';
     this.reason = reason;
   }

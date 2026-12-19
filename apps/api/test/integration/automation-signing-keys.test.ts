@@ -47,7 +47,10 @@ describe('automation signing keys', () => {
   });
 
   it('P5-072 activates one key and reports it as the active key', async () => {
-    const { active, retiredKid } = await store.rotateTo({ kid: kid('a'), secretRef: 'TEST_EMBED_SIGNING_KEY_PEM' });
+    const { active, retiredKid } = await store.rotateTo({
+      kid: kid('a'),
+      secretRef: 'TEST_EMBED_SIGNING_KEY_PEM',
+    });
     expect(active.kid).toBe(kid('a'));
     expect(active.algorithm).toBe('RS256');
     expect(active.state).toBe('active');
@@ -58,7 +61,10 @@ describe('automation signing keys', () => {
   });
 
   it('P5-087 rotates without ever leaving two active keys', async () => {
-    const { active, retiredKid } = await store.rotateTo({ kid: kid('b'), secretRef: 'TEST_EMBED_SIGNING_KEY_ROTATED' });
+    const { active, retiredKid } = await store.rotateTo({
+      kid: kid('b'),
+      secretRef: 'TEST_EMBED_SIGNING_KEY_ROTATED',
+    });
     expect(active.kid).toBe(kid('b'));
     expect(retiredKid).toBe(kid('a'));
     expect(await activeKids()).toEqual([kid('b')]);
@@ -93,13 +99,17 @@ describe('automation signing keys', () => {
     const insert = (sql: string, params: readonly unknown[]) => database.query(sql, params);
 
     await expect(
-      insert(`insert into automation_signing_keys (kid, secret_ref, algorithm) values ($1, 'X_REF', 'HS256')`, [kid('hs')]),
+      insert(
+        `insert into automation_signing_keys (kid, secret_ref, algorithm) values ($1, 'X_REF', 'HS256')`,
+        [kid('hs')],
+      ),
     ).rejects.toMatchObject({ code: '23514' });
 
     await expect(
-      insert(`insert into automation_signing_keys (kid, secret_ref, state) values ($1, 'X_REF', 'provisioned')`, [
-        kid('bad-state'),
-      ]),
+      insert(
+        `insert into automation_signing_keys (kid, secret_ref, state) values ($1, 'X_REF', 'provisioned')`,
+        [kid('bad-state')],
+      ),
     ).rejects.toMatchObject({ code: '23514' });
 
     // Active with a retirement timestamp is refused, and so is retired without one.
@@ -110,14 +120,18 @@ describe('automation signing keys', () => {
       ),
     ).rejects.toMatchObject({ code: '23514' });
     await expect(
-      insert(`insert into automation_signing_keys (kid, secret_ref, state) values ($1, 'X_REF', 'retired')`, [
-        kid('bad-pair-b'),
-      ]),
+      insert(
+        `insert into automation_signing_keys (kid, secret_ref, state) values ($1, 'X_REF', 'retired')`,
+        [kid('bad-pair-b')],
+      ),
     ).rejects.toMatchObject({ code: '23514' });
 
     // A key id that is not the documented shape is refused, so a kid cannot smuggle a path or a claim.
     await expect(
-      insert(`insert into automation_signing_keys (kid, secret_ref) values ('has space!', 'X_REF')`, []),
+      insert(
+        `insert into automation_signing_keys (kid, secret_ref) values ('has space!', 'X_REF')`,
+        [],
+      ),
     ).rejects.toMatchObject({ code: '23514' });
   });
 
@@ -135,7 +149,15 @@ describe('automation signing keys', () => {
       'secret_ref',
       'state',
     ]);
-    const forbidden = ['private_key', 'private_key_pem', 'pem', 'secret', 'key_material', 'jwt', 'token'];
+    const forbidden = [
+      'private_key',
+      'private_key_pem',
+      'pem',
+      'secret',
+      'key_material',
+      'jwt',
+      'token',
+    ];
     for (const column of columns.map((row) => row.column_name)) {
       expect(forbidden, column).not.toContain(column);
     }

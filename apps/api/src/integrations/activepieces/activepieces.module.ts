@@ -9,7 +9,11 @@ import { readAutomationCapability } from '../../tenancy/automation-capability';
 import { ActivepiecesAdapter } from './activepieces.adapter';
 import { parseActivepiecesEnvironment } from './activepieces.config';
 import { ActivepiecesController } from './activepieces.controller';
-import { ActivepiecesEmbedSessionService, ACTIVEPIECES_SIGNING_KEY_RESOLVER, createDefaultSigningKeyResolver } from './activepieces.embed-session.service';
+import {
+  ActivepiecesEmbedSessionService,
+  ACTIVEPIECES_SIGNING_KEY_RESOLVER,
+  createDefaultSigningKeyResolver,
+} from './activepieces.embed-session.service';
 import { ActivepiecesWorkspaceService } from './activepieces.workspace.service';
 import { ActivepiecesWorkflowService } from './activepieces.workflow.service';
 import { ActivepiecesConnectionsService } from './activepieces.connections.service';
@@ -58,7 +62,10 @@ export class ActivepiecesModule {
           provide: ACTIVEPIECES_ADAPTER,
           inject: [ACTIVEPIECES_CONFIG],
           useFactory: (value: ActivepiecesResolvedConfig): ActivepiecesAdapter =>
-            new ActivepiecesAdapter({ config: value.config, licenceConfirmed: value.licenceConfirmed }),
+            new ActivepiecesAdapter({
+              config: value.config,
+              licenceConfirmed: value.licenceConfirmed,
+            }),
         },
         AutomationSigningKeyStore,
         // The class token is an alias for the interface token so that services can inject either;

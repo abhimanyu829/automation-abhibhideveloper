@@ -5,20 +5,20 @@ produced, and the point is to show that Phase 5 changed nothing it was not allow
 
 ## 1. Regression: earlier phases are intact
 
-| Suite | Result | What it protects |
-| --- | --- | --- |
-| API unit (32 files) | **437 / 437** | Phase 1–4 logic, including every Activepieces unit suite |
-| API integration (34 files) | **358 / 359** in the parallel run | tenancy, RLS, auth, invitations, audit, health, migration, boundaries |
-| Web (all) | **98 / 98** | auth UI, forms, embed loader and component |
-| Repository guards | **72 / 72** | config drift, secret posture, docs, CI, compose, image contents |
-| Lint (`pnpm lint`) | exit 0 |  |
-| API typecheck / web typecheck | exit 0 / exit 0 |  |
+| Suite                         | Result                            | What it protects                                                      |
+| ----------------------------- | --------------------------------- | --------------------------------------------------------------------- |
+| API unit (32 files)           | **437 / 437**                     | Phase 1–4 logic, including every Activepieces unit suite              |
+| API integration (34 files)    | **358 / 359** in the parallel run | tenancy, RLS, auth, invitations, audit, health, migration, boundaries |
+| Web (all)                     | **98 / 98**                       | auth UI, forms, embed loader and component                            |
+| Repository guards             | **72 / 72**                       | config drift, secret posture, docs, CI, compose, image contents       |
+| Lint (`pnpm lint`)            | exit 0                            |                                                                       |
+| API typecheck / web typecheck | exit 0 / exit 0                   |                                                                       |
 
 The single failure is documented in `test-results.md` §3: `PWD-069`, a Phase 4 throttle assertion, returns
 `202` where it expects `429` when 34 files share one Redis instance; it passes **40/40** in isolation. It
 is not caused by Phase 5 (no rate-limit, auth, or Redis file was touched) and it was not silenced.
 
-Boundary guards prove the *negative* direction too: `automation-boundary.test.ts` (`APB-231`–`APB-235`)
+Boundary guards prove the _negative_ direction too: `automation-boundary.test.ts` (`APB-231`–`APB-235`)
 fails on any new `ACTIVEPIECES_*` string in web sources, any vendor admin credential, any connection
 credential column, and any cross-project phrasing in repository sources. They were adjusted twice during
 Phase 5 — once to exclude the closed error-code enum by exact membership, once to rename a fixture — and
@@ -32,18 +32,18 @@ both changes were narrowed rather than emptied.
 Configuration: 10 tenants, 10 users each (100 users), 3 workspaces per tenant, concurrency 16,
 Node v24.22.0, win32, database connections at end **10** (bounded, not growing).
 
-| Operation | n | p50 (ms) | p95 (ms) | p99 (ms) | max (ms) |
-| --- | --- | --- | --- | --- | --- |
-| register | 100 | 98 | 171 | 574 | 574 |
-| verify | 100 | 70 | 122 | 182 | 182 |
-| login | 100 | 461 | 724 | 819 | 819 |
-| sessionValidation | 100 | 115 | 146 | 169 | 169 |
-| tenantList | 100 | 118 | 169 | 196 | 196 |
-| workspaceList | 100 | 217 | 255 | 265 | 265 |
-| memberList | 100 | 298 | 424 | 469 | 469 |
-| crossTenantDenial | 100 | 211 | 369 | 408 | 408 |
+| Operation         | n   | p50 (ms) | p95 (ms) | p99 (ms) | max (ms) |
+| ----------------- | --- | -------- | -------- | -------- | -------- |
+| register          | 100 | 98       | 171      | 574      | 574      |
+| verify            | 100 | 70       | 122      | 182      | 182      |
+| login             | 100 | 461      | 724      | 819      | 819      |
+| sessionValidation | 100 | 115      | 146      | 169      | 169      |
+| tenantList        | 100 | 118      | 169      | 196      | 196      |
+| workspaceList     | 100 | 217      | 255      | 265      | 265      |
+| memberList        | 100 | 298      | 424      | 469      | 469      |
+| crossTenantDenial | 100 | 211      | 369      | 408      | 408      |
 
-`crossTenantDenial` is measured on purpose: a refusal must not be *cheaper* than a success in a way that
+`crossTenantDenial` is measured on purpose: a refusal must not be _cheaper_ than a success in a way that
 lets an attacker infer existence from latency, and it is not — it costs roughly what a member list does,
 because it performs the same authorization work before answering.
 
@@ -53,12 +53,12 @@ its own baseline, and that is stated rather than assumed.
 
 ## 3. Security and supply-chain checks
 
-| Check | Command | Result |
-| --- | --- | --- |
-| Dependency audit | `node scripts/security/dependency-audit.mjs` | exit 0 |
-| Image verification | `node infra/scripts/verify-api-image.mjs` | `{"status":"ready",…}` — documented image builds, carries no credential, boots from environment configuration, reports ready without a manual database edit (`OPS-230`) |
-| Secret posture | `pnpm test:repo` → `P1-INF-009/010` | passes, with one audit-logged narrowing explained in `test-results.md` §4 |
-| Environment audit | `node scripts/security/env-audit.mjs` | prints names and classifications only, never values |
+| Check              | Command                                      | Result                                                                                                                                                                  |
+| ------------------ | -------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Dependency audit   | `node scripts/security/dependency-audit.mjs` | exit 0                                                                                                                                                                  |
+| Image verification | `node infra/scripts/verify-api-image.mjs`    | `{"status":"ready",…}` — documented image builds, carries no credential, boots from environment configuration, reports ready without a manual database edit (`OPS-230`) |
+| Secret posture     | `pnpm test:repo` → `P1-INF-009/010`          | passes, with one audit-logged narrowing explained in `test-results.md` §4                                                                                               |
+| Environment audit  | `node scripts/security/env-audit.mjs`        | prints names and classifications only, never values                                                                                                                     |
 
 ## 4. Catalogue coverage
 

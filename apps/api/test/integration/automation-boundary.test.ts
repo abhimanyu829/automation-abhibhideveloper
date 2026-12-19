@@ -54,7 +54,12 @@ function sourceFiles(directory: string, extensions: readonly string[]): string[]
   const found: string[] = [];
   const walk = (current: string): void => {
     for (const entry of readdirSync(current)) {
-      if (entry === 'node_modules' || entry === '.next' || entry === 'dist' || entry === 'coverage') {
+      if (
+        entry === 'node_modules' ||
+        entry === '.next' ||
+        entry === 'dist' ||
+        entry === 'coverage'
+      ) {
         continue;
       }
       const path = join(current, entry);
@@ -95,7 +100,9 @@ function scan(paths: readonly string[], pattern: RegExp): Finding[] {
 }
 
 function describeFindings(findings: readonly Finding[]): string {
-  return findings.map((finding) => `${finding.file}:${String(finding.line)} ${finding.text}`).join('\n');
+  return findings
+    .map((finding) => `${finding.file}:${String(finding.line)} ${finding.text}`)
+    .join('\n');
 }
 
 let harness: AuthHarness;
@@ -194,7 +201,10 @@ describe('Activepieces boundary (APB-231, APB-232, APB-233, APB-234, APB-235)', 
     );
     expect(apiCalls, describeFindings(apiCalls)).toEqual([]);
 
-    const baseUrls = scan(everything, /(AP_BASE_URL|ACTIVEPIECES_URL|ap\.internal|api\.activepieces)/iu);
+    const baseUrls = scan(
+      everything,
+      /(AP_BASE_URL|ACTIVEPIECES_URL|ap\.internal|api\.activepieces)/iu,
+    );
     expect(baseUrls, describeFindings(baseUrls)).toEqual([]);
 
     // Provisioning would need a call that creates a project; there is none, and the only
@@ -231,9 +241,9 @@ describe('Activepieces boundary (APB-231, APB-232, APB-233, APB-234, APB-235)', 
     }
 
     const compose = readFileSync(join(REPO_ROOT, 'infra/activepieces/compose.yaml'), 'utf8');
-    const images = [...compose.matchAll(/image:\s*(ghcr\.io\/activepieces\/activepieces:\S+)/gu)].map(
-      (match) => match[1],
-    );
+    const images = [
+      ...compose.matchAll(/image:\s*(ghcr\.io\/activepieces\/activepieces:\S+)/gu),
+    ].map((match) => match[1]);
     expect(images).toEqual([
       'ghcr.io/activepieces/activepieces:0.95.0',
       'ghcr.io/activepieces/activepieces:0.95.0',
@@ -245,7 +255,9 @@ describe('Activepieces boundary (APB-231, APB-232, APB-233, APB-234, APB-235)', 
 
   it('APB-239 the Activepieces version stays pinned at 0.95.0 across both services', () => {
     const compose = readFileSync(join(REPO_ROOT, 'infra/activepieces/compose.yaml'), 'utf8');
-    const tags = [...compose.matchAll(/activepieces\/activepieces:(\S+)/gu)].map((match) => match[1]);
+    const tags = [...compose.matchAll(/activepieces\/activepieces:(\S+)/gu)].map(
+      (match) => match[1],
+    );
 
     expect(tags.length).toBeGreaterThanOrEqual(2);
     for (const tag of tags) {
@@ -264,7 +276,10 @@ describe('Activepieces boundary (APB-231, APB-232, APB-233, APB-234, APB-235)', 
   });
 
   it('APB-240 the handover says provisioning belongs to the adapter phase', () => {
-    const report = readFileSync(join(REPO_ROOT, 'docs/phase-4/phase-4-completion-report.md'), 'utf8');
+    const report = readFileSync(
+      join(REPO_ROOT, 'docs/phase-4/phase-4-completion-report.md'),
+      'utf8',
+    );
 
     // The report must say, in the handover and in the status, that provisioning is not done
     // and that Phase 5 has not started. The wording is checked rather than assumed because

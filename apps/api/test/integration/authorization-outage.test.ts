@@ -97,7 +97,6 @@ beforeAll(async () => {
   outage = await createAuthHarness({ DATABASE_URL: UNREACHABLE_DATABASE });
 }, 240_000);
 
-
 afterAll(async () => {
   await outage.close();
   await healthy.close();
@@ -116,7 +115,8 @@ describe('authorization dependency outage (SEC-220)', () => {
     const refused: readonly { readonly what: string; readonly run: () => Promise<unknown> }[] = [
       {
         what: 'tenant read',
-        run: async () => await outage.http().get(`${API}/tenants/${tenantId}`).set('cookie', cookieHeader),
+        run: async () =>
+          await outage.http().get(`${API}/tenants/${tenantId}`).set('cookie', cookieHeader),
       },
       {
         what: 'tenant list',
@@ -180,7 +180,9 @@ describe('authorization dependency outage (SEC-220)', () => {
       .get(`${API}/tenants/${tenantId}/workspaces`)
       .set('cookie', cookieHeader);
     expect(workspaces.status, JSON.stringify(workspaces.body)).toBe(200);
-    expect(JSON.stringify(workspaces.body)).not.toContain('Survives only if the outage was ignored');
+    expect(JSON.stringify(workspaces.body)).not.toContain(
+      'Survives only if the outage was ignored',
+    );
   });
 
   it('SEC-220 a write is refused rather than committed into a default tenant', async () => {
@@ -195,10 +197,7 @@ describe('authorization dependency outage (SEC-220)', () => {
 
     // The healthy instance, which can still read its database, did not gain such a tenant
     // through the broken one.
-    const listed = await healthy
-      .http()
-      .get(`${API}/tenants`)
-      .set('cookie', cookieHeader);
+    const listed = await healthy.http().get(`${API}/tenants`).set('cookie', cookieHeader);
     expect(listed.status).toBe(200);
     expect(JSON.stringify(listed.body)).not.toContain('Should never exist');
   });

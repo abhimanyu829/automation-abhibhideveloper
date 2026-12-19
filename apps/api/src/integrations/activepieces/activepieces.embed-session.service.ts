@@ -138,7 +138,12 @@ export class ActivepiecesEmbedSessionService {
       'Issued an embed token',
     );
 
-    return { token: signed.token, kid: signed.kid, expiresAt: signed.expiresAt, claims: signed.claims };
+    return {
+      token: signed.token,
+      kid: signed.kid,
+      expiresAt: signed.expiresAt,
+      claims: signed.claims,
+    };
   }
 
   /** Whether this deployment can mint at all. Used by status endpoints and diagnostics. */
@@ -148,7 +153,8 @@ export class ActivepiecesEmbedSessionService {
     } catch (error) {
       return {
         available: false,
-        refusalCode: error instanceof ActivepiecesError ? error.code : 'ACTIVEPIECES_CAPABILITY_UNAVAILABLE',
+        refusalCode:
+          error instanceof ActivepiecesError ? error.code : 'ACTIVEPIECES_CAPABILITY_UNAVAILABLE',
         keyId: null,
       };
     }

@@ -202,7 +202,10 @@ export class TenantInvitationsController {
     @Param('invitationId') invitationId: string,
   ): Promise<Invitation> {
     return invitationSchema.parse(
-      await this.invitations.resendInvitation(tenantTarget(context), requireInvitationId(invitationId)),
+      await this.invitations.resendInvitation(
+        tenantTarget(context),
+        requireInvitationId(invitationId),
+      ),
     );
   }
 
@@ -257,7 +260,10 @@ export class WorkspaceInvitationsController {
   @ApiResponse({ status: 201, description: 'The pending invitation' })
   @ApiResponse({ status: 403, description: 'Access denied — not in this workspace' })
   @ApiResponse({ status: 404, description: 'NOT_FOUND — no such workspace in this tenant' })
-  @ApiResponse({ status: 409, description: 'CONFLICT — already a member, or the workspace is archived' })
+  @ApiResponse({
+    status: 409,
+    description: 'CONFLICT — already a member, or the workspace is archived',
+  })
   @ApiResponse({ status: 503, description: 'MAIL_UNAVAILABLE' })
   async create(
     @CurrentWorkspaceContext() context: WorkspaceContext,
@@ -280,7 +286,9 @@ export class WorkspaceInvitationsController {
       'Only invitations addressed to this workspace: a workspace administrator has no business enumerating tenant-level invitations.',
   })
   @ApiResponse({ status: 200, description: 'The pending invitations' })
-  async list(@CurrentWorkspaceContext() context: WorkspaceContext): Promise<InvitationListResponse> {
+  async list(
+    @CurrentWorkspaceContext() context: WorkspaceContext,
+  ): Promise<InvitationListResponse> {
     return invitationListResponseSchema.parse(
       await this.invitations.listInvitations(workspaceTarget(context)),
     );

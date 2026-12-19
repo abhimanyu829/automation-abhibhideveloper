@@ -27,6 +27,7 @@ import {
 import { ROOT_LOGGER } from '../common/logging/logging.module';
 import { getRequestId } from '../common/logging/request-context';
 import { DatabaseService } from '../database/database.service';
+import { EntitlementResolver } from '../entitlements/entitlement.resolver';
 import type { Transaction } from '../database/transaction';
 import { insertUnprovisionedBinding, isAutomationBindingState } from './automation-binding';
 import { canTransitionWorkspaceStatus, isMembershipStatus, isWorkspaceStatus } from './lifecycle';
@@ -78,6 +79,7 @@ export class WorkspaceService {
     @Inject(AuditService) private readonly audit: AuditService,
     @Inject(DatabaseService) private readonly database: DatabaseService,
     @Inject(AuthorizationService) private readonly authorization: AuthorizationEvaluator,
+    @Inject(EntitlementResolver) private readonly entitlements: EntitlementResolver,
   ) {
     this.logger = rootLogger.child({ component: 'tenancy.workspace' });
   }
@@ -105,6 +107,8 @@ export class WorkspaceService {
     // workspace-scope permission — the role holds it — so this is the real check, not a
     // workaround: it is only the guard's selector rule that cannot express it here.
     await this.authorization.assertPermission(context, 'workspace.create');
+    // No-op while BILLING_ENFORCEMENT is off; otherwise refuses at the plan's workspace limit.
+    await this.entitlements.assertWorkspaceCapacity(context.tenantId);
 
     const base = deriveSlug(input.name, 'workspace');
 

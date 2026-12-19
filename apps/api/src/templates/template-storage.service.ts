@@ -48,7 +48,10 @@ export class TemplateStorageService {
    * Used by the integrity check rather than by a customer download: nothing in Phase 6 serves a
    * package to a customer, because a package that cannot be imported is not a customer artefact.
    */
-  async readVerified(key: string, expectedSha256: string): Promise<{ bytes: Buffer; verified: boolean }> {
+  async readVerified(
+    key: string,
+    expectedSha256: string,
+  ): Promise<{ bytes: Buffer; verified: boolean }> {
     const object = await this.storage.getObject(key);
     return { bytes: object.body, verified: digestOf(object.body) === expectedSha256 };
   }

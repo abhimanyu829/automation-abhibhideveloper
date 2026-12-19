@@ -872,11 +872,11 @@ stops the process at startup (`ConfigurationError`) rather than degrading at run
 
 ## Abuse budgets that an operator may need to tune
 
-| Variable | Default | What it bounds |
-| --- | --- | --- |
-| `AUTH_LOGIN_RATE_LIMIT_ATTEMPTS` / `_WINDOW_SECONDS` | 10 / 300 s | failed logins per email and client IP |
-| `AUTH_SENSITIVE_RATE_LIMIT_ATTEMPTS` / `_WINDOW_SECONDS` | 5 / 900 s | registration, verification, password reset and change, MFA enrolment and verification, step-up |
-| `INVITATION_RATE_LIMIT_ATTEMPTS` / `_WINDOW_SECONDS` | 30 / 3600 s | invitation mail per administrator, per tenant |
+| Variable                                                 | Default     | What it bounds                                                                                 |
+| -------------------------------------------------------- | ----------- | ---------------------------------------------------------------------------------------------- |
+| `AUTH_LOGIN_RATE_LIMIT_ATTEMPTS` / `_WINDOW_SECONDS`     | 10 / 300 s  | failed logins per email and client IP                                                          |
+| `AUTH_SENSITIVE_RATE_LIMIT_ATTEMPTS` / `_WINDOW_SECONDS` | 5 / 900 s   | registration, verification, password reset and change, MFA enrolment and verification, step-up |
+| `INVITATION_RATE_LIMIT_ATTEMPTS` / `_WINDOW_SECONDS`     | 30 / 3600 s | invitation mail per administrator, per tenant                                                  |
 
 All three fail **closed**: when Redis cannot answer, the attempt is refused. Raising a limit to
 unblock a legitimate bulk onboarding is a deliberate, reviewable change; disabling the store

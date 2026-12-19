@@ -1,7 +1,7 @@
 # Phase 5 — Stage 5.4: embed-token service
 
-Brief §8 and §20 Stage 5.4. Exit criterion: *"real token accepted by exact Activepieces release;
-otherwise BLOCKED_BY_LICENSE."* The licence is absent, so this stage delivers the signer, the gate,
+Brief §8 and §20 Stage 5.4. Exit criterion: _"real token accepted by exact Activepieces release;
+otherwise BLOCKED_BY_LICENSE."_ The licence is absent, so this stage delivers the signer, the gate,
 the key lifecycle, and its evidence — and records the exchange as blocked.
 
 Depends on Stage 5.3 (`650cfdf`).
@@ -29,14 +29,14 @@ guessing a filter shape would be a claim about behaviour we cannot test), and we
 
 ## 2. Added
 
-| File | Purpose |
-| --- | --- |
-| `apps/api/migrations/0009_automation_signing_keys.sql` | Key **metadata** only: `kid`, `algorithm` (fixed to RS256 by check), `secret_ref`, `state`, timestamps; partial unique index allows at most one active key; retirement pairing enforced both ways |
-| `src/integrations/activepieces/activepieces.embed-token.ts` | Claim construction, RS256 signing, verification (for tests and diagnostics), loggable description, redaction |
-| `src/integrations/activepieces/activepieces.signing-keys.ts` | Metadata store (`activeKey`, `getByKid`, `list`, `rotateTo`, `retire`) and the `SigningKeySecretResolver` interface plus its environment-backed default |
-| `src/integrations/activepieces/activepieces.embed-session.service.ts` | `mint`, `readiness`, and `summarizeEmbedSession` |
-| `activepieces.adapter.ts` | One addition: public `requireCapability(id, correlationId)`, so the capability gate is shared instead of reimplemented beside it |
-| `activepieces.module.ts` | Providers and exports for the store, resolver token, and session service |
+| File                                                                  | Purpose                                                                                                                                                                                           |
+| --------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `apps/api/migrations/0009_automation_signing_keys.sql`                | Key **metadata** only: `kid`, `algorithm` (fixed to RS256 by check), `secret_ref`, `state`, timestamps; partial unique index allows at most one active key; retirement pairing enforced both ways |
+| `src/integrations/activepieces/activepieces.embed-token.ts`           | Claim construction, RS256 signing, verification (for tests and diagnostics), loggable description, redaction                                                                                      |
+| `src/integrations/activepieces/activepieces.signing-keys.ts`          | Metadata store (`activeKey`, `getByKid`, `list`, `rotateTo`, `retire`) and the `SigningKeySecretResolver` interface plus its environment-backed default                                           |
+| `src/integrations/activepieces/activepieces.embed-session.service.ts` | `mint`, `readiness`, and `summarizeEmbedSession`                                                                                                                                                  |
+| `activepieces.adapter.ts`                                             | One addition: public `requireCapability(id, correlationId)`, so the capability gate is shared instead of reimplemented beside it                                                                  |
+| `activepieces.module.ts`                                              | Providers and exports for the store, resolver token, and session service                                                                                                                          |
 
 No new dependency. The JWT is built with `node:crypto` (`sign`/`verify` with `RSA-SHA256`), which
 keeps the supply chain unchanged and means the algorithm cannot be influenced by a third-party
@@ -44,13 +44,13 @@ library's options.
 
 ## 3. Evidence
 
-| Check | Command | Result |
-| --- | --- | --- |
-| Token unit tests | `… vitest.unit.config.ts test/unit/activepieces-embed-token.test.ts` | **21 passed (21)** |
-| Signing-key metadata integration | `… vitest.integration.config.ts test/integration/automation-signing-keys.test.ts` | **7 passed (7)** |
-| Real-instance adapter suite (unchanged behaviour, re-run after the surface change) | `… test/integration/activepieces-adapter.test.ts` | **8/8** plus the two deployment-config cases |
-| Migration | `migrate.ts up`, `migrate.ts status` | `Applied 0009_automation_signing_keys.sql (52ms)`, `Applied migrations: 9`, `Pending: 0` |
-| Typecheck / lint | `tsc --noEmit`, `eslint` | exit 0 / exit 0 |
+| Check                                                                              | Command                                                                           | Result                                                                                   |
+| ---------------------------------------------------------------------------------- | --------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------- |
+| Token unit tests                                                                   | `… vitest.unit.config.ts test/unit/activepieces-embed-token.test.ts`              | **21 passed (21)**                                                                       |
+| Signing-key metadata integration                                                   | `… vitest.integration.config.ts test/integration/automation-signing-keys.test.ts` | **7 passed (7)**                                                                         |
+| Real-instance adapter suite (unchanged behaviour, re-run after the surface change) | `… test/integration/activepieces-adapter.test.ts`                                 | **8/8** plus the two deployment-config cases                                             |
+| Migration                                                                          | `migrate.ts up`, `migrate.ts status`                                              | `Applied 0009_automation_signing_keys.sql (52ms)`, `Applied migrations: 9`, `Pending: 0` |
+| Typecheck / lint                                                                   | `tsc --noEmit`, `eslint`                                                          | exit 0 / exit 0                                                                          |
 
 Properties proven by those tests, and how:
 
@@ -67,7 +67,7 @@ Properties proven by those tests, and how:
 - **fail-closed key handling.** Empty, garbage, EC, public, and short RSA material each refuse with a
   distinct code;
 - **the token cannot leak through logging.** A recording logger is asserted not to contain the token
-  or *any* of its three segments; the emitted log payload carries `kid`, `iat`, `exp`, `jti`, `role`;
+  or _any_ of its three segments; the emitted log payload carries `kid`, `iat`, `exp`, `jti`, `role`;
 - **rotation cannot produce two active keys.** The store retires and inserts in one transaction, and a
   direct insert of a second active row is refused by the partial unique index (`23505`);
 - **revocation is not resurrection.** `retire` twice returns `true` then `false`, and the row remains

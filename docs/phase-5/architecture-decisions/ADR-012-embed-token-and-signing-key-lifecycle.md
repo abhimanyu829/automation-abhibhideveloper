@@ -35,7 +35,7 @@ that tests written afterwards tend to bless.
    only path to the PEM. An integration test asserts the column list against `information_schema`, so
    a future migration that adds a key column fails the suite rather than passing review.
 4. **At most one active key, enforced by the database.** A partial unique index on `(algorithm) where
-   state = 'active'` means two simultaneously active keys are impossible; rotation retires and
+state = 'active'` means two simultaneously active keys are impossible; rotation retires and
    inserts in one transaction, so there is no window and no code path that activates first.
 5. **Retirement is paired and ordered.** `state = 'active'` implies `retired_at is null`, and
    `state = 'retired'` implies it is set and not before `created_at`. "Active but retired" is
@@ -74,7 +74,7 @@ that tests written afterwards tend to bless.
 - Rotation is an operator action with a database record: insert the new key, retire the old one, in
   one transaction, and old tokens are explained by retained rows rather than by memory.
 - A missing or unresolvable key fails as `ACTIVEPIECES_CAPABILITY_UNAVAILABLE` (operator problem),
-  which is intentionally *not* the same code as a licence refusal (commercial problem).
+  which is intentionally _not_ the same code as a licence refusal (commercial problem).
 - Revocation of an already-issued token is not possible; the residual window is bounded by the
   180 s default and by the fact that new mints stop immediately. This is documented as a limitation
   rather than described as instant revocation.

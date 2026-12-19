@@ -55,22 +55,18 @@ function verify(args: readonly string[]): Run {
 }
 
 describe('container rebuild from documented configuration (OPS-230)', () => {
-  it(
-    'OPS-230 the documented image builds, carries no credential and boots ready',
-    () => {
-      // Build only when the image is absent, so a warm tree pays for the boot alone.
-      const result = imageExists() ? verify(['--skip-build']) : verify([]);
+  it('OPS-230 the documented image builds, carries no credential and boots ready', () => {
+    // Build only when the image is absent, so a warm tree pays for the boot alone.
+    const result = imageExists() ? verify(['--skip-build']) : verify([]);
 
-      expect(result.status, result.output).toBe(0);
-      // The image is credential-free: nothing secret and no .env in its configuration or tree.
-      expect(result.output).toMatch(/Image environment: \d+ entries, none of them a credential/u);
-      expect(result.output).toContain('Image tree: no .env file is present.');
-      // And the container genuinely served its readiness probe.
-      expect(result.output).toContain('Container booted and answered its readiness probe.');
-      expect(result.output).toContain('/api/v1/health/ready -> 200');
-      expect(result.output).toMatch(/"status":"ready"/u);
-      expect(result.output).toContain('OPS-230 verified');
-    },
-    900_000,
-  );
+    expect(result.status, result.output).toBe(0);
+    // The image is credential-free: nothing secret and no .env in its configuration or tree.
+    expect(result.output).toMatch(/Image environment: \d+ entries, none of them a credential/u);
+    expect(result.output).toContain('Image tree: no .env file is present.');
+    // And the container genuinely served its readiness probe.
+    expect(result.output).toContain('Container booted and answered its readiness probe.');
+    expect(result.output).toContain('/api/v1/health/ready -> 200');
+    expect(result.output).toMatch(/"status":"ready"/u);
+    expect(result.output).toContain('OPS-230 verified');
+  }, 900_000);
 });

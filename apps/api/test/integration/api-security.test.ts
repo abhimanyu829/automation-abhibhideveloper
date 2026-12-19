@@ -259,7 +259,11 @@ describe('injection and mass assignment (SEC-201, SEC-202)', () => {
       const created = await alice.client.post('/tenants', { name: tenantName });
       expectStatus(created, 201, `create tenant with payload ${String(index)}`);
 
-      const read = expectStatus(await alice.client.get(`/tenants/${stringField(created, 'id')}`), 200, `read tenant ${String(index)}`);
+      const read = expectStatus(
+        await alice.client.get(`/tenants/${stringField(created, 'id')}`),
+        200,
+        `read tenant ${String(index)}`,
+      );
       expect(read.body['name'], 'the stored name was altered, which means it was interpreted').toBe(
         tenantName,
       );
@@ -362,11 +366,14 @@ describe('injection and mass assignment (SEC-201, SEC-202)', () => {
 
     // Workspace membership accepts a userId and a role, never a tenant of its own.
     expectStatus(
-      await alice.client.post(`/tenants/${alice.tenantId}/workspaces/${alice.workspaceId}/members`, {
-        userId: bob.userId,
-        role: 'workspace_admin',
-        tenantId: bob.tenantId,
-      }),
+      await alice.client.post(
+        `/tenants/${alice.tenantId}/workspaces/${alice.workspaceId}/members`,
+        {
+          userId: bob.userId,
+          role: 'workspace_admin',
+          tenantId: bob.tenantId,
+        },
+      ),
       400,
       'workspace member with tenantId',
     );
@@ -594,7 +601,11 @@ describe('rendering and redirect safety (SEC-209, SEC-210)', () => {
         displayName: payload,
       });
     expectStatus(
-      { status: registration.status, body: registration.body as Record<string, unknown>, headers: {} },
+      {
+        status: registration.status,
+        body: registration.body as Record<string, unknown>,
+        headers: {},
+      },
       202,
       'register with markup display name',
     );
@@ -846,11 +857,7 @@ describe('effective rate limits (SEC-212)', () => {
       'tight tenant',
     );
 
-    const user = tightStatus(
-      await client.get('/auth/me'),
-      200,
-      'tight me',
-    );
+    const user = tightStatus(await client.get('/auth/me'), 200, 'tight me');
     const tightUser = user.body['user'];
     if (typeof tightUser !== 'object' || tightUser === null) throw new Error('no tight user');
     const ownerId = (tightUser as Record<string, unknown>)['id'];

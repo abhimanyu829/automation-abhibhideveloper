@@ -1,4 +1,11 @@
-import { createPrivateKey, createPublicKey, randomUUID, sign, verify, type KeyObject } from 'node:crypto';
+import {
+  createPrivateKey,
+  createPublicKey,
+  randomUUID,
+  sign,
+  verify,
+  type KeyObject,
+} from 'node:crypto';
 import { VENDOR_PROJECT_ROLES, type VendorProjectRole } from './activepieces.role-mapping';
 
 /**
@@ -108,17 +115,27 @@ export function buildEmbedTokenClaims(input: EmbedTokenClaimsInput): EmbedTokenC
     );
   }
   const ttlSeconds = input.ttlSeconds ?? DEFAULT_EMBED_TOKEN_TTL_SECONDS;
-  if (!Number.isInteger(ttlSeconds) || ttlSeconds < MIN_EMBED_TOKEN_TTL_SECONDS || ttlSeconds > MAX_EMBED_TOKEN_TTL_SECONDS) {
+  if (
+    !Number.isInteger(ttlSeconds) ||
+    ttlSeconds < MIN_EMBED_TOKEN_TTL_SECONDS ||
+    ttlSeconds > MAX_EMBED_TOKEN_TTL_SECONDS
+  ) {
     throw new EmbedTokenError(
       'EMBED_TOKEN_CLAIMS_INVALID',
       `ttl must be an integer between ${MIN_EMBED_TOKEN_TTL_SECONDS} and ${MAX_EMBED_TOKEN_TTL_SECONDS} seconds`,
     );
   }
   if (!isPlausibleIdentifier(input.externalUserId)) {
-    throw new EmbedTokenError('EMBED_TOKEN_CLAIMS_INVALID', 'externalUserId is missing or malformed');
+    throw new EmbedTokenError(
+      'EMBED_TOKEN_CLAIMS_INVALID',
+      'externalUserId is missing or malformed',
+    );
   }
   if (!isPlausibleIdentifier(input.externalProjectId)) {
-    throw new EmbedTokenError('EMBED_TOKEN_CLAIMS_INVALID', 'externalProjectId is missing or malformed');
+    throw new EmbedTokenError(
+      'EMBED_TOKEN_CLAIMS_INVALID',
+      'externalProjectId is missing or malformed',
+    );
   }
 
   const nowMs = input.now ?? Date.now();
@@ -159,7 +176,10 @@ export function signEmbedToken(input: {
     signature = sign('RSA-SHA256', Buffer.from(signingInput, 'utf8'), privateKey);
   } catch {
     // Deliberately loses the underlying error: crypto errors can echo key material.
-    throw new EmbedTokenError('EMBED_TOKEN_SIGNING_FAILED', 'the signing key could not produce a signature');
+    throw new EmbedTokenError(
+      'EMBED_TOKEN_SIGNING_FAILED',
+      'the signing key could not produce a signature',
+    );
   }
 
   const nowSeconds = input.now ?? Math.floor(Date.now() / 1000);
@@ -167,7 +187,11 @@ export function signEmbedToken(input: {
     token: `${signingInput}.${base64url(signature)}`,
     kid: input.kid,
     // Derived from the claims, not from the clock, so a token always reports the expiry it carries.
-    expiresAt: new Date(input.claims.exp * 1000 > 0 ? input.claims.exp * 1000 : (nowSeconds + DEFAULT_EMBED_TOKEN_TTL_SECONDS) * 1000),
+    expiresAt: new Date(
+      input.claims.exp * 1000 > 0
+        ? input.claims.exp * 1000
+        : (nowSeconds + DEFAULT_EMBED_TOKEN_TTL_SECONDS) * 1000,
+    ),
     claims: input.claims,
   };
 }
@@ -179,7 +203,11 @@ export function signEmbedToken(input: {
  * string looks like a JWT. It is not a substitute for the vendor accepting a token: only a real
  * exchange against the licensed release proves that (`P5-090`).
  */
-export function verifyEmbedToken(token: string, publicKeyPem: string, options: VerifyOptions = {}): EmbedTokenClaims {
+export function verifyEmbedToken(
+  token: string,
+  publicKeyPem: string,
+  options: VerifyOptions = {},
+): EmbedTokenClaims {
   const segments = token.split('.');
   if (segments.length !== 3) {
     throw new EmbedTokenError('EMBED_TOKEN_INVALID', 'token is not a three-part JWT');
@@ -216,7 +244,10 @@ export function verifyEmbedToken(token: string, publicKeyPem: string, options: V
   }
   if (typeof claims.iat === 'number' && options.maxTtlSeconds !== undefined) {
     if (claims.exp - claims.iat > options.maxTtlSeconds) {
-      throw new EmbedTokenError('EMBED_TOKEN_INVALID', 'token lifetime exceeds the permitted maximum');
+      throw new EmbedTokenError(
+        'EMBED_TOKEN_INVALID',
+        'token lifetime exceeds the permitted maximum',
+      );
     }
   }
   return claims;
@@ -228,7 +259,12 @@ export function verifyEmbedToken(token: string, publicKeyPem: string, options: V
  * Kept as a function, not a convention, so that call sites have an obvious alternative to
  * interpolating the token itself.
  */
-export function describeEmbedTokenForLog(token: string): { readonly kid: string | null; readonly iat: number | null; readonly exp: number | null; readonly jti: string | null } {
+export function describeEmbedTokenForLog(token: string): {
+  readonly kid: string | null;
+  readonly iat: number | null;
+  readonly exp: number | null;
+  readonly jti: string | null;
+} {
   try {
     const segments = token.split('.');
     const header = segments[0] === undefined ? {} : parseSegment(segments[0]);
@@ -256,14 +292,23 @@ function parsePrivateKey(pem: string): KeyObject {
   try {
     key = createPrivateKey({ key: pem, format: 'pem' });
   } catch {
-    throw new EmbedTokenError('EMBED_TOKEN_KEY_MALFORMED', 'signing key is not a readable PEM private key');
+    throw new EmbedTokenError(
+      'EMBED_TOKEN_KEY_MALFORMED',
+      'signing key is not a readable PEM private key',
+    );
   }
   if (key.type !== 'private' || key.asymmetricKeyType !== 'rsa') {
-    throw new EmbedTokenError('EMBED_TOKEN_KEY_MALFORMED', 'signing key must be an RSA private key');
+    throw new EmbedTokenError(
+      'EMBED_TOKEN_KEY_MALFORMED',
+      'signing key must be an RSA private key',
+    );
   }
   const modulusLength = key.asymmetricKeyDetails?.modulusLength ?? 0;
   if (modulusLength < MIN_RSA_MODULUS_BITS) {
-    throw new EmbedTokenError('EMBED_TOKEN_KEY_MALFORMED', `signing key must be at least ${MIN_RSA_MODULUS_BITS} bits`);
+    throw new EmbedTokenError(
+      'EMBED_TOKEN_KEY_MALFORMED',
+      `signing key must be at least ${MIN_RSA_MODULUS_BITS} bits`,
+    );
   }
   return key;
 }

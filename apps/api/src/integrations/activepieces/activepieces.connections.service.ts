@@ -38,10 +38,14 @@ export class ActivepiecesConnectionsService {
       context.workspaceId,
     );
     if (binding === null) {
-      throw new ActivepiecesError('ACTIVEPIECES_BINDING_MISMATCH', 'this workspace has no automation binding', {
-        correlationId,
-        detail: 'binding_missing',
-      });
+      throw new ActivepiecesError(
+        'ACTIVEPIECES_BINDING_MISMATCH',
+        'this workspace has no automation binding',
+        {
+          correlationId,
+          detail: 'binding_missing',
+        },
+      );
     }
     if (!AutomationBindingService.isProvisioned(binding)) {
       throw new ActivepiecesError(
@@ -66,13 +70,17 @@ export class ActivepiecesConnectionsService {
    * Exported as a pure function so the exclusion of secret-bearing fields can be tested directly,
    * without a vendor, a licence, or a database.
    */
-  static toConnectionSummary(record: Record<string, unknown>): ActivepiecesConnectionSummary | null {
+  static toConnectionSummary(
+    record: Record<string, unknown>,
+  ): ActivepiecesConnectionSummary | null {
     const id = typeof record['id'] === 'string' ? record['id'] : null;
     if (id === null || !/^[A-Za-z0-9_-]{8,64}$/u.test(id)) {
       return null;
     }
-    const displayName = typeof record['displayName'] === 'string' ? record['displayName'].slice(0, 256) : '';
-    const pieceName = typeof record['pieceName'] === 'string' ? record['pieceName'].slice(0, 128) : null;
+    const displayName =
+      typeof record['displayName'] === 'string' ? record['displayName'].slice(0, 256) : '';
+    const pieceName =
+      typeof record['pieceName'] === 'string' ? record['pieceName'].slice(0, 128) : null;
     // `status` is the vendor's own vocabulary; anything that is not literally `ACTIVE` is not called
     // healthy, because "probably fine" is not a state this product reports.
     const healthy = record['status'] === 'ACTIVE';

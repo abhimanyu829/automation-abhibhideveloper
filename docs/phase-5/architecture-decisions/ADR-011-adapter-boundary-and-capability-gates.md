@@ -29,7 +29,7 @@ Three failure modes had to be designed out before any feature was written:
 1. **One module owns every Activepieces network call.** `src/integrations/activepieces/` is the only
    place a vendor URL, credential, or path exists. Other modules inject the adapter or a service from
    this module; they never receive a transport, a base URL, or a token.
-2. **No generic request method exists.** The transport accepts an *operation name* from a closed list
+2. **No generic request method exists.** The transport accepts an _operation name_ from a closed list
    (`ACTIVEPIECES_OPERATIONS`) and constructs the path itself, so "proxy any path" is not expressible.
    The adapter's prototype is asserted to be exactly its named methods, and the list of forbidden
    generic names is asserted too.
@@ -40,13 +40,13 @@ Three failure modes had to be designed out before any feature was written:
    ingress stays refused while `PHASE3_PUBLIC_INGRESS_READY` is false.
 4. **The gate is a single function that refuses, and it is public.** `requireCapability(id)` throws
    `ACTIVEPIECES_FEATURE_NOT_LICENSED`, `ACTIVEPIECES_CAPABILITY_UNAVAILABLE`, or
-   `PHASE3_INGRESS_NOT_READY` *before* any network call. The embed-token service routes through the
+   `PHASE3_INGRESS_NOT_READY` _before_ any network call. The embed-token service routes through the
    same function even though it performs no network call, so there is one gate rather than two.
 5. **Refusals are counted separately from failures.** `ActivepiecesMetrics.recordRefusal` records a
    licence or configuration denial in its own counter, so an operator can tell "we are not allowed"
    from "the vendor is down" without reading logs.
 6. **Configuration is default-closed.** Every feature switch accepts exactly `true` or `false`; a
-   feature requested without its prerequisites is forced off *and* reported as a configuration issue,
+   feature requested without its prerequisites is forced off _and_ reported as a configuration issue,
    so a deployment cannot half-enable embedding.
 
 ## Alternatives considered
@@ -77,7 +77,7 @@ Three failure modes had to be designed out before any feature was written:
 
 - Service credentials stay inside the adapter; the browser never receives an API key, a private
   signing key, or a base URL of the internal instance.
-- The activation family (webhook, scheduled, production execution) is refused by the *same* registry
+- The activation family (webhook, scheduled, production execution) is refused by the _same_ registry
   that refuses unlicensed features, and cannot be enabled by configuration alone — it requires the
   Phase 3 evidence review to have published `PHASE3_PUBLIC_INGRESS_READY`.
 - Buying a licence would open embed/flows/runs/connections/provisioning. It would not open the

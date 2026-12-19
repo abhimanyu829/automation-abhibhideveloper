@@ -14,20 +14,20 @@ required (`9ebc6b6`), which stays the property of the tenancy module.
 All under `apps/api/src/integrations/activepieces/` — a new directory, because the brief's §6.3
 boundary is a module that did not exist and no existing module was a suitable host.
 
-| File | Responsibility |
-| --- | --- |
-| `activepieces.errors.ts` | The stable error vocabulary, `ActivepiecesError`, vendor-status→code mapping, retry classification |
-| `activepieces.config.ts` | Environment validation: default-closed switches, origin parsing, version pins, bounded I/O, Phase 3 dependency |
-| `activepieces.transport.ts` | The only code in the SaaS that performs an Activepieces HTTP request; named operations only |
-| `activepieces.capabilities.ts` | The capability registry, computed from config + licence + Phase 3 |
-| `activepieces.adapter.ts` | The adapter contract: `probe`, `readFlags`, `snapshot`, `capabilities` |
-| `activepieces.module.ts` | Nest module: parses configuration at startup, refuses to boot on a problem, exports the adapter |
+| File                           | Responsibility                                                                                                 |
+| ------------------------------ | -------------------------------------------------------------------------------------------------------------- |
+| `activepieces.errors.ts`       | The stable error vocabulary, `ActivepiecesError`, vendor-status→code mapping, retry classification             |
+| `activepieces.config.ts`       | Environment validation: default-closed switches, origin parsing, version pins, bounded I/O, Phase 3 dependency |
+| `activepieces.transport.ts`    | The only code in the SaaS that performs an Activepieces HTTP request; named operations only                    |
+| `activepieces.capabilities.ts` | The capability registry, computed from config + licence + Phase 3                                              |
+| `activepieces.adapter.ts`      | The adapter contract: `probe`, `readFlags`, `snapshot`, `capabilities`                                         |
+| `activepieces.module.ts`       | Nest module: parses configuration at startup, refuses to boot on a problem, exports the adapter                |
 
 ## 2. How "unsupported features cannot be called accidentally" is achieved
 
 Five mechanisms, deliberately layered so that no single mistake defeats them:
 
-1. **There is no generic request method.** The transport accepts an operation *name* from
+1. **There is no generic request method.** The transport accepts an operation _name_ from
    `ACTIVEPIECES_OPERATIONS` (`health`, `flags`) and interpolates the path itself. A caller cannot
    supply a URL, a path, a query or a method, so a "proxy any endpoint" feature cannot be built on
    it. `P5-030` asserts the adapter's whole prototype surface is six named methods and that none of
@@ -36,7 +36,7 @@ Five mechanisms, deliberately layered so that no single mistake defeats them:
    trigger switches default to `false`; enabling one validates its prerequisites.
 3. **A requested-but-impossible feature is forced off.** If an operator sets
    `ACTIVEPIECES_EMBED_ENABLED=true` without an origin or a signing key, the config reports the
-   issue *and* returns `embedEnabled: false`. Startup refuses on the issue; the forced-false value
+   issue _and_ returns `embedEnabled: false`. Startup refuses on the issue; the forced-false value
    means even a caller who ignored the refusal gets a closed gate.
 4. **The registry is the only gate, and it is computed.** Callers must pass
    `assertAvailable(capability)` before any vendor call; it consults the same registry the
@@ -49,18 +49,18 @@ Layer 5 is the one that matters today: on this installation every paid capabilit
 
 ## 3. Configuration rules and why
 
-| Rule | Reason |
-| --- | --- |
-| Feature switches accept exactly `"true"` / `"false"` | `"1"`, `"yes"`, `"on"` are guessed-at intent; a guess in a licence switch is how a paid capability turns on by accident |
-| Base URL must be an origin only — no path, query, fragment, credentials | A path silently moves the API surface away from the reviewed one; credentials in a URL end up in logs |
-| HTTPS required when any feature is enabled, or when `NODE_ENV=production` | A plaintext integration origin is acceptable only for the local stack, and only with everything switched off |
-| `ACTIVEPIECES_BASE_URL` required when any feature is enabled | A switch that cannot work must not be accepted |
-| Embedding requires `..._PUBLIC_EMBED_URL` **and** a signing-key reference **and** key id | The browser needs an origin; the backend needs a key. Either missing means embedding cannot function |
-| `ACTIVEPIECES_PROJECT_API_ENABLED` requires an API-key reference | Same logic for the project API |
-| Activation/webhook/scheduled switches require `PHASE3_PUBLIC_INGRESS_READY=true` | Phase 3 Gate E is the authority; a config flag cannot substitute an evidence review |
-| Versions must be exact semver; floating rejected | The SDK/server pair was verified as a pair (audit §9.3, ADR-014) |
-| Timeout bounded 1 s–30 s; response body bounded 4 KiB–4 MiB | A vendor cannot hold a request open or stream unbounded data |
-| Secret settings are *references* only; whitespace rejected | A pasted secret is a secret in the environment file and in every crash dump |
+| Rule                                                                                     | Reason                                                                                                                  |
+| ---------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------- |
+| Feature switches accept exactly `"true"` / `"false"`                                     | `"1"`, `"yes"`, `"on"` are guessed-at intent; a guess in a licence switch is how a paid capability turns on by accident |
+| Base URL must be an origin only — no path, query, fragment, credentials                  | A path silently moves the API surface away from the reviewed one; credentials in a URL end up in logs                   |
+| HTTPS required when any feature is enabled, or when `NODE_ENV=production`                | A plaintext integration origin is acceptable only for the local stack, and only with everything switched off            |
+| `ACTIVEPIECES_BASE_URL` required when any feature is enabled                             | A switch that cannot work must not be accepted                                                                          |
+| Embedding requires `..._PUBLIC_EMBED_URL` **and** a signing-key reference **and** key id | The browser needs an origin; the backend needs a key. Either missing means embedding cannot function                    |
+| `ACTIVEPIECES_PROJECT_API_ENABLED` requires an API-key reference                         | Same logic for the project API                                                                                          |
+| Activation/webhook/scheduled switches require `PHASE3_PUBLIC_INGRESS_READY=true`         | Phase 3 Gate E is the authority; a config flag cannot substitute an evidence review                                     |
+| Versions must be exact semver; floating rejected                                         | The SDK/server pair was verified as a pair (audit §9.3, ADR-014)                                                        |
+| Timeout bounded 1 s–30 s; response body bounded 4 KiB–4 MiB                              | A vendor cannot hold a request open or stream unbounded data                                                            |
+| Secret settings are _references_ only; whitespace rejected                               | A pasted secret is a secret in the environment file and in every crash dump                                             |
 
 Startup validation reuses the repository's existing `ConfigIssue` shape and
 `formatConfigurationIssues`, so an operator sees the same message format as for every other
@@ -70,16 +70,16 @@ variable (§21).
 
 ### 4.1 Tests
 
-| Suite | Command | Result |
-| --- | --- | --- |
-| Config + startup validation | `pnpm --silent vitest run --config vitest.unit.config.ts test/unit/activepieces-config.test.ts` | part of 39 passing |
-| Transport + error mapping | `… test/unit/activepieces-transport.test.ts` | part of 39 passing |
-| Registry + adapter | `… test/unit/activepieces-adapter.test.ts` | part of 39 passing |
-| Stage 5.1 unit total | the three files above | **39 passed (39)**, exit 0 |
-| Real instance evidence | `… --config vitest.integration.config.ts test/integration/activepieces-adapter.test.ts` | **8 passed (8)**, exit 0 — no skip, so the instance answered |
-| Full unit suite | `… --config vitest.unit.config.ts` | **382 passed (382) over 27 files**, exit 0 (was 343/24) |
-| Typecheck | `pnpm --silent tsc --noEmit -p tsconfig.json` | exit 0 |
-| Lint | `pnpm lint` | exit 0 |
+| Suite                       | Command                                                                                         | Result                                                       |
+| --------------------------- | ----------------------------------------------------------------------------------------------- | ------------------------------------------------------------ |
+| Config + startup validation | `pnpm --silent vitest run --config vitest.unit.config.ts test/unit/activepieces-config.test.ts` | part of 39 passing                                           |
+| Transport + error mapping   | `… test/unit/activepieces-transport.test.ts`                                                    | part of 39 passing                                           |
+| Registry + adapter          | `… test/unit/activepieces-adapter.test.ts`                                                      | part of 39 passing                                           |
+| Stage 5.1 unit total        | the three files above                                                                           | **39 passed (39)**, exit 0                                   |
+| Real instance evidence      | `… --config vitest.integration.config.ts test/integration/activepieces-adapter.test.ts`         | **8 passed (8)**, exit 0 — no skip, so the instance answered |
+| Full unit suite             | `… --config vitest.unit.config.ts`                                                              | **382 passed (382) over 27 files**, exit 0 (was 343/24)      |
+| Typecheck                   | `pnpm --silent tsc --noEmit -p tsconfig.json`                                                   | exit 0                                                       |
+| Lint                        | `pnpm lint`                                                                                     | exit 0                                                       |
 
 ### 4.2 What the real-instance suite actually observed
 
@@ -95,7 +95,7 @@ Against `http://127.0.0.1:8080` in this session:
   health check is not an entitlement.
 - `P5-014` — a gated capability refuses with `ACTIVEPIECES_FEATURE_NOT_LICENSED` /
   `ACTIVEPIECES_CAPABILITY_UNAVAILABLE` and never reaches the network.
-- `P5-015` — with a transport that fails the test if used, the refusal happens *before* any call:
+- `P5-015` — with a transport that fails the test if used, the refusal happens _before_ any call:
   `used === false`.
 
 ### 4.3 The behaviour under outage was exercised, not assumed

@@ -152,7 +152,10 @@ export class AutomationCapabilityDisabledError extends Error {
   public readonly code = 'FEATURE_DISABLED' as const;
 
   constructor(
-    public readonly detail: { readonly reason: AutomationBlockedReason; readonly mode: AutomationIntegrationMode },
+    public readonly detail: {
+      readonly reason: AutomationBlockedReason;
+      readonly mode: AutomationIntegrationMode;
+    },
   ) {
     super(`Automation provisioning is disabled (${detail.reason})`);
     this.name = 'AutomationCapabilityDisabledError';
@@ -160,9 +163,7 @@ export class AutomationCapabilityDisabledError extends Error {
 }
 
 /** The guard every provisioning path must call first. It has no bypass branch. */
-export function assertAutomationProvisioningAllowed(
-  decision: AutomationCapabilityDecision,
-): void {
+export function assertAutomationProvisioningAllowed(decision: AutomationCapabilityDecision): void {
   if (!decision.enabled) {
     throw new AutomationCapabilityDisabledError({
       reason: decision.reason ?? 'not_configured',

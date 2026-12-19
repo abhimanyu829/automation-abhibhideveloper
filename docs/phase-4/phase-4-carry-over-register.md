@@ -53,31 +53,31 @@ scheduler purely to make a test id green.
 
 ## 2. External blockers (owner-held, never simulated)
 
-| Blocker | What it stops | Must not be faked as |
-| --- | --- | --- |
-| No git remote | CI pipeline; the `SEC-217` dependency gate as a release gate | A green CI badge or a "CI passed" claim |
-| No mail provider credentials | Real invitation and verification delivery (`MAIL_UNAVAILABLE`) | "Email sent" |
-| No staging domain/DNS/TLS | Staging deployment, public webhook ingress | A staging URL or a live ingress |
-| No alert destination | Monitoring rules that page a human | An "alerts configured" claim |
-| No Activepieces licence key / no vendor confirmation for `ee` | Project provisioning, embedding, cross-project keys | A provisioned project or an embedded editor |
-| No second Activepieces project on the free plan (`402 FEATURE_DISABLED`) | Tenant-per-project isolation | A workaround via DB writes or admin credentials |
+| Blocker                                                                  | What it stops                                                  | Must not be faked as                            |
+| ------------------------------------------------------------------------ | -------------------------------------------------------------- | ----------------------------------------------- |
+| No git remote                                                            | CI pipeline; the `SEC-217` dependency gate as a release gate   | A green CI badge or a "CI passed" claim         |
+| No mail provider credentials                                             | Real invitation and verification delivery (`MAIL_UNAVAILABLE`) | "Email sent"                                    |
+| No staging domain/DNS/TLS                                                | Staging deployment, public webhook ingress                     | A staging URL or a live ingress                 |
+| No alert destination                                                     | Monitoring rules that page a human                             | An "alerts configured" claim                    |
+| No Activepieces licence key / no vendor confirmation for `ee`            | Project provisioning, embedding, cross-project keys            | A provisioned project or an embedded editor     |
+| No second Activepieces project on the free plan (`402 FEATURE_DISABLED`) | Tenant-per-project isolation                                   | A workaround via DB writes or admin credentials |
 
 ## 3. Known-issue register status carried forward
 
 Phase 4's issue register (`phase-4-known-issues.md`) remains the detail of record. Items still
 open and relevant to Phase 5, with the ones Phase 5 must not make worse:
 
-| Issue | State | Why Phase 5 cares |
-| --- | --- | --- |
-| `P4-KI-09` CORS `allowedHeaders` lacks the CSRF header | open | Any new Phase 5 browser call inherits the same defect. |
-| `P4-KI-33` web client `baseUrl: ''` with no rewrite/proxy | open | The UI cannot reach the API in a browser until chosen. |
-| `P4-KI-25`/`P4-KI-26`/`P4-KI-27` documentation staleness | partly fixed | A stale capability claim is exactly what Phase 5 must avoid. |
-| `P4-KI-34`, `P4-KI-32` | superseded (Round 45) | Kept for history; both claims are false of the current tree. |
-| `P4-KI-36` recovery scripts | fixed and exercised by `OPS-222` | Any new Phase 5 table must survive the same restore drill. |
-| `P4-KI-39` image cannot run `NODE_ENV=development` | open, documented | The image smoke test runs in `test`, not `development`. |
-| `P4-KI-40` dev secrets exposed in an operator transcript | **new, open** | Rotate before non-development use; use `scripts/security/env-audit.mjs` for any future inspection. |
+| Issue                                                     | State                            | Why Phase 5 cares                                                                                  |
+| --------------------------------------------------------- | -------------------------------- | -------------------------------------------------------------------------------------------------- |
+| `P4-KI-09` CORS `allowedHeaders` lacks the CSRF header    | open                             | Any new Phase 5 browser call inherits the same defect.                                             |
+| `P4-KI-33` web client `baseUrl: ''` with no rewrite/proxy | open                             | The UI cannot reach the API in a browser until chosen.                                             |
+| `P4-KI-25`/`P4-KI-26`/`P4-KI-27` documentation staleness  | partly fixed                     | A stale capability claim is exactly what Phase 5 must avoid.                                       |
+| `P4-KI-34`, `P4-KI-32`                                    | superseded (Round 45)            | Kept for history; both claims are false of the current tree.                                       |
+| `P4-KI-36` recovery scripts                               | fixed and exercised by `OPS-222` | Any new Phase 5 table must survive the same restore drill.                                         |
+| `P4-KI-39` image cannot run `NODE_ENV=development`        | open, documented                 | The image smoke test runs in `test`, not `development`.                                            |
+| `P4-KI-40` dev secrets exposed in an operator transcript  | **new, open**                    | Rotate before non-development use; use `scripts/security/env-audit.mjs` for any future inspection. |
 
-## 4. What Phase 5 inherits as *verified* and must not regress
+## 4. What Phase 5 inherits as _verified_ and must not regress
 
 - 315/315 integration tests across 29 files, 333/333 unit tests across 23 files, typecheck and
   lint clean (Round 45, commit `bf0d626`).

@@ -4,21 +4,21 @@
 
 ## 1. Artefacts
 
-| Artefact | Content |
-| --- | --- |
+| Artefact                   | Content                                                                                          |
+| -------------------------- | ------------------------------------------------------------------------------------------------ |
 | `security-threat-model.md` | 31 threats across six families, each with control, test, residual risk, and the gate it waits on |
-| This stage record | the observability decision and the `P5-204` absence argument |
+| This stage record          | the observability decision and the `P5-204` absence argument                                     |
 
 ## 2. Observability that exists
 
-| Signal | Where | Distinguishes |
-| --- | --- | --- |
-| `activepieces_licence_denials_total{capability}` | `ActivepiecesMetrics.recordRefusal` | a commercial refusal — no vendor contact |
-| `activepieces_adapter_calls_total{outcome,capability}` | adapter call sites | a real vendor outcome, including `ACTIVEPIECES_UNAVAILABLE` |
-| `activepieces_adapter_latency_ms` | adapter call sites | latency, deliberately **not** labelled with a tenant, workspace, flow, or capability id |
-| `activepieces_rate_limited_total`, `activepieces_timeouts_total` | transport | throttling versus slowness |
-| `automation.embed_session.requested` audit event | `ActivepiecesWorkspaceService` | success, denial, and failure, with a stable reason code and sanitized metadata |
-| `GET …/status` | controller | reachability, health, latency, licence state, binding state, embed availability — reported as separate facts |
+| Signal                                                           | Where                               | Distinguishes                                                                                                |
+| ---------------------------------------------------------------- | ----------------------------------- | ------------------------------------------------------------------------------------------------------------ |
+| `activepieces_licence_denials_total{capability}`                 | `ActivepiecesMetrics.recordRefusal` | a commercial refusal — no vendor contact                                                                     |
+| `activepieces_adapter_calls_total{outcome,capability}`           | adapter call sites                  | a real vendor outcome, including `ACTIVEPIECES_UNAVAILABLE`                                                  |
+| `activepieces_adapter_latency_ms`                                | adapter call sites                  | latency, deliberately **not** labelled with a tenant, workspace, flow, or capability id                      |
+| `activepieces_rate_limited_total`, `activepieces_timeouts_total` | transport                           | throttling versus slowness                                                                                   |
+| `automation.embed_session.requested` audit event                 | `ActivepiecesWorkspaceService`      | success, denial, and failure, with a stable reason code and sanitized metadata                               |
+| `GET …/status`                                                   | controller                          | reachability, health, latency, licence state, binding state, embed availability — reported as separate facts |
 
 The licence-versus-outage split is the one that matters operationally, and it is asserted rather than
 assumed: `activepieces-resilience.test.ts` drives a licence refusal and an outage through the same

@@ -104,10 +104,14 @@ describe('workflow gate order', () => {
   it('P5-064/P5-134 reports a missing binding as a data defect, not as a licence problem', async () => {
     const adapter = { requireCapability: vi.fn() };
     const bindings = { forWorkspace: vi.fn(async () => null) };
-    const service = new ActivepiecesWorkflowService(adapter as never, bindings as never, {
-      config: config(),
-      licenceConfirmed: true,
-    } as never);
+    const service = new ActivepiecesWorkflowService(
+      adapter as never,
+      bindings as never,
+      {
+        config: config(),
+        licenceConfirmed: true,
+      } as never,
+    );
     // The capability is available, so the next gate is reached and the missing row is what refuses.
     await expect(service.getFlow(context, 'flow_abcdefgh')).rejects.toMatchObject({
       code: 'ACTIVEPIECES_BINDING_MISMATCH',
@@ -126,10 +130,14 @@ describe('workflow gate order', () => {
         updatedAt: new Date('2026-01-01T00:00:00.000Z'),
       })),
     };
-    const service = new ActivepiecesWorkflowService(adapter as never, bindings as never, {
-      config: config(),
-      licenceConfirmed: true,
-    } as never);
+    const service = new ActivepiecesWorkflowService(
+      adapter as never,
+      bindings as never,
+      {
+        config: config(),
+        licenceConfirmed: true,
+      } as never,
+    );
     await expect(service.listRuns(context, null)).rejects.toMatchObject({
       code: 'ACTIVEPIECES_PROJECT_NOT_PROVISIONED',
     });
@@ -138,18 +146,26 @@ describe('workflow gate order', () => {
   it('P5-139/P5-140/P5-141 names the activation gate instead of a generic refusal', async () => {
     const adapter = { requireCapability: vi.fn() };
     const bindings = { forWorkspace: vi.fn(async () => licensedBinding()) };
-    const disabled = new ActivepiecesWorkflowService(adapter as never, bindings as never, {
-      config: config({ workflowActivationEnabled: false }),
-      licenceConfirmed: true,
-    } as never);
+    const disabled = new ActivepiecesWorkflowService(
+      adapter as never,
+      bindings as never,
+      {
+        config: config({ workflowActivationEnabled: false }),
+        licenceConfirmed: true,
+      } as never,
+    );
     await expect(disabled.activate(context, 'flow_abcdefgh')).rejects.toMatchObject({
       code: 'WORKFLOW_ACTIVATION_BLOCKED',
     });
 
-    const ingressBlocked = new ActivepiecesWorkflowService(adapter as never, bindings as never, {
-      config: config({ workflowActivationEnabled: true, phase3IngressReady: false }),
-      licenceConfirmed: true,
-    } as never);
+    const ingressBlocked = new ActivepiecesWorkflowService(
+      adapter as never,
+      bindings as never,
+      {
+        config: config({ workflowActivationEnabled: true, phase3IngressReady: false }),
+        licenceConfirmed: true,
+      } as never,
+    );
     // Enabled by the operator and still blocked: the Phase 3 dependency is not a switch.
     await expect(ingressBlocked.activate(context, 'flow_abcdefgh')).rejects.toMatchObject({
       code: 'PHASE3_INGRESS_NOT_READY',
@@ -159,10 +175,14 @@ describe('workflow gate order', () => {
   it('P5-137/P5-144 does not gate deactivation on Phase 3, which is about activation only', async () => {
     const adapter = { requireCapability: vi.fn() };
     const bindings = { forWorkspace: vi.fn(async () => licensedBinding()) };
-    const service = new ActivepiecesWorkflowService(adapter as never, bindings as never, {
-      config: config({ workflowActivationEnabled: false, phase3IngressReady: false }),
-      licenceConfirmed: true,
-    } as never);
+    const service = new ActivepiecesWorkflowService(
+      adapter as never,
+      bindings as never,
+      {
+        config: config({ workflowActivationEnabled: false, phase3IngressReady: false }),
+        licenceConfirmed: true,
+      } as never,
+    );
     // Deactivation is a write to vendor state, so it still requires a project — but the refusal is
     // "not implemented here", not an unrelated ingress error.
     await expect(service.deactivate(context, 'flow_abcdefgh')).rejects.toMatchObject({
@@ -173,10 +193,14 @@ describe('workflow gate order', () => {
   it('P5-145 does not fabricate a vendor answer once the gates are open', async () => {
     const adapter = { requireCapability: vi.fn() };
     const bindings = { forWorkspace: vi.fn(async () => licensedBinding()) };
-    const service = new ActivepiecesWorkflowService(adapter as never, bindings as never, {
-      config: config({ projectApiEnabled: true }),
-      licenceConfirmed: true,
-    } as never);
+    const service = new ActivepiecesWorkflowService(
+      adapter as never,
+      bindings as never,
+      {
+        config: config({ projectApiEnabled: true }),
+        licenceConfirmed: true,
+      } as never,
+    );
     // Licensed, provisioned, and still refused: the project API client does not exist, so the answer
     // is "not available on this deployment" rather than an invented empty flow list.
     await expect(service.listFlows(context, { limit: 20 })).rejects.toMatchObject({

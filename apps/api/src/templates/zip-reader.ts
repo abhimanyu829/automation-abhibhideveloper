@@ -159,10 +159,16 @@ function findEndOfCentralDirectory(buffer: Buffer): number {
  */
 function assertSafeName(name: string, flags: number): string {
   if (name.length === 0 || name.length > 512) {
-    throw new ZipRefusalError('entry_name_invalid', 'archive contains an entry with an invalid name');
+    throw new ZipRefusalError(
+      'entry_name_invalid',
+      'archive contains an entry with an invalid name',
+    );
   }
   if (CONTROL_CHARACTER_PATTERN.test(name)) {
-    throw new ZipRefusalError('entry_name_invalid', 'archive contains an entry name with control characters');
+    throw new ZipRefusalError(
+      'entry_name_invalid',
+      'archive contains an entry name with control characters',
+    );
   }
   if (name.includes('\\')) {
     throw new ZipRefusalError(
@@ -172,7 +178,11 @@ function assertSafeName(name: string, flags: number): string {
     );
   }
   if (name.startsWith('/') || /^[A-Za-z]:/u.test(name)) {
-    throw new ZipRefusalError('entry_name_absolute', 'archive contains an absolute entry path', name);
+    throw new ZipRefusalError(
+      'entry_name_absolute',
+      'archive contains an absolute entry path',
+      name,
+    );
   }
   const segments = name.split('/');
   for (const segment of segments) {
@@ -181,7 +191,11 @@ function assertSafeName(name: string, flags: number): string {
       continue;
     }
     if (segment === '' || segment === '.' || segment === '..') {
-      throw new ZipRefusalError('entry_name_traversal', 'archive contains a traversal sequence', name);
+      throw new ZipRefusalError(
+        'entry_name_traversal',
+        'archive contains a traversal sequence',
+        name,
+      );
     }
     if (!SEGMENT_PATTERN.test(segment)) {
       throw new ZipRefusalError(
@@ -194,7 +208,11 @@ function assertSafeName(name: string, flags: number): string {
   // The UTF-8 flag is advisory in some writers; a decoded name is what we act on, so a declared
   // ASCII name that is not ASCII is a sign of a hand-built archive and is refused.
   if ((flags & FLAG_UTF8) === 0 && !isAscii(name)) {
-    throw new ZipRefusalError('entry_name_invalid', 'archive contains an undecodable entry name', name);
+    throw new ZipRefusalError(
+      'entry_name_invalid',
+      'archive contains an undecodable entry name',
+      name,
+    );
   }
   return name;
 }
@@ -216,7 +234,11 @@ export function readZipDirectory(buffer: Buffer, limits: ZipLimits): readonly Zi
   const centralDisk = buffer.readUInt16LE(eocd + 6);
   const entriesOnDisk = buffer.readUInt16LE(eocd + 8);
   const totalEntries = buffer.readUInt16LE(eocd + 10);
-  const centralSize = requireNonNegativeInteger(buffer.readUInt32LE(eocd + 12), 'directory size', 'archive_truncated');
+  const centralSize = requireNonNegativeInteger(
+    buffer.readUInt32LE(eocd + 12),
+    'directory size',
+    'archive_truncated',
+  );
   const centralOffset = requireNonNegativeInteger(
     buffer.readUInt32LE(eocd + 16),
     'directory offset',
@@ -233,7 +255,10 @@ export function readZipDirectory(buffer: Buffer, limits: ZipLimits): readonly Zi
     );
   }
   if (entriesOnDisk !== totalEntries) {
-    throw new ZipRefusalError('archive_entry_count_mismatch', 'the archive declares inconsistent entry counts');
+    throw new ZipRefusalError(
+      'archive_entry_count_mismatch',
+      'the archive declares inconsistent entry counts',
+    );
   }
   if (totalEntries > limits.maxEntries) {
     throw new ZipRefusalError(
@@ -242,7 +267,10 @@ export function readZipDirectory(buffer: Buffer, limits: ZipLimits): readonly Zi
     );
   }
   if (centralOffset + centralSize > buffer.length) {
-    throw new ZipRefusalError('archive_truncated', 'the archive central directory is outside the file');
+    throw new ZipRefusalError(
+      'archive_truncated',
+      'the archive central directory is outside the file',
+    );
   }
 
   const entries: ZipEntry[] = [];
@@ -252,7 +280,10 @@ export function readZipDirectory(buffer: Buffer, limits: ZipLimits): readonly Zi
 
   for (let index = 0; index < totalEntries; index += 1) {
     if (cursor + 46 > buffer.length) {
-      throw new ZipRefusalError('archive_truncated', 'the archive central directory ended unexpectedly');
+      throw new ZipRefusalError(
+        'archive_truncated',
+        'the archive central directory ended unexpectedly',
+      );
     }
     if (buffer.readUInt32LE(cursor) !== CENTRAL_SIGNATURE) {
       throw new ZipRefusalError('archive_not_zip', 'the archive central directory is malformed');
@@ -269,9 +300,15 @@ export function readZipDirectory(buffer: Buffer, limits: ZipLimits): readonly Zi
     const localHeaderOffset = buffer.readUInt32LE(cursor + 42);
 
     if (cursor + 46 + nameLength > buffer.length) {
-      throw new ZipRefusalError('archive_truncated', 'the archive central directory ended mid-entry');
+      throw new ZipRefusalError(
+        'archive_truncated',
+        'the archive central directory ended mid-entry',
+      );
     }
-    const name = assertSafeName(buffer.toString('utf8', cursor + 46, cursor + 46 + nameLength), flags);
+    const name = assertSafeName(
+      buffer.toString('utf8', cursor + 46, cursor + 46 + nameLength),
+      flags,
+    );
 
     if ((flags & FLAG_ENCRYPTED) !== 0) {
       throw new ZipRefusalError('entry_encrypted', 'encrypted entries are not supported', name);
@@ -284,7 +321,11 @@ export function readZipDirectory(buffer: Buffer, limits: ZipLimits): readonly Zi
       );
     }
     if (compressedSize === 0xffffffff || uncompressedSize === 0xffffffff) {
-      throw new ZipRefusalError('archive_zip64_unsupported', 'ZIP64 entries are not supported', name);
+      throw new ZipRefusalError(
+        'archive_zip64_unsupported',
+        'ZIP64 entries are not supported',
+        name,
+      );
     }
 
     const unixMode = (externalAttributes >>> UNIX_MODE_SHIFT) & 0xffff;
@@ -329,12 +370,22 @@ export function readZipDirectory(buffer: Buffer, limits: ZipLimits): readonly Zi
       throw new ZipRefusalError('archive_truncated', 'an entry points outside the file', name);
     }
 
-    entries.push({ name, compressionMethod: method, compressedSize, uncompressedSize, crc32: crc, localHeaderOffset });
+    entries.push({
+      name,
+      compressionMethod: method,
+      compressedSize,
+      uncompressedSize,
+      crc32: crc,
+      localHeaderOffset,
+    });
     cursor += 46 + nameLength + extraLength + commentLength;
   }
 
   if (cursor > centralOffset + centralSize) {
-    throw new ZipRefusalError('archive_entry_count_mismatch', 'the archive central directory overran its declared size');
+    throw new ZipRefusalError(
+      'archive_entry_count_mismatch',
+      'the archive central directory overran its declared size',
+    );
   }
   return entries;
 }
@@ -356,14 +407,22 @@ export function readZipEntry(buffer: Buffer, entry: ZipEntry): Buffer {
   const dataStart = header + 30 + nameLength + extraLength;
   const dataEnd = dataStart + entry.compressedSize;
   if (dataEnd > buffer.length) {
-    throw new ZipRefusalError('entry_corrupt', 'an entry body extends past the end of the file', entry.name);
+    throw new ZipRefusalError(
+      'entry_corrupt',
+      'an entry body extends past the end of the file',
+      entry.name,
+    );
   }
   const raw = buffer.subarray(dataStart, dataEnd);
 
   let content: Buffer;
   if (entry.compressionMethod === METHOD_STORED) {
     if (entry.compressedSize !== entry.uncompressedSize) {
-      throw new ZipRefusalError('entry_corrupt', 'a stored entry declares two different sizes', entry.name);
+      throw new ZipRefusalError(
+        'entry_corrupt',
+        'a stored entry declares two different sizes',
+        entry.name,
+      );
     }
     content = Buffer.from(raw);
   } else {
@@ -375,10 +434,18 @@ export function readZipEntry(buffer: Buffer, entry: ZipEntry): Buffer {
   }
 
   if (content.byteLength !== entry.uncompressedSize) {
-    throw new ZipRefusalError('entry_corrupt', 'an entry decompressed to an unexpected size', entry.name);
+    throw new ZipRefusalError(
+      'entry_corrupt',
+      'an entry decompressed to an unexpected size',
+      entry.name,
+    );
   }
   if (crc32(content) !== entry.crc32) {
-    throw new ZipRefusalError('entry_checksum_mismatch', 'an entry failed its CRC check', entry.name);
+    throw new ZipRefusalError(
+      'entry_checksum_mismatch',
+      'an entry failed its CRC check',
+      entry.name,
+    );
   }
   return content;
 }

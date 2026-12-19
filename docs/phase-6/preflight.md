@@ -7,12 +7,12 @@ Session date: the working tree was clean at `e176ead` (Phase 5 close-out) when t
 
 ## 1. Current commit and working-tree status
 
-| Item | Value |
-| --- | --- |
-| HEAD | `e176ead docs(phase-5): correct the gate table and record the final verification` |
-| Working tree | clean (`git status --short` empty) |
-| Branch | `main`, no remote configured (so remote CI stays BLOCKED, as Phase 1 recorded) |
-| Node / pnpm | v24.22.0 / 11.7.0 |
+| Item         | Value                                                                             |
+| ------------ | --------------------------------------------------------------------------------- |
+| HEAD         | `e176ead docs(phase-5): correct the gate table and record the final verification` |
+| Working tree | clean (`git status --short` empty)                                                |
+| Branch       | `main`, no remote configured (so remote CI stays BLOCKED, as Phase 1 recorded)    |
+| Node / pnpm  | v24.22.0 / 11.7.0                                                                 |
 
 ## 2. Activepieces version observed
 
@@ -31,19 +31,19 @@ parseActivepiecesEnvironment → issues: []
 embedEnabled=false projectApiEnabled=false workflowActivationEnabled=false publicEmbedUrl=null
 ```
 
-| Capability | Actual state (no licence) | State if a licence were supplied |
-| --- | --- | --- |
-| `instance_health` | `AVAILABLE` | `AVAILABLE` |
-| `instance_flags` | `AVAILABLE` | `AVAILABLE` |
-| `project_provisioning` | `LICENSE_GATED` (`licence_required`) | **`NOT_IMPLEMENTED`** |
-| `flow_authoring` | `LICENSE_GATED` (`licence_required`) | **`NOT_IMPLEMENTED`** |
-| `flows_list` | `LICENSE_GATED` (`licence_required`) | `NOT_CONFIGURED` (`not_configured`) |
-| `run_history` | `LICENSE_GATED` (`licence_required`) | `NOT_IMPLEMENTED` |
-| `connections` | `LICENSE_GATED` (`licence_required`) | `NOT_IMPLEMENTED` |
-| `embed_session` / `embedded_builder` | `LICENSE_GATED` (`licence_required`) | `NOT_CONFIGURED` |
-| `activation`, `webhook_triggers`, `scheduled_triggers`, `production_execution` | `INFRA_BLOCKED` (`infra_blocked`) | `INFRA_BLOCKED` (`infra_blocked`) |
+| Capability                                                                     | Actual state (no licence)            | State if a licence were supplied    |
+| ------------------------------------------------------------------------------ | ------------------------------------ | ----------------------------------- |
+| `instance_health`                                                              | `AVAILABLE`                          | `AVAILABLE`                         |
+| `instance_flags`                                                               | `AVAILABLE`                          | `AVAILABLE`                         |
+| `project_provisioning`                                                         | `LICENSE_GATED` (`licence_required`) | **`NOT_IMPLEMENTED`**               |
+| `flow_authoring`                                                               | `LICENSE_GATED` (`licence_required`) | **`NOT_IMPLEMENTED`**               |
+| `flows_list`                                                                   | `LICENSE_GATED` (`licence_required`) | `NOT_CONFIGURED` (`not_configured`) |
+| `run_history`                                                                  | `LICENSE_GATED` (`licence_required`) | `NOT_IMPLEMENTED`                   |
+| `connections`                                                                  | `LICENSE_GATED` (`licence_required`) | `NOT_IMPLEMENTED`                   |
+| `embed_session` / `embedded_builder`                                           | `LICENSE_GATED` (`licence_required`) | `NOT_CONFIGURED`                    |
+| `activation`, `webhook_triggers`, `scheduled_triggers`, `production_execution` | `INFRA_BLOCKED` (`infra_blocked`)    | `INFRA_BLOCKED` (`infra_blocked`)   |
 
-**The decisive observation for Phase 6:** template deployment is blocked by *two independent*
+**The decisive observation for Phase 6:** template deployment is blocked by _two independent_
 causes, and buying a licence removes only the first. With a licence, `project_provisioning` and
 `flow_authoring` remain `NOT_IMPLEMENTED` — the adapter has no provisioning or flow-creation
 operation — and `activation` stays `INFRA_BLOCKED` on Phase 3 Gate E. Phase 6 therefore cannot make a
@@ -65,17 +65,17 @@ No new storage provider, bucket, or public-read policy is introduced by Phase 6.
 
 ## 5. Existing authority, audit, and rate-limit surfaces to reuse
 
-| Need | Existing implementation | Note |
-| --- | --- | --- |
-| Platform staff identity | `platform_staff_memberships` + `authorization.resolvePlatformStaff` | needs an `auth_level = 'mfa'` session (`ADR-015 §5`) |
-| Admin route guard | `@PlatformStaff()` + `@RequirePermission(...)` in `authorization/decorators.ts`, enforced by `PermissionGuard` | **no controller uses `@PlatformStaff()` yet** — Phase 6 is the first consumer |
-| Permission catalogue | `apps/api/src/authorization/permissions.ts` (code) and `migrations/0003_access_catalogue.sql` (runtime) | new keys must be added in **both**, plus a migration that seeds them |
-| Platform-scope SQL predicate | `app_is_platform_staff()` (migration 0005, `SECURITY DEFINER`) | lets a global table be staff-writable without granting SELECT on the membership table |
-| Transaction scope | `withTransaction(client, { userId, tenantId: null }, …)` | `tenantId: null` is the supported non-tenant scope — no fake tenant id is invented |
-| Audit | `AuditService.record(tx, event)` / `recordDetached(event)`, `actorType: 'platform_staff'` | free-text `action`, closed `outcome`, credential redaction already widened in Phase 5 |
-| Rate limit | `RateLimitService.sensitiveBucket(operation, subject, ip)` + `consume()` + `rateLimited()` | same mechanism the embed-session route uses |
-| CSRF | `CsrfGuard` on mutations | reused unchanged |
-| Validation pipe | `ZodValidationPipe(schema, 'body' \| 'query' \| 'param')` | contracts schemas are the single source |
+| Need                         | Existing implementation                                                                                        | Note                                                                                  |
+| ---------------------------- | -------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------- |
+| Platform staff identity      | `platform_staff_memberships` + `authorization.resolvePlatformStaff`                                            | needs an `auth_level = 'mfa'` session (`ADR-015 §5`)                                  |
+| Admin route guard            | `@PlatformStaff()` + `@RequirePermission(...)` in `authorization/decorators.ts`, enforced by `PermissionGuard` | **no controller uses `@PlatformStaff()` yet** — Phase 6 is the first consumer         |
+| Permission catalogue         | `apps/api/src/authorization/permissions.ts` (code) and `migrations/0003_access_catalogue.sql` (runtime)        | new keys must be added in **both**, plus a migration that seeds them                  |
+| Platform-scope SQL predicate | `app_is_platform_staff()` (migration 0005, `SECURITY DEFINER`)                                                 | lets a global table be staff-writable without granting SELECT on the membership table |
+| Transaction scope            | `withTransaction(client, { userId, tenantId: null }, …)`                                                       | `tenantId: null` is the supported non-tenant scope — no fake tenant id is invented    |
+| Audit                        | `AuditService.record(tx, event)` / `recordDetached(event)`, `actorType: 'platform_staff'`                      | free-text `action`, closed `outcome`, credential redaction already widened in Phase 5 |
+| Rate limit                   | `RateLimitService.sensitiveBucket(operation, subject, ip)` + `consume()` + `rateLimited()`                     | same mechanism the embed-session route uses                                           |
+| CSRF                         | `CsrfGuard` on mutations                                                                                       | reused unchanged                                                                      |
+| Validation pipe              | `ZodValidationPipe(schema, 'body' \| 'query' \| 'param')`                                                      | contracts schemas are the single source                                               |
 
 `TEMPLATE_PERMISSION_DENIED` from the brief is **deliberately not added** as an error code: a refusal
 is already `FORBIDDEN` from the guard, and Phase 5 established the same rule when it refused to add
@@ -83,27 +83,27 @@ is already `FORBIDDEN` from the guard, and Phase 5 established the same rule whe
 
 ## 6. Test commands and baseline
 
-| Suite | Command | Baseline |
-| --- | --- | --- |
-| API unit | `cd apps/api && pnpm --silent vitest run --config vitest.unit.config.ts` | 439/439, 33 files |
-| API integration | `cd apps/api && pnpm --silent vitest run --config vitest.integration.config.ts` | 360/360, 34 files |
-| Web | `cd apps/web && pnpm --silent vitest run --config vitest.config.ts` | 98/98 |
-| Repository guards | `pnpm test:repo` | 76/76 |
-| Migrations | `cd apps/api && node node_modules/tsx/dist/cli.mjs src/database/cli/migrate.ts status` | 9 applied, 0 pending |
-| Typecheck / lint | `pnpm --silent tsc --noEmit -p apps/api/tsconfig.json`, `pnpm lint` | exit 0 |
+| Suite             | Command                                                                                | Baseline             |
+| ----------------- | -------------------------------------------------------------------------------------- | -------------------- |
+| API unit          | `cd apps/api && pnpm --silent vitest run --config vitest.unit.config.ts`               | 439/439, 33 files    |
+| API integration   | `cd apps/api && pnpm --silent vitest run --config vitest.integration.config.ts`        | 360/360, 34 files    |
+| Web               | `cd apps/web && pnpm --silent vitest run --config vitest.config.ts`                    | 98/98                |
+| Repository guards | `pnpm test:repo`                                                                       | 76/76                |
+| Migrations        | `cd apps/api && node node_modules/tsx/dist/cli.mjs src/database/cli/migrate.ts status` | 9 applied, 0 pending |
+| Typecheck / lint  | `pnpm --silent tsc --noEmit -p apps/api/tsconfig.json`, `pnpm lint`                    | exit 0               |
 
 Development database: `postgres://127.0.0.1:55832/saas` (non-superuser runtime role `saas_app`).
 
 ## 7. Conflicts between the brief and this codebase
 
-| Brief | Reality | Resolution |
-| --- | --- | --- |
-| `POST /api/v1/workspaces/:workspaceId/activepieces/...` paths (§12 of the Phase 5 brief) | Phase 5 shipped flat `/tenants/:tenantId/workspaces/:id/activepieces/...` | not touched by Phase 6 |
-| Admin paths `/api/v1/admin/templates` | no existing `admin/` route namespace, but `@PlatformStaff()` exists for exactly this | Phase 6 introduces `admin/templates`; global prefix `/api/v1` is unchanged |
-| "32 focused tests" | the repository's suites are unit + integration + repo + web with stable IDs | Phase 6 uses the `TPL-01…TPL-32` ids exactly as the brief lists them |
-| Workflow export format | **no Activepieces 0.95.0 flow-export fixture exists in this repository**, and no licensed project is available to produce one | packages are validated structurally and recorded as `workflow_format_status = 'UNVERIFIED'`; deployment stays blocked. No import format is invented (§4.1) |
-| Customer package download | deployment is impossible, so a downloaded zip is unusable | not implemented; the storage key is never exposed to a customer response |
-| Antivirus scanner | none configured | static validation only, and the docs say so in those words |
+| Brief                                                                                    | Reality                                                                                                                       | Resolution                                                                                                                                                 |
+| ---------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `POST /api/v1/workspaces/:workspaceId/activepieces/...` paths (§12 of the Phase 5 brief) | Phase 5 shipped flat `/tenants/:tenantId/workspaces/:id/activepieces/...`                                                     | not touched by Phase 6                                                                                                                                     |
+| Admin paths `/api/v1/admin/templates`                                                    | no existing `admin/` route namespace, but `@PlatformStaff()` exists for exactly this                                          | Phase 6 introduces `admin/templates`; global prefix `/api/v1` is unchanged                                                                                 |
+| "32 focused tests"                                                                       | the repository's suites are unit + integration + repo + web with stable IDs                                                   | Phase 6 uses the `TPL-01…TPL-32` ids exactly as the brief lists them                                                                                       |
+| Workflow export format                                                                   | **no Activepieces 0.95.0 flow-export fixture exists in this repository**, and no licensed project is available to produce one | packages are validated structurally and recorded as `workflow_format_status = 'UNVERIFIED'`; deployment stays blocked. No import format is invented (§4.1) |
+| Customer package download                                                                | deployment is impossible, so a downloaded zip is unusable                                                                     | not implemented; the storage key is never exposed to a customer response                                                                                   |
+| Antivirus scanner                                                                        | none configured                                                                                                               | static validation only, and the docs say so in those words                                                                                                 |
 
 ## 8. Implementation plan (this phase, in order)
 

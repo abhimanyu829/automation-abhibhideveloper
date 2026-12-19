@@ -39,16 +39,22 @@ export class AutomationBindingService {
   constructor(@Inject(DatabaseService) private readonly database: DatabaseService) {}
 
   /** The binding for a workspace the caller has already been authorized for, or null. */
-  async forWorkspace(scope: RequestScope, workspaceId: string): Promise<WorkspaceAutomationBinding | null> {
-    const rows = await runScoped(this.database, scope, async (tx) =>
-      (
-        await tx.query<BindingRow>(
-          `select state, provider, external_project_ref, blocked_reason, updated_at
+  async forWorkspace(
+    scope: RequestScope,
+    workspaceId: string,
+  ): Promise<WorkspaceAutomationBinding | null> {
+    const rows = await runScoped(
+      this.database,
+      scope,
+      async (tx) =>
+        (
+          await tx.query<BindingRow>(
+            `select state, provider, external_project_ref, blocked_reason, updated_at
              from automation_environment_bindings
             where workspace_id = $1 and tenant_id = $2`,
-          [workspaceId, scope.tenantId],
-        )
-      ).rows,
+            [workspaceId, scope.tenantId],
+          )
+        ).rows,
     );
     const row = rows[0];
     if (row === undefined) {

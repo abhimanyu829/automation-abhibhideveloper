@@ -29,7 +29,9 @@ function response(
     status,
     headers: {
       get(name: string): string | null {
-        const found = Object.entries(headers).find(([key]) => key.toLowerCase() === name.toLowerCase());
+        const found = Object.entries(headers).find(
+          ([key]) => key.toLowerCase() === name.toLowerCase(),
+        );
         return found === undefined ? null : (found[1] ?? null);
       },
     },
@@ -56,7 +58,10 @@ function fakeFetch(impl: (url: string, init: HttpRequestInit) => Promise<HttpRes
   };
 }
 
-function transport(fetchImpl: FetchLike, overrides: Partial<{ timeoutMs: number; maxResponseBytes: number }> = {}): ActivepiecesTransport {
+function transport(
+  fetchImpl: FetchLike,
+  overrides: Partial<{ timeoutMs: number; maxResponseBytes: number }> = {},
+): ActivepiecesTransport {
   return new ActivepiecesTransport({
     baseUrl: 'https://automation.example.test/',
     timeoutMs: overrides.timeoutMs ?? 5_000,
@@ -90,7 +95,9 @@ describe('Activepieces transport', () => {
   });
 
   it('joins the configured origin without a double slash and never follows redirects', async () => {
-    const { fetchImpl, calls } = fakeFetch(() => Promise.resolve(response(200, '{"status":"Healthy"}')));
+    const { fetchImpl, calls } = fakeFetch(() =>
+      Promise.resolve(response(200, '{"status":"Healthy"}')),
+    );
     await transport(fetchImpl).read('health');
     expect(calls[0]?.url).toBe('https://automation.example.test/api/v1/health');
     expect(calls[0]?.init.redirect).toBe('manual');
@@ -100,7 +107,10 @@ describe('Activepieces transport', () => {
     const { fetchImpl } = fakeFetch(() =>
       Promise.resolve(response(302, '', { location: 'https://attacker.example.test/' })),
     );
-    const error = await expectCode(transport(fetchImpl).read('health'), 'ACTIVEPIECES_REQUEST_REJECTED');
+    const error = await expectCode(
+      transport(fetchImpl).read('health'),
+      'ACTIVEPIECES_REQUEST_REJECTED',
+    );
     expect(error.vendorStatus).toBe(302);
   });
 
@@ -113,7 +123,10 @@ describe('Activepieces transport', () => {
           });
         }),
     );
-    const error = await expectCode(transport(fetchImpl, { timeoutMs: 10 }).read('health'), 'ACTIVEPIECES_TIMEOUT');
+    const error = await expectCode(
+      transport(fetchImpl, { timeoutMs: 10 }).read('health'),
+      'ACTIVEPIECES_TIMEOUT',
+    );
     expect(error.message).not.toMatch(/aborted/iu);
   });
 
@@ -126,17 +139,28 @@ describe('Activepieces transport', () => {
     const { fetchImpl } = fakeFetch(() =>
       Promise.resolve(response(200, 'x', { 'content-length': '99999' })),
     );
-    await expectCode(transport(fetchImpl, { maxResponseBytes: 1_024 }).read('flags'), 'ACTIVEPIECES_REQUEST_REJECTED');
+    await expectCode(
+      transport(fetchImpl, { maxResponseBytes: 1_024 }).read('flags'),
+      'ACTIVEPIECES_REQUEST_REJECTED',
+    );
   });
 
   it('refuses a body larger than the configured limit when the header lies', async () => {
     const { fetchImpl } = fakeFetch(() => Promise.resolve(response(200, 'x'.repeat(5_000))));
-    await expectCode(transport(fetchImpl, { maxResponseBytes: 1_024 }).read('flags'), 'ACTIVEPIECES_REQUEST_REJECTED');
+    await expectCode(
+      transport(fetchImpl, { maxResponseBytes: 1_024 }).read('flags'),
+      'ACTIVEPIECES_REQUEST_REJECTED',
+    );
   });
 
   it('keeps the vendor status for logs but strips it from the public shape', async () => {
-    const { fetchImpl } = fakeFetch(() => Promise.resolve(response(402, '{"code":"FEATURE_DISABLED"}')));
-    const error = await expectCode(transport(fetchImpl).read('flags'), 'ACTIVEPIECES_FEATURE_NOT_LICENSED');
+    const { fetchImpl } = fakeFetch(() =>
+      Promise.resolve(response(402, '{"code":"FEATURE_DISABLED"}')),
+    );
+    const error = await expectCode(
+      transport(fetchImpl).read('flags'),
+      'ACTIVEPIECES_FEATURE_NOT_LICENSED',
+    );
     expect(error.vendorStatus).toBe(402);
     expect(error.toPublic()).not.toHaveProperty('vendorStatus');
     expect(JSON.stringify(error.toPublic())).not.toContain('FEATURE_DISABLED');

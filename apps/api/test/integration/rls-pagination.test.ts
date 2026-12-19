@@ -107,14 +107,22 @@ async function principal(label: string, tenantName: string): Promise<Principal> 
     200,
     `verify ${label}`,
   );
-  expectStatus(await client.post('/auth/login', { email, password: TEST_PASSWORD }), 200, `login ${label}`);
+  expectStatus(
+    await client.post('/auth/login', { email, password: TEST_PASSWORD }),
+    200,
+    `login ${label}`,
+  );
   const me = expectStatus(await client.get('/auth/me'), 200, `me ${label}`);
   const user = me.body['user'];
   if (typeof user !== 'object' || user === null) throw new Error('no user in me answer');
   const userId = (user as Record<string, unknown>)['id'];
   if (typeof userId !== 'string') throw new Error('no user id');
 
-  const tenant = expectStatus(await client.post('/tenants', { name: tenantName }), 201, `tenant ${label}`);
+  const tenant = expectStatus(
+    await client.post('/tenants', { name: tenantName }),
+    201,
+    `tenant ${label}`,
+  );
   const tenantId = tenant.body['id'];
   if (typeof tenantId !== 'string') throw new Error('no tenant id');
 
@@ -181,9 +189,11 @@ describe('paginated reads and counts (RLS-189)', () => {
 
     // Neither list contains the other tenant's owner.
     const aliceList = JSON.stringify(
-      (expectStatus(await alice.client.get(`/tenants/${alice.tenantId}/members`), 200, 'alice again').body[
-        'members'
-      ] ?? []) as unknown,
+      (expectStatus(
+        await alice.client.get(`/tenants/${alice.tenantId}/members`),
+        200,
+        'alice again',
+      ).body['members'] ?? []) as unknown,
     );
     expect(aliceList).not.toContain(bob.userId);
     expect(aliceList).not.toContain(bob.email);

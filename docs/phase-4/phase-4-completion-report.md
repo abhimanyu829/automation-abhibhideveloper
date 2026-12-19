@@ -49,7 +49,7 @@ the fix is guarded by a test which was verified in both directions.
   offset past the end still reports the tenant's total (`RLS-189`). The only RLS scenarios
   without evidence (`RLS-187`/`188`) concern background jobs, which this phase does not have.
 - Gate E — Platform staff separation: holds.
-- Gate F — Operations and audit: holds, with the recovery path now *executed* rather than
+- Gate F — Operations and audit: holds, with the recovery path now _executed_ rather than
   described: `OPS-221`…`OPS-224` create disposable databases, apply the migrations, interrupt
   one and recover, detect a drifted checksum and clear it with the documented remedy, and take a
   real backup, restore it and drop it again. Doing so found two defects in the documented
@@ -81,21 +81,21 @@ configured
 
 Recent Phase 4 commits, newest first:
 
-| Commit | Subject | Changed |
-| --- | --- | --- |
-| see §3 | measure the load baseline and close OPS-228 from two sessions | 7 files, 629 insertions, 52 deletions |
-| `766bbc6` | prove unverified invitees cannot reach an invitation (INV-141) | 6 files, 87 insertions, 24 deletions |
-| `a1f86c9` | cover expired/revoked accept, workspace admin, token binding | 5 files, 229 insertions, 28 deletions |
-| `5050eee` | cover role-change and invitation audit trail (INV-145/150) | 5 files, 118 insertions, 24 deletions |
-| `7e4dc24` | cover concurrent acceptance, cross-tenant invite, return path | 5 files, 206 insertions, 28 deletions |
-| `de311eb` | add the generated test results document | 2 files, 694 insertions |
-| `af7d200` | admit the reviewed Phase 4 namespaces to the OpenAPI allowlist | 1 file, 11 insertions, 4 deletions |
-| `56e370d` | mount the tenancy and invitation route trees in production | 8 files, 2235 insertions, 1 deletion |
-| `6898acc` | green the integration suite at 241/241 | integration suite repaired |
-| `02bda9a` | type the member role state as the assignable union | web typecheck 29 → 0 |
-| `e510615` | allow the CSRF and tenant selector headers through CORS preflight | CORS relaxation, scoped |
-| `c8ef065` | stop collapsing 5xx error codes to SERVICE_UNAVAILABLE | error mapping |
-| `298e7b7` | two database posture defects found by asserting, not describing | RLS / role posture |
+| Commit    | Subject                                                           | Changed                               |
+| --------- | ----------------------------------------------------------------- | ------------------------------------- |
+| see §3    | measure the load baseline and close OPS-228 from two sessions     | 7 files, 629 insertions, 52 deletions |
+| `766bbc6` | prove unverified invitees cannot reach an invitation (INV-141)    | 6 files, 87 insertions, 24 deletions  |
+| `a1f86c9` | cover expired/revoked accept, workspace admin, token binding      | 5 files, 229 insertions, 28 deletions |
+| `5050eee` | cover role-change and invitation audit trail (INV-145/150)        | 5 files, 118 insertions, 24 deletions |
+| `7e4dc24` | cover concurrent acceptance, cross-tenant invite, return path     | 5 files, 206 insertions, 28 deletions |
+| `de311eb` | add the generated test results document                           | 2 files, 694 insertions               |
+| `af7d200` | admit the reviewed Phase 4 namespaces to the OpenAPI allowlist    | 1 file, 11 insertions, 4 deletions    |
+| `56e370d` | mount the tenancy and invitation route trees in production        | 8 files, 2235 insertions, 1 deletion  |
+| `6898acc` | green the integration suite at 241/241                            | integration suite repaired            |
+| `02bda9a` | type the member role state as the assignable union                | web typecheck 29 → 0                  |
+| `e510615` | allow the CSRF and tenant selector headers through CORS preflight | CORS relaxation, scoped               |
+| `c8ef065` | stop collapsing 5xx error codes to SERVICE_UNAVAILABLE            | error mapping                         |
+| `298e7b7` | two database posture defects found by asserting, not describing   | RLS / role posture                    |
 
 Changed areas across the phase: `apps/api/src/{auth,authorization,tenancy,invitations,audit,database,cache,mail,storage,common}`,
 `apps/api/migrations/0001…0006`, `apps/api/test/{unit,integration,helpers}`,
@@ -368,7 +368,7 @@ documented backup, because `pg_dump` ran as the schema owner and the owner is su
 policies like everyone else. The recovery scripts also could not carry a realistic archive
 through `spawnSync` input, and a superuser restore left the runtime grants un-issuable. All
 three are fixed in `infra/scripts/` and exercised end to end by `OPS-222` (`P4-KI-36`). The
-important part is what was *not* done: the policies were left alone. A backup path that needed
+important part is what was _not_ done: the policies were left alone. A backup path that needed
 `BYPASSRLS` or a relaxed policy to work would have re-opened the isolation this section is
 about.
 
@@ -379,7 +379,7 @@ were closed in the product rather than in the tests:
   MFA all had a distributed budget; invitation creation had none, so an administrator session
   — or anyone holding one — could have this tenant post invitation mail to arbitrary addresses
   without limit. `InvitationsService` now spends `RateLimiter.invitationBucket(tenantId,
-  actorUserId)` before it writes anything, with its own policy
+actorUserId)` before it writes anything, with its own policy
   (`INVITATION_RATE_LIMIT_ATTEMPTS`, default 30 per administrator per tenant per hour) because
   the credential budget of five is not the right bound for onboarding several colleagues. The
   refusal fails closed when Redis cannot answer, and `SEC-212` proves both halves: the limit
@@ -437,23 +437,23 @@ non-passing scenario are in `phase-4-test-results.md`, generated from the covera
 
 By category:
 
-| Category | Passing | Total |
-| --- | --- | --- |
-| Registration and identity (REG) | 15 | 15 |
-| Login and credential abuse (LOG) | 20 | 20 |
-| Session security (SES) | 15 | 15 |
-| Email verification (VER) | 10 | 10 |
-| Password reset and change (PWD) | 15 | 15 |
-| MFA and recovery (MFA) | 15 | 15 |
-| Tenant lifecycle and boundaries (TEN) | 20 | 20 |
-| Workspace lifecycle and boundaries (WSP) | 20 | 20 |
-| Invitations and memberships (INV) | 20 | 20 |
-| RBAC and authorization (RBAC) | 20 | 20 |
-| Tenant context and RLS (RLS) | 18 | 20 |
-| Audit and platform staff separation (AUD) | 10 | 10 |
-| Application and API security (SEC) | 20 | 20 |
-| Resilience, concurrency, migration (OPS) | 10 | 10 |
-| Activepieces boundary and licensing guard (APB) | 10 | 10 |
+| Category                                        | Passing | Total |
+| ----------------------------------------------- | ------- | ----- |
+| Registration and identity (REG)                 | 15      | 15    |
+| Login and credential abuse (LOG)                | 20      | 20    |
+| Session security (SES)                          | 15      | 15    |
+| Email verification (VER)                        | 10      | 10    |
+| Password reset and change (PWD)                 | 15      | 15    |
+| MFA and recovery (MFA)                          | 15      | 15    |
+| Tenant lifecycle and boundaries (TEN)           | 20      | 20    |
+| Workspace lifecycle and boundaries (WSP)        | 20      | 20    |
+| Invitations and memberships (INV)               | 20      | 20    |
+| RBAC and authorization (RBAC)                   | 20      | 20    |
+| Tenant context and RLS (RLS)                    | 18      | 20    |
+| Audit and platform staff separation (AUD)       | 10      | 10    |
+| Application and API security (SEC)              | 20      | 20    |
+| Resilience, concurrency, migration (OPS)        | 10      | 10    |
+| Activepieces boundary and licensing guard (APB) | 10      | 10    |
 
 The migration and recovery group was executed this round rather than described: `OPS-221`
 applies the whole set to a clean disposable database and asserts the RLS posture it creates,
@@ -493,7 +493,7 @@ measured rather than argued:
   already written down: context comes from the persisted job record, never from the payload.
   Owner: the phase that introduces background work.
 - **OPS-228 — now executed.** Previously recorded as satisfied by `INV-146`, which was the wrong
-  call: INV-146 races two requests through *one* session, which a per-session lock could
+  call: INV-146 races two requests through _one_ session, which a per-session lock could
   serialise on its own. `OPS-228` in `invitations-lifecycle.test.ts` now races the same token
   from **two independent sessions of one user**, then replays it from a third session after
   success, and asserts exactly one active membership plus the owner. The loser is refused with
@@ -502,8 +502,7 @@ measured rather than argued:
 Corrected test assumptions, preserved as the brief requires:
 
 - `TEN-093` originally asserted no tenant was committed on workspace-creation failure without
-  proving the request ever reached the workspace insert, so it would have passed against a
-  404. It was rewritten around an exclusive lock and a statement timeout and now proves the
+  proving the request ever reached the workspace insert, so it would have passed against a 404. It was rewritten around an exclusive lock and a statement timeout and now proves the
   transaction aborted at the intended step.
 - The Phase 4 route tree returned 404 in production while 241 tests passed, because the
   feature modules were reachable only via the test-only `extraModules` seam. Fixed at
@@ -525,7 +524,7 @@ Corrected test assumptions, preserved as the brief requires:
   real session — created on a healthy instance, shown to work there (200), then presented to the
   broken instance and refused. The same trap was avoided in `OPS-226`, where the first version
   assumed the outage would appear as a refusal at request time; the probe showed the API
-  refuses to *start* without Redis, so the case now asserts the startup refusal and the
+  refuses to _start_ without Redis, so the case now asserts the startup refusal and the
   dead-store contract separately.
 - The first `APB` draft compared normalised paths with `path.relative`, which yields
   backslashes on Windows, and matched the handover wording with a regex that the report's own
@@ -553,16 +552,16 @@ Environment: Node v24.22.0 on Windows 11 (win32), single developer host; Postgre
 18.7-alpine3.25 container, Redis 8.12.2 container, API in-process via `supertest` (no
 reverse proxy, no TLS), one API instance, `NODE_ENV=test`.
 
-| Operation | n | p50 (ms) | p95 (ms) | p99 (ms) | max (ms) |
-|---|---|---|---|---|---|
-| register (serial) | 100 | 85 | 98 | 222 | 222 |
-| email verification confirm | 100 | 56 | 88 | 108 | 108 |
-| login (concurrent, real credential verification) | 100 | 273 | 378 | 443 | 443 |
-| session validation (`GET /auth/me`) | 100 | 106 | 130 | 145 | 145 |
-| tenant list (`GET /tenants`) | 100 | 95 | 116 | 127 | 127 |
-| workspace list (as tenant owner) | 100 | 133 | 202 | 230 | 230 |
-| member list, `limit=25` (as tenant owner) | 100 | 157 | 315 | 342 | 342 |
-| cross-tenant workspace list attempt | 100 | 88 | 123 | 127 | 127 |
+| Operation                                        | n   | p50 (ms) | p95 (ms) | p99 (ms) | max (ms) |
+| ------------------------------------------------ | --- | -------- | -------- | -------- | -------- |
+| register (serial)                                | 100 | 85       | 98       | 222      | 222      |
+| email verification confirm                       | 100 | 56       | 88       | 108      | 108      |
+| login (concurrent, real credential verification) | 100 | 273      | 378      | 443      | 443      |
+| session validation (`GET /auth/me`)              | 100 | 106      | 130      | 145      | 145      |
+| tenant list (`GET /tenants`)                     | 100 | 95       | 116      | 127      | 127      |
+| workspace list (as tenant owner)                 | 100 | 133      | 202      | 230      | 230      |
+| member list, `limit=25` (as tenant owner)        | 100 | 157      | 315      | 342      | 342      |
+| cross-tenant workspace list attempt              | 100 | 88       | 123      | 127      | 127      |
 
 - **Errors: 0.** Every request reached its expected outcome; the 100 cross-tenant attempts
   were each refused with `MEMBERSHIP_REQUIRED` (403) and no refusal body contained the other
@@ -646,7 +645,7 @@ To continue:
    documented image (minutes on a cold layer cache), and `dependency-audit.test.ts` needs registry
    access. The
    Activepieces regression suite is `pnpm --silent vitest run --config
-   tests/vitest.activepieces.config.ts` from the repository root: 174 over 14 files, about 20
+tests/vitest.activepieces.config.ts` from the repository root: 174 over 14 files, about 20
    minutes, and it needs the `activepieces` compose project healthy.
 3. Gate C is closed: INV-149 now runs against a second application instance with
    `MAIL_DRIVER=disabled` (`test/integration/mail-outage.test.ts`). The one fixture step that
@@ -669,7 +668,7 @@ To continue:
    `node scripts/report/phase4-test-results.mjs`, and only then reassess the gates. The load
    baseline is a separate measurement and is re-run on its own:
    `cd apps/api && pnpm --silent vitest run --config vitest.integration.config.ts
-   test/integration/load-baseline.test.ts` (about 42 s, 100 users / 10 tenants, writes
+test/integration/load-baseline.test.ts` (about 42 s, 100 users / 10 tenants, writes
    `artifacts/phase4-load-baseline.json`).
 
 Do not declare Phase 4 complete until every gate in the brief has objective evidence. A

@@ -949,69 +949,73 @@ describe('login', () => {
     await signIn(fresh, email);
   });
 
-  it('LOG-031 an unknown address and a wrong password answer alike and take alike', { timeout: 60_000 }, async () => {
-    const client = harness.client();
-    const email = await registerVerified(client, 'log031');
-    const wrong = 'a wrong but long passphrase';
+  it(
+    'LOG-031 an unknown address and a wrong password answer alike and take alike',
+    { timeout: 60_000 },
+    async () => {
+      const client = harness.client();
+      const email = await registerVerified(client, 'log031');
+      const wrong = 'a wrong but long passphrase';
 
-    // One warm-up per path: the dummy verify hashes its fixed string on first use, and that
-    // one-off cost must not be counted as a difference between the two answers.
-    await client.post('/login', { email, password: wrong });
-    await client.post('/login', { email: harness.email('log031-warm'), password: wrong });
+      // One warm-up per path: the dummy verify hashes its fixed string on first use, and that
+      // one-off cost must not be counted as a difference between the two answers.
+      await client.post('/login', { email, password: wrong });
+      await client.post('/login', { email: harness.email('log031-warm'), password: wrong });
 
-    const median = (values: number[]): number => {
-      const sorted = [...values].sort((left, right) => left - right);
-      const middle = Math.floor(sorted.length / 2);
-      return sorted[middle] ?? 0;
-    };
+      const median = (values: number[]): number => {
+        const sorted = [...values].sort((left, right) => left - right);
+        const middle = Math.floor(sorted.length / 2);
+        return sorted[middle] ?? 0;
+      };
 
-    const knownTimings: number[] = [];
-    const unknownTimings: number[] = [];
-    const shapes: string[] = [];
-    const statuses: number[] = [];
+      const knownTimings: number[] = [];
+      const unknownTimings: number[] = [];
+      const shapes: string[] = [];
+      const statuses: number[] = [];
 
-    // Eight measurements each, with a distinct unknown address per attempt so neither side
-    // runs into its own rate-limit bucket while being measured.
-    for (let attempt = 0; attempt < 8; attempt += 1) {
-      const knownStarted = performance.now();
-      const known = await client.post('/login', { email, password: wrong });
-      knownTimings.push(performance.now() - knownStarted);
-      statuses.push(known.status);
-      shapes.push(envelopeShape(known.body));
+      // Eight measurements each, with a distinct unknown address per attempt so neither side
+      // runs into its own rate-limit bucket while being measured.
+      for (let attempt = 0; attempt < 8; attempt += 1) {
+        const knownStarted = performance.now();
+        const known = await client.post('/login', { email, password: wrong });
+        knownTimings.push(performance.now() - knownStarted);
+        statuses.push(known.status);
+        shapes.push(envelopeShape(known.body));
 
-      const unknownStarted = performance.now();
-      const unknown = await client.post('/login', {
-        email: harness.email(`log031-unknown-${attempt}`),
-        password: wrong,
-      });
-      unknownTimings.push(performance.now() - unknownStarted);
-      statuses.push(unknown.status);
-      shapes.push(envelopeShape(unknown.body));
-    }
+        const unknownStarted = performance.now();
+        const unknown = await client.post('/login', {
+          email: harness.email(`log031-unknown-${attempt}`),
+          password: wrong,
+        });
+        unknownTimings.push(performance.now() - unknownStarted);
+        statuses.push(unknown.status);
+        shapes.push(envelopeShape(unknown.body));
+      }
 
-    // Identical status, code and message for every pair: nothing distinguishes the two.
-    expect(new Set(statuses)).toEqual(new Set([401]));
-    expect(new Set(shapes).size).toBe(1);
-    expect(knownTimings).toHaveLength(8);
-    expect(unknownTimings).toHaveLength(8);
+      // Identical status, code and message for every pair: nothing distinguishes the two.
+      expect(new Set(statuses)).toEqual(new Set([401]));
+      expect(new Set(shapes).size).toBe(1);
+      expect(knownTimings).toHaveLength(8);
+      expect(unknownTimings).toHaveLength(8);
 
-    // The dummy verification exists so the two paths cost the same order of magnitude.
-    // Measured on the reference host, eight samples per path, medians:
-    //   wrong password for an existing address  ~217 ms  (samples 184–261 ms)
-    //   same password for an unknown address    ~205 ms  (samples 165–245 ms)
-    // — a ratio of about 1.06, with the argon2id verification dominating both. The bound is
-    // deliberately generous ("same band", not a pinned ratio): a tight ratio would fail on a
-    // loaded machine. It still catches the defect it is for, because skipping the dummy
-    // verify removes ~200 ms from one side and no plausible scheduling noise hides that.
-    const knownMedian = median(knownTimings);
-    const unknownMedian = median(unknownTimings);
-    const ratio =
-      Math.max(knownMedian, unknownMedian) / Math.max(1, Math.min(knownMedian, unknownMedian));
-    expect(
-      ratio,
-      `unknown-address median ${unknownMedian.toFixed(1)} ms vs wrong-password median ${knownMedian.toFixed(1)} ms`,
-    ).toBeLessThan(3);
-  });
+      // The dummy verification exists so the two paths cost the same order of magnitude.
+      // Measured on the reference host, eight samples per path, medians:
+      //   wrong password for an existing address  ~217 ms  (samples 184–261 ms)
+      //   same password for an unknown address    ~205 ms  (samples 165–245 ms)
+      // — a ratio of about 1.06, with the argon2id verification dominating both. The bound is
+      // deliberately generous ("same band", not a pinned ratio): a tight ratio would fail on a
+      // loaded machine. It still catches the defect it is for, because skipping the dummy
+      // verify removes ~200 ms from one side and no plausible scheduling noise hides that.
+      const knownMedian = median(knownTimings);
+      const unknownMedian = median(unknownTimings);
+      const ratio =
+        Math.max(knownMedian, unknownMedian) / Math.max(1, Math.min(knownMedian, unknownMedian));
+      expect(
+        ratio,
+        `unknown-address median ${unknownMedian.toFixed(1)} ms vs wrong-password median ${knownMedian.toFixed(1)} ms`,
+      ).toBeLessThan(3);
+    },
+  );
 
   it('LOG-032 an active account with a suspended membership can sign in but cannot use the tenant', async () => {
     const client = harness.client();

@@ -69,19 +69,20 @@ the stack is down, not that a test is broken — Docker Desktop is a per-user in
 `saas-postgres` and `saas-redis` healthy before any integration run is trusted.
 
 **Owner:** platform test infrastructure.
+
 ## P4-KI-36 — forced row-level security broke the documented backup and restore path
 
 **Found by:** writing `OPS-222`, which restores a real backup into a throwaway database. The
 backup failed with `42501 query would be affected by row-level security policy`.
 
 **Cause:** Phase 4's `0004` migration puts `FORCE ROW LEVEL SECURITY` on every tenant-owned
-table, and `infra/scripts/backup-db.mjs` dumped as `saas_migrator` — the *owner*, to whom
+table, and `infra/scripts/backup-db.mjs` dumped as `saas_migrator` — the _owner_, to whom
 `FORCE` applies like anybody else. The owner therefore read zero tenant rows and `pg_dump`
 refused rather than produce a silently partial backup. `restore-db.mjs` had the mirror problem:
 its `pg_restore` ran as the migrator, which cannot insert rows into tables whose policies demand
 a tenant context the restore does not have.
 
-**Fix, and why not the other fix:** both scripts now use a *recovery* role — `BACKUP_ROLE`
+**Fix, and why not the other fix:** both scripts now use a _recovery_ role — `BACKUP_ROLE`
 (falling back to `RESTORE_ADMIN_ROLE`, then `POSTGRES_USER`) for the dump, and the same
 administrative role for the re-applied grants and ownership. The alternative was to relax the
 policies or grant `BYPASSRLS` to the owner, which would trade the isolation the product depends
@@ -104,7 +105,7 @@ and `infra/scripts/*.mjs` were each exercised manually during the fix.
 
 **Owner:** platform operations.
 
-## P4-KI-37 — the documented API image does not build under the *default* builder
+## P4-KI-37 — the documented API image does not build under the _default_ builder
 
 **Found by:** attempting `OPS-230`'s container rebuild,
 `docker build -f infra/docker/api.Dockerfile -t saas-api:ops230 .`.
@@ -115,7 +116,7 @@ and `infra/scripts/*.mjs` were each exercised manually during the fix.
    `src/auth/cookies.ts(1,49): error TS2307: Cannot find module 'cookie'`. `cookie@2.0.2`
    publishes only an `exports` map, and the workspace resolves it under
    `moduleResolution: node`, which reads `main`/`types` instead. It happens to resolve on this
-   host and did not inside the image, so the *documented build* was not reproducible. Fixed with
+   host and did not inside the image, so the _documented build_ was not reproducible. Fixed with
    an explicit `paths` mapping in `apps/api/tsconfig.json` to the package's `dist/index.d.ts`,
    which resolves identically in both places.
 2. **Environmental, unresolved:** with the compile fixed, BuildKit fails to commit a layer:
@@ -141,6 +142,7 @@ Adding a second test that repeats those assertions under a second ID would be pa
 `OPS-228` is recorded as satisfied by the `INV-146` evidence rather than as a separate pass.
 
 **Owner:** test owner.
+
 ## P4-KI-37 (corrected) — `OPS-230` was reachable; the default BuildKit instance was not
 
 **The earlier finding stands only for the default builder.** `docker build` with the standard
@@ -184,6 +186,7 @@ is `smtp` — `SEC-215`/`SEC-216` and the mail blocker in this report are the sa
 again from a container.
 
 **Owner:** platform operations.
+
 ## Correction to earlier entries — tenancy code and evidence (round 45)
 
 Two rows in the register above were accurate when they were written and are no longer true of
@@ -216,18 +219,19 @@ owner-held external blockers (no git remote for the CI workflow, no mail provide
 no staging domain/DNS/TLS, no alert destination).
 
 **Owner:** documentation owner.
+
 ## P4-KI-40 — local development secrets printed into an operator transcript
 
-| Field | Value |
-| --- | --- |
-| Area | Security / tooling |
-| Finding | During the Phase 5 Stage 0 preflight, a command that inspected the Activepieces container environment was written with a masking filter that silently did not apply. It printed the values of `AP_JWT_SECRET`, `AP_ENCRYPTION_KEY`, `AP_POSTGRES_PASSWORD`, `AP_REDIS_PASSWORD`, `AP_S3_ACCESS_KEY_ID` and `AP_S3_SECRET_ACCESS_KEY` into the operator transcript. |
-| Impact | Those are the local development stack's credentials, bound to `127.0.0.1` and unreachable from any network, so no remote exposure occurred. They are nonetheless compromised as operator-visible data: anything that reads an operator transcript can read them. |
-| Corrective control | `scripts/security/env-audit.mjs` — reads container environments and prints only `NAME`, a classification (`secret`/`config`/`flag`), `present`/`empty` and the value **length**. No audit question needs a value, so the tool has no path that could print one. All future environment inspection uses it. |
-| Remediation (owner) | Rotate `AP_JWT_SECRET`, `AP_ENCRYPTION_KEY`, the `ap_app` database password, the Redis password and the S3 keys before this stack is used for anything but local development, and before any backup of it is trusted. Rotating `AP_ENCRYPTION_KEY` invalidates stored connection credentials and requires re-entering them — a deliberate, reviewed operation. |
-| Status | open |
-| Blocking | No for the Phase 5 controlled track; yes before any non-development use of this stack. |
-| Evidence | Phase 5 preflight §7; `scripts/security/env-audit.mjs` |
+| Field               | Value                                                                                                                                                                                                                                                                                                                                                              |
+| ------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Area                | Security / tooling                                                                                                                                                                                                                                                                                                                                                 |
+| Finding             | During the Phase 5 Stage 0 preflight, a command that inspected the Activepieces container environment was written with a masking filter that silently did not apply. It printed the values of `AP_JWT_SECRET`, `AP_ENCRYPTION_KEY`, `AP_POSTGRES_PASSWORD`, `AP_REDIS_PASSWORD`, `AP_S3_ACCESS_KEY_ID` and `AP_S3_SECRET_ACCESS_KEY` into the operator transcript. |
+| Impact              | Those are the local development stack's credentials, bound to `127.0.0.1` and unreachable from any network, so no remote exposure occurred. They are nonetheless compromised as operator-visible data: anything that reads an operator transcript can read them.                                                                                                   |
+| Corrective control  | `scripts/security/env-audit.mjs` — reads container environments and prints only `NAME`, a classification (`secret`/`config`/`flag`), `present`/`empty` and the value **length**. No audit question needs a value, so the tool has no path that could print one. All future environment inspection uses it.                                                         |
+| Remediation (owner) | Rotate `AP_JWT_SECRET`, `AP_ENCRYPTION_KEY`, the `ap_app` database password, the Redis password and the S3 keys before this stack is used for anything but local development, and before any backup of it is trusted. Rotating `AP_ENCRYPTION_KEY` invalidates stored connection credentials and requires re-entering them — a deliberate, reviewed operation.     |
+| Status              | open                                                                                                                                                                                                                                                                                                                                                               |
+| Blocking            | No for the Phase 5 controlled track; yes before any non-development use of this stack.                                                                                                                                                                                                                                                                             |
+| Evidence            | Phase 5 preflight §7; `scripts/security/env-audit.mjs`                                                                                                                                                                                                                                                                                                             |
 
 **Note on discipline.** The repository rule is that credentials are never printed, and a command
 that prints them is a defect in the command, not an acceptable accident. The filter failed

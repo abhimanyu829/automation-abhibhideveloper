@@ -83,6 +83,8 @@ const SEEDED_ROLE_GRANTS: Readonly<Record<string, readonly string[]>> = {
     'account.sessions.read',
     'account.sessions.revoke',
     'tenant.audit.read',
+    'tenant.billing.manage',
+    'tenant.billing.read',
     'tenant.close',
     'tenant.members.invite',
     'tenant.members.read',
@@ -100,6 +102,8 @@ const SEEDED_ROLE_GRANTS: Readonly<Record<string, readonly string[]>> = {
     'account.sessions.read',
     'account.sessions.revoke',
     'tenant.audit.read',
+    'tenant.billing.manage',
+    'tenant.billing.read',
     'tenant.members.invite',
     'tenant.members.read',
     'tenant.members.remove',
@@ -167,6 +171,11 @@ const SEEDED_ROLE_GRANTS: Readonly<Record<string, readonly string[]>> = {
     'platform.ai.models.manage',
     'platform.ai.policies.manage',
     'platform.ai.usage.read',
+    'platform.billing.plans.read',
+    'platform.billing.plans.manage',
+    'platform.billing.plans.publish',
+    'platform.billing.subscriptions.read',
+    'platform.billing.subscriptions.manage',
   ],
   platform_support_readonly: [
     'account.security.manage',
@@ -176,6 +185,8 @@ const SEEDED_ROLE_GRANTS: Readonly<Record<string, readonly string[]>> = {
     'platform.tenants.read',
     'platform.templates.read',
     'platform.ai.usage.read',
+    'platform.billing.plans.read',
+    'platform.billing.subscriptions.read',
   ],
   platform_operations: [
     'account.security.manage',
@@ -184,6 +195,7 @@ const SEEDED_ROLE_GRANTS: Readonly<Record<string, readonly string[]>> = {
     'platform.operations.read',
     'platform.templates.read',
     'platform.ai.usage.read',
+    'platform.billing.subscriptions.read',
   ],
 };
 
@@ -231,6 +243,13 @@ const SEEDED_PERMISSIONS: readonly string[] = [
   'platform.ai.models.manage',
   'platform.ai.policies.manage',
   'platform.ai.usage.read',
+  'tenant.billing.read',
+  'tenant.billing.manage',
+  'platform.billing.plans.read',
+  'platform.billing.plans.manage',
+  'platform.billing.plans.publish',
+  'platform.billing.subscriptions.read',
+  'platform.billing.subscriptions.manage',
 ];
 
 function sorted(values: Iterable<string>): string[] {

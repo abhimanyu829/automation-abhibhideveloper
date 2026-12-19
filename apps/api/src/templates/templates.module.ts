@@ -8,7 +8,10 @@ import {
   ACTIVEPIECES_CONFIG,
   ACTIVEPIECES_LICENCE_CONFIRMED,
 } from '../integrations/activepieces/activepieces.tokens';
-import { ActivepiecesCapabilitySource, TEMPLATE_CAPABILITY_SOURCE } from './template-capability-source';
+import {
+  ActivepiecesCapabilitySource,
+  TEMPLATE_CAPABILITY_SOURCE,
+} from './template-capability-source';
 import { TemplateAdminController } from './template-admin.controller';
 import { TemplateDeploymentService } from './template-deployment.service';
 import { TemplateMarketplaceController } from './template-marketplace.controller';

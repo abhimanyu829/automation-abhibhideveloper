@@ -81,8 +81,7 @@ export async function withReadRetries<T>(
       return await operation();
     } catch (error) {
       lastError = error;
-      const retryable =
-        error instanceof ActivepiecesError && isRetryable(error.code);
+      const retryable = error instanceof ActivepiecesError && isRetryable(error.code);
       const attemptsLeft = attempt < policy.maxAttempts;
       if (!retryable || !attemptsLeft) throw error;
 

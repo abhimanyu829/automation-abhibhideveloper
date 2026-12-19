@@ -123,7 +123,10 @@ export class AutomationIdentityService {
   }
 
   /** Lists the identities of one workspace. Never crosses a tenant boundary: RLS decides. */
-  async listIdentities(scope: RequestScope, workspaceId: string): Promise<readonly ExternalIdentity[]> {
+  async listIdentities(
+    scope: RequestScope,
+    workspaceId: string,
+  ): Promise<readonly ExternalIdentity[]> {
     return await this.inScope(scope, async (client) => {
       const rows = await client.query(
         `select id, tenant_id, workspace_id, user_id, external_user_id, state, created_at, updated_at

@@ -6,21 +6,21 @@ its `@saas/contracts` schema before it leaves the server.
 
 ## Permissions
 
-| Operation | Permission | Also requires |
-| --- | --- | --- |
-| Read the admin catalogue, versions | `platform.templates.read` | platform staff membership + `mfa` session |
-| Create/patch drafts, upload versions, submit for review | `platform.templates.draft.manage` | same |
-| Publish, unpublish, archive | `platform.templates.publish` | same |
-| Read the marketplace | authenticated session (any user) | — |
-| Deployment preflight | authenticated session (any user) | — |
+| Operation                                               | Permission                        | Also requires                             |
+| ------------------------------------------------------- | --------------------------------- | ----------------------------------------- |
+| Read the admin catalogue, versions                      | `platform.templates.read`         | platform staff membership + `mfa` session |
+| Create/patch drafts, upload versions, submit for review | `platform.templates.draft.manage` | same                                      |
+| Publish, unpublish, archive                             | `platform.templates.publish`      | same                                      |
+| Read the marketplace                                    | authenticated session (any user)  | —                                         |
+| Deployment preflight                                    | authenticated session (any user)  | —                                         |
 
 Grants seeded by migration `0010_automation_templates.sql`:
 
-| Role | Grants |
-| --- | --- |
-| `platform_super_admin` | read, draft.manage, publish |
-| `platform_support_readonly` | read |
-| `platform_operations` | read |
+| Role                        | Grants                      |
+| --------------------------- | --------------------------- |
+| `platform_super_admin`      | read, draft.manage, publish |
+| `platform_support_readonly` | read                        |
+| `platform_operations`       | read                        |
 
 `@PlatformStaff()` is the first consumer of that decorator; it requires an active platform staff
 membership **and** `auth.authLevel === 'mfa'` (ADR-015 §5). A session that stopped at the second-factor
@@ -46,24 +46,24 @@ challenge answers `403 MFA_REQUIRED`, verified in `TPL-02`.
 - `unpublish` returns the template to `in_review` and keeps `published_version_id`, so what was
   published is still recorded.
 - `archive` is terminal. Publishing or uploading to an archived template answers `409
-  INVALID_STATUS_TRANSITION`.
+INVALID_STATUS_TRANSITION`.
 - Metadata (`PATCH`) is editable only in `draft` and `in_review`; changing a published listing's
   metadata would silently alter what customers already see.
 
 ## Admin endpoints
 
-| Method | Path | Body | Returns |
-| --- | --- | --- | --- |
-| `POST` | `/admin/templates` | `createTemplateRequest` | `201 adminTemplateDetail` |
-| `GET` | `/admin/templates` | — (`status`, `query`, `page`, `pageSize`) | `adminTemplateListResponse` |
-| `GET` | `/admin/templates/:templateId` | — | `adminTemplateDetail` |
-| `PATCH` | `/admin/templates/:templateId` | `updateTemplateRequest` | `adminTemplateDetail` |
-| `GET` | `/admin/templates/:templateId/versions` | — | `adminTemplateVersionListResponse` |
-| `POST` | `/admin/templates/:templateId/versions` | raw ZIP body (`application/zip`) | `201 templatePackageUploadResponse` |
-| `POST` | `/admin/templates/:templateId/submit` | — | `adminTemplateDetail` |
-| `POST` | `/admin/templates/:templateId/publish` | `{ versionId }` | `adminTemplateDetail` |
-| `POST` | `/admin/templates/:templateId/unpublish` | — | `adminTemplateDetail` |
-| `POST` | `/admin/templates/:templateId/archive` | — | `adminTemplateDetail` |
+| Method  | Path                                     | Body                                      | Returns                             |
+| ------- | ---------------------------------------- | ----------------------------------------- | ----------------------------------- |
+| `POST`  | `/admin/templates`                       | `createTemplateRequest`                   | `201 adminTemplateDetail`           |
+| `GET`   | `/admin/templates`                       | — (`status`, `query`, `page`, `pageSize`) | `adminTemplateListResponse`         |
+| `GET`   | `/admin/templates/:templateId`           | —                                         | `adminTemplateDetail`               |
+| `PATCH` | `/admin/templates/:templateId`           | `updateTemplateRequest`                   | `adminTemplateDetail`               |
+| `GET`   | `/admin/templates/:templateId/versions`  | —                                         | `adminTemplateVersionListResponse`  |
+| `POST`  | `/admin/templates/:templateId/versions`  | raw ZIP body (`application/zip`)          | `201 templatePackageUploadResponse` |
+| `POST`  | `/admin/templates/:templateId/submit`    | —                                         | `adminTemplateDetail`               |
+| `POST`  | `/admin/templates/:templateId/publish`   | `{ versionId }`                           | `adminTemplateDetail`               |
+| `POST`  | `/admin/templates/:templateId/unpublish` | —                                         | `adminTemplateDetail`               |
+| `POST`  | `/admin/templates/:templateId/archive`   | —                                         | `adminTemplateDetail`               |
 
 The upload route is the only non-JSON body in the API. `bootstrap.ts` mounts
 `express.raw({ type: ['application/zip', 'application/octet-stream'], limit: config.templates.maxPackageBytes })`
@@ -75,13 +75,13 @@ keyed by the acting staff member and the client IP, on top of the per-operation 
 
 ## Customer endpoints
 
-| Method | Path | Returns |
-| --- | --- | --- |
-| `GET` | `/templates` | `marketplaceTemplateListResponse` — published only |
-| `GET` | `/templates/deployment-preflight` | `templateDeploymentPreflightResponse` |
-| `GET` | `/templates/:slug` | `marketplaceTemplateDetail` (includes `deployment`) |
-| `GET` | `/templates/:slug/versions/:version` | `marketplaceTemplateVersion` |
-| `POST` | `/templates/:slug/deployment-preflight` | `templateDeploymentPreflightResponse` |
+| Method | Path                                    | Returns                                             |
+| ------ | --------------------------------------- | --------------------------------------------------- |
+| `GET`  | `/templates`                            | `marketplaceTemplateListResponse` — published only  |
+| `GET`  | `/templates/deployment-preflight`       | `templateDeploymentPreflightResponse`               |
+| `GET`  | `/templates/:slug`                      | `marketplaceTemplateDetail` (includes `deployment`) |
+| `GET`  | `/templates/:slug/versions/:version`    | `marketplaceTemplateVersion`                        |
+| `POST` | `/templates/:slug/deployment-preflight` | `templateDeploymentPreflightResponse`               |
 
 `GET /templates` supports `query` (name, summary, tags — `ILIKE` with escaped wildcards), `category`,
 `tag`, `sort` (`newest` | `name`), `page`, `pageSize` (≤50). `total` is the filtered count, not the page
@@ -95,17 +95,17 @@ one place a storage key could leak. The honest customer artefact is the deployme
 
 ## Error codes (this phase)
 
-| Code | Status | When |
-| --- | --- | --- |
-| `TEMPLATE_NOT_FOUND` | 404 | Unknown slug (customer), or staff read of an unknown id. Customer lookups also answer this for drafts and archived templates, so the refusal is not an existence oracle. |
-| `TEMPLATE_NOT_PUBLISHED` | 404 | A staff-visible template has no published version (version read during `in_review`). |
-| `TEMPLATE_VERSION_NOT_FOUND` | 404 | Unknown or not-currently-published version. |
-| `TEMPLATE_PACKAGE_INVALID` | 400 | Validator found errors. `details.findings[]` carries `{ code, severity, path, message }`. |
-| `TEMPLATE_PACKAGE_TOO_LARGE` | 413 | Body or an entry exceeds the configured limit. |
-| `TEMPLATE_VERSION_IMMUTABLE` | 409 | Re-uploading an existing `(template, version)` pair. |
-| `TEMPLATE_DEPLOYMENT_UNAVAILABLE` | 200 (in the preflight body) | The capability registry reports a blocked link. |
-| `INVALID_STATUS_TRANSITION` | 409 | Publish/upload/patch in a status that forbids it. |
-| `CONFLICT` (`reason: slug_taken`) | 409 | Duplicate slug. |
+| Code                              | Status                      | When                                                                                                                                                                     |
+| --------------------------------- | --------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `TEMPLATE_NOT_FOUND`              | 404                         | Unknown slug (customer), or staff read of an unknown id. Customer lookups also answer this for drafts and archived templates, so the refusal is not an existence oracle. |
+| `TEMPLATE_NOT_PUBLISHED`          | 404                         | A staff-visible template has no published version (version read during `in_review`).                                                                                     |
+| `TEMPLATE_VERSION_NOT_FOUND`      | 404                         | Unknown or not-currently-published version.                                                                                                                              |
+| `TEMPLATE_PACKAGE_INVALID`        | 400                         | Validator found errors. `details.findings[]` carries `{ code, severity, path, message }`.                                                                                |
+| `TEMPLATE_PACKAGE_TOO_LARGE`      | 413                         | Body or an entry exceeds the configured limit.                                                                                                                           |
+| `TEMPLATE_VERSION_IMMUTABLE`      | 409                         | Re-uploading an existing `(template, version)` pair.                                                                                                                     |
+| `TEMPLATE_DEPLOYMENT_UNAVAILABLE` | 200 (in the preflight body) | The capability registry reports a blocked link.                                                                                                                          |
+| `INVALID_STATUS_TRANSITION`       | 409                         | Publish/upload/patch in a status that forbids it.                                                                                                                        |
+| `CONFLICT` (`reason: slug_taken`) | 409                         | Duplicate slug.                                                                                                                                                          |
 
 `TEMPLATE_PERMISSION_DENIED` was deliberately **not** introduced: denials stay `FORBIDDEN` /
 `MFA_REQUIRED`, which is what every other guarded route answers, and a template-specific denial code
@@ -116,12 +116,12 @@ would be a second vocabulary for the same decision.
 `TemplateDeploymentService.evaluate(capabilities)` maps the Phase 5 registry to four customer-visible
 blockers:
 
-| Blocker | Source capability | Condition |
-| --- | --- | --- |
-| `LICENCE` | `project_provisioning` | state is `LICENSE_GATED` |
-| `PROJECT_PROVISIONING` | `project_provisioning` | state ≠ `AVAILABLE` |
-| `WORKFLOW_IMPORT` | `flow_authoring` | state ≠ `AVAILABLE` |
-| `ACTIVATION_INGRESS` | `activation` | state ≠ `AVAILABLE` |
+| Blocker                | Source capability      | Condition                |
+| ---------------------- | ---------------------- | ------------------------ |
+| `LICENCE`              | `project_provisioning` | state is `LICENSE_GATED` |
+| `PROJECT_PROVISIONING` | `project_provisioning` | state ≠ `AVAILABLE`      |
+| `WORKFLOW_IMPORT`      | `flow_authoring`       | state ≠ `AVAILABLE`      |
+| `ACTIVATION_INGRESS`   | `activation`           | state ≠ `AVAILABLE`      |
 
 `ready` is true only when none are blocked; an entry missing from the registry counts as blocked (a
 registry that cannot answer is not a yes). **In this build all four are blocked**, so the answer is

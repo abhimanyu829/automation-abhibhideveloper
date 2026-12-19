@@ -5,40 +5,40 @@ them is a temporary annoyance that a later commit will quietly fix.
 
 ## 1. Licence-gated (owner: product + commercial)
 
-| Limitation | Consequence | Unblock |
-| --- | --- | --- |
-| No Activepieces licence | `embed_session`, `embedded_builder`, `flows_list`, `flow_metadata`, `flow_authoring`, `run_history`, `connections`, `project_provisioning` are all `LICENSE_GATED` | purchase a licence **and** obtain written confirmation that embedding in a commercial multi-tenant SaaS is permitted |
-| No written commercial confirmation | even with a licence, opening the gate would be an unauthorised act | vendor agreement on file, with a reference and date |
-| No project provisioning | `external_project_ref` is null by constraint; `PROJECT_NOT_PROVIDED` is the normal answer | a licence plus a reviewed migration and adapter operation |
-| No real token exchange | a token has never been presented to the vendor; `P5-084`/`P5-090` are BLOCKED | licence + provisioned project |
-| No real iframe | the builder has never rendered here; `Gate E` is BLOCKED | licence + public embed origin with TLS |
+| Limitation                         | Consequence                                                                                                                                                        | Unblock                                                                                                              |
+| ---------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------- |
+| No Activepieces licence            | `embed_session`, `embedded_builder`, `flows_list`, `flow_metadata`, `flow_authoring`, `run_history`, `connections`, `project_provisioning` are all `LICENSE_GATED` | purchase a licence **and** obtain written confirmation that embedding in a commercial multi-tenant SaaS is permitted |
+| No written commercial confirmation | even with a licence, opening the gate would be an unauthorised act                                                                                                 | vendor agreement on file, with a reference and date                                                                  |
+| No project provisioning            | `external_project_ref` is null by constraint; `PROJECT_NOT_PROVIDED` is the normal answer                                                                          | a licence plus a reviewed migration and adapter operation                                                            |
+| No real token exchange             | a token has never been presented to the vendor; `P5-084`/`P5-090` are BLOCKED                                                                                      | licence + provisioned project                                                                                        |
+| No real iframe                     | the builder has never rendered here; `Gate E` is BLOCKED                                                                                                           | licence + public embed origin with TLS                                                                               |
 
 ## 2. Phase 3 dependency (owner: Phase 3)
 
-| Limitation | Consequence | Unblock |
-| --- | --- | --- |
-| No public HTTPS origin / TLS | webhook- and schedule-triggered flows cannot be verified | Phase 3 Gate E |
-| Activation closed | `activation`, `webhook_triggers`, `scheduled_triggers`, `production_execution` are not `AVAILABLE`; `POST …/activate` answers `409 PHASE3_INGRESS_NOT_READY` | Phase 3 Gate E, then a licence |
-| No observed webhook/schedule run | no evidence exists, and none is claimed | Phase 3 acceptance |
+| Limitation                       | Consequence                                                                                                                                                  | Unblock                        |
+| -------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------ |
+| No public HTTPS origin / TLS     | webhook- and schedule-triggered flows cannot be verified                                                                                                     | Phase 3 Gate E                 |
+| Activation closed                | `activation`, `webhook_triggers`, `scheduled_triggers`, `production_execution` are not `AVAILABLE`; `POST …/activate` answers `409 PHASE3_INGRESS_NOT_READY` | Phase 3 Gate E, then a licence |
+| No observed webhook/schedule run | no evidence exists, and none is claimed                                                                                                                      | Phase 3 acceptance             |
 
 ## 3. Functionally absent in this stage (owner: later Phase 5 work, when unblocked)
 
-| Limitation | Why it is absent |
-| --- | --- |
-| No project-API client | there is no project API key and no endpoint this edition serves; a client would be a typechecked lie |
-| No flow creation or deletion routes | vendor writes that cannot work; a route that only refuses is a promise with an HTTP verb |
-| No connection OAuth flow | no OAuth handler exists; `P5-157`–`P5-163` are BLOCKED rather than faked |
-| No reconciliation job | no vendor-side project exists to reconcile against; inventing a job would also be an invented scheduler (forbidden, and it would falsely "close" `RLS-187`/`RLS-188`) |
-| No diagnostics endpoint | `P5-204` is satisfied by absence: there is no route for an unauthorised caller to reach. A future platform route must use platform-staff authorization |
+| Limitation                          | Why it is absent                                                                                                                                                      |
+| ----------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| No project-API client               | there is no project API key and no endpoint this edition serves; a client would be a typechecked lie                                                                  |
+| No flow creation or deletion routes | vendor writes that cannot work; a route that only refuses is a promise with an HTTP verb                                                                              |
+| No connection OAuth flow            | no OAuth handler exists; `P5-157`–`P5-163` are BLOCKED rather than faked                                                                                              |
+| No reconciliation job               | no vendor-side project exists to reconcile against; inventing a job would also be an invented scheduler (forbidden, and it would falsely "close" `RLS-187`/`RLS-188`) |
+| No diagnostics endpoint             | `P5-204` is satisfied by absence: there is no route for an unauthorised caller to reach. A future platform route must use platform-staff authorization                |
 
 ## 4. Infrastructure (owner: owner / operator)
 
-| Limitation | Consequence |
-| --- | --- |
-| No Git remote | remote CI cannot run; all evidence in this phase is produced by local commands and must be reproduced by the reader |
-| No alert destination | metrics and logs are emitted but nothing pages anyone; `P5-205` is BLOCKED |
-| No staging DNS/TLS | no end-to-end HTTPS verification, no public embed origin |
-| `P4-KI-40` open | local development secrets were printed once and require rotation before any non-development use |
+| Limitation           | Consequence                                                                                                         |
+| -------------------- | ------------------------------------------------------------------------------------------------------------------- |
+| No Git remote        | remote CI cannot run; all evidence in this phase is produced by local commands and must be reproduced by the reader |
+| No alert destination | metrics and logs are emitted but nothing pages anyone; `P5-205` is BLOCKED                                          |
+| No staging DNS/TLS   | no end-to-end HTTPS verification, no public embed origin                                                            |
+| `P4-KI-40` open      | local development secrets were printed once and require rotation before any non-development use                     |
 
 ## 5. Security limitations that are real, not pending
 

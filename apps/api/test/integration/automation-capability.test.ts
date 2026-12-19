@@ -30,7 +30,9 @@ let fixture: Fixture;
 /** Runs a statement inside a transaction whose context names the fixture tenant. */
 async function inTenantScope<T>(
   scope: RequestScope,
-  run: (tx: { query: (sql: string, params: unknown[]) => Promise<{ rows: unknown[] }> }) => Promise<T>,
+  run: (tx: {
+    query: (sql: string, params: unknown[]) => Promise<{ rows: unknown[] }>;
+  }) => Promise<T>,
 ): Promise<T> {
   const client = await database.connect();
   try {
@@ -113,9 +115,10 @@ async function expectRefused(
   } catch (error) {
     thrown = error;
   }
-  expect(thrown, `expected a refusal for state=${state} reason=${String(blockedReason)}`).toBeInstanceOf(
-    Error,
-  );
+  expect(
+    thrown,
+    `expected a refusal for state=${state} reason=${String(blockedReason)}`,
+  ).toBeInstanceOf(Error);
   return thrown as Error;
 }
 
@@ -170,7 +173,11 @@ describe('automation capability states (migration 0007)', () => {
   it('still refuses an after-the-fact project reference', async () => {
     // The one thing Phase 5 must never be able to do while unlicensed: record a project.
     for (const state of ['unassigned', 'not_provisioned', 'provisioning_blocked']) {
-      const error = await expectRefused(state, state === 'provisioning_blocked' ? 'plan_limit' : null, 'proj_invented');
+      const error = await expectRefused(
+        state,
+        state === 'provisioning_blocked' ? 'plan_limit' : null,
+        'proj_invented',
+      );
       expect(error.message, `state ${state}`).toContain(
         'automation_bindings_no_ref_until_provisioned',
       );
@@ -197,16 +204,20 @@ describe('automation capability states (migration 0007)', () => {
     const otherWorkspace = randomUUID();
     const otherClient = await database.connect();
     try {
-      await withTransaction(otherClient, { userId: fixture.ownerId, tenantId: otherTenant }, async (tx) => {
-        await tx.query(`insert into tenants (id, name, slug, status) values ($1, 'Capability other', $2, 'active')`, [
-          otherTenant,
-          `capability-other-${otherTenant.slice(0, 8)}`,
-        ]);
-        await tx.query(
-          `insert into workspaces (id, tenant_id, name, slug) values ($1, $2, 'General', 'general')`,
-          [otherWorkspace, otherTenant],
-        );
-      });
+      await withTransaction(
+        otherClient,
+        { userId: fixture.ownerId, tenantId: otherTenant },
+        async (tx) => {
+          await tx.query(
+            `insert into tenants (id, name, slug, status) values ($1, 'Capability other', $2, 'active')`,
+            [otherTenant, `capability-other-${otherTenant.slice(0, 8)}`],
+          );
+          await tx.query(
+            `insert into workspaces (id, tenant_id, name, slug) values ($1, $2, 'General', 'general')`,
+            [otherWorkspace, otherTenant],
+          );
+        },
+      );
     } finally {
       otherClient.release();
     }

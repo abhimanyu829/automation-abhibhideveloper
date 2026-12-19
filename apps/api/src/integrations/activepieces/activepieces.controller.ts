@@ -1,4 +1,14 @@
-import { Controller, Get, HttpCode, HttpStatus, Inject, Param, Post, Query, UseGuards } from '@nestjs/common';
+import {
+  Controller,
+  Get,
+  HttpCode,
+  HttpStatus,
+  Inject,
+  Param,
+  Post,
+  Query,
+  UseGuards,
+} from '@nestjs/common';
 import { ApiOperation, ApiResponse, ApiTags } from '@nestjs/swagger';
 import {
   activepiecesCapabilitiesResponseSchema,
@@ -29,7 +39,11 @@ import { RateLimitService } from '../../auth/rate-limit.service';
 import { rateLimited } from '../../auth/auth-errors';
 import { AUTHORIZATION_GUARDS } from '../../authorization/authorization.module';
 import type { WorkspaceContext } from '../../authorization/contexts';
-import { CurrentWorkspaceContext, RequirePermission, TenantScoped } from '../../authorization/decorators';
+import {
+  CurrentWorkspaceContext,
+  RequirePermission,
+  TenantScoped,
+} from '../../authorization/decorators';
 import { ZodValidationPipe } from '../../common/pipes/zod-validation.pipe';
 import { ActivepiecesWorkspaceService } from './activepieces.workspace.service';
 import { ActivepiecesWorkflowService } from './activepieces.workflow.service';
@@ -59,7 +73,8 @@ export class ActivepiecesController {
   constructor(
     @Inject(ActivepiecesWorkspaceService) private readonly automation: ActivepiecesWorkspaceService,
     @Inject(ActivepiecesWorkflowService) private readonly workflows: ActivepiecesWorkflowService,
-    @Inject(ActivepiecesConnectionsService) private readonly connections: ActivepiecesConnectionsService,
+    @Inject(ActivepiecesConnectionsService)
+    private readonly connections: ActivepiecesConnectionsService,
     @Inject(RateLimitService) private readonly rateLimits: RateLimitService,
   ) {}
 
@@ -69,7 +84,9 @@ export class ActivepiecesController {
   @RequirePermission('workspace.read')
   @ApiOperation({ summary: 'List the automation capabilities of this deployment' })
   @ApiResponse({ status: 200, description: 'Capability registry, including licence-gated entries' })
-  capabilities(@CurrentWorkspaceContext() _context: WorkspaceContext): ActivepiecesCapabilitiesResponse {
+  capabilities(
+    @CurrentWorkspaceContext() _context: WorkspaceContext,
+  ): ActivepiecesCapabilitiesResponse {
     return activepiecesCapabilitiesResponseSchema.parse(this.automation.capabilities());
   }
 
@@ -79,7 +96,9 @@ export class ActivepiecesController {
   @RequirePermission('workspace.read')
   @ApiOperation({ summary: 'Report automation reachability, licence state, and binding state' })
   @ApiResponse({ status: 200, description: 'Status; unreachable vendor is reported, not raised' })
-  async status(@CurrentWorkspaceContext() context: WorkspaceContext): Promise<ActivepiecesStatusResponse> {
+  async status(
+    @CurrentWorkspaceContext() context: WorkspaceContext,
+  ): Promise<ActivepiecesStatusResponse> {
     return activepiecesStatusResponseSchema.parse(await this.automation.status(context));
   }
 
@@ -94,7 +113,9 @@ export class ActivepiecesController {
   @ApiResponse({ status: 200, description: 'Short-lived token and its signing key id' })
   @ApiResponse({ status: 403, description: 'Licence, capability, or role refusal' })
   @ApiResponse({ status: 429, description: 'Rate limited' })
-  async embedSession(@CurrentWorkspaceContext() context: WorkspaceContext): Promise<ActivepiecesEmbedSessionResponse> {
+  async embedSession(
+    @CurrentWorkspaceContext() context: WorkspaceContext,
+  ): Promise<ActivepiecesEmbedSessionResponse> {
     const decision = await this.rateLimits.consume(
       this.rateLimits.sensitiveBucket('activepieces-embed-session', context.userId, 'workspace'),
     );
@@ -102,7 +123,9 @@ export class ActivepiecesController {
       // A retry hint is returned rather than a bare 429, so a client backs off for the right period.
       throw rateLimited(decision.retryAfterSeconds);
     }
-    return activepiecesEmbedSessionResponseSchema.parse(await this.automation.embedSession(context));
+    return activepiecesEmbedSessionResponseSchema.parse(
+      await this.automation.embedSession(context),
+    );
   }
 
   // ---------------------------------------------------------------------------------------------
@@ -119,7 +142,8 @@ export class ActivepiecesController {
   @ApiResponse({ status: 403, description: 'Licence or capability refusal' })
   async listFlows(
     @CurrentWorkspaceContext() context: WorkspaceContext,
-    @Query(new ZodValidationPipe(activepiecesFlowListQuerySchema, 'query')) query: ActivepiecesFlowListQuery,
+    @Query(new ZodValidationPipe(activepiecesFlowListQuerySchema, 'query'))
+    query: ActivepiecesFlowListQuery,
   ): Promise<ActivepiecesFlowListResponse> {
     return activepiecesFlowListResponseSchema.parse(await this.workflows.listFlows(context, query));
   }
@@ -145,7 +169,8 @@ export class ActivepiecesController {
   @ApiResponse({ status: 403, description: 'Licence or capability refusal' })
   async listRuns(
     @CurrentWorkspaceContext() context: WorkspaceContext,
-    @Query(new ZodValidationPipe(activepiecesRunListQuerySchema, 'query')) query: ActivepiecesRunListQuery,
+    @Query(new ZodValidationPipe(activepiecesRunListQuerySchema, 'query'))
+    query: ActivepiecesRunListQuery,
   ): Promise<ActivepiecesRunListResponse> {
     const flowId = query.flowId ?? null;
     return activepiecesRunListResponseSchema.parse(await this.workflows.listRuns(context, flowId));

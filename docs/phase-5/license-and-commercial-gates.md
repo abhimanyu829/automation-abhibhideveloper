@@ -4,8 +4,8 @@
 
 Activepieces' core is MIT-licensed. Its **Enterprise/cloud** features — the embedded builder, platform
 API keys for multi-project management, and project provisioning — are commercially licensed, and
-self-hosted use of them requires a licence from the vendor. The brief additionally requires *written
-confirmation* that embedding the builder inside a commercial multi-tenant SaaS is permitted.
+self-hosted use of them requires a licence from the vendor. The brief additionally requires _written
+confirmation_ that embedding the builder inside a commercial multi-tenant SaaS is permitted.
 
 Neither the licence nor the confirmation exists. The deployment runs `AP_EDITION=ee` with **no
 licence**, which is why every commercial capability in this product is refused rather than attempted.
@@ -17,9 +17,9 @@ impossible to mistake for a bug.
 
 Two independent inputs, both required:
 
-| Input | Variable | Current value |
-| --- | --- | --- |
-| Integration mode | `AP_INTEGRATION_MODE` | unset → gate closed |
+| Input                        | Variable                           | Current value       |
+| ---------------------------- | ---------------------------------- | ------------------- |
+| Integration mode             | `AP_INTEGRATION_MODE`              | unset → gate closed |
 | Written confirmation on file | `AP_INTEGRATION_LICENCE_CONFIRMED` | unset → gate closed |
 
 `readAutomationCapability` folds them into a single decision at startup. The adapter receives that
@@ -36,17 +36,17 @@ permission; it is not a working ingress.
 
 ## 3. Evidence register
 
-| Question | Answer | Class |
-| --- | --- | --- |
-| Exact edition state | `AP_EDITION=ee`, no licence key present | OBSERVED |
-| Is embedding licensed here? | No | OBSERVED (no licence) |
-| Is commercial SaaS use permitted? | **Unresolved** — no written confirmation | NOT VERIFIED |
-| Are project provisioning / cross-project APIs included? | No: the free plan rejects a second team project with `402 FEATURE_DISABLED` | OBSERVED (Phase 2) |
-| Is the JWT provisioning flow included? | Not on this edition; the code path exists in the shipped bundle but is licence-gated | READ FROM IMAGE |
-| Tenant/user/project/execution limits | Not documented for this deployment | NOT VERIFIED |
-| Branding / domain / piece restrictions | Not documented for this deployment | NOT VERIFIED |
-| Vendor confirmation reference and date | **None** | — |
-| Features unavailable without the entitlement | every capability except `instance_health` and `instance_flags` | OBSERVED by calling them |
+| Question                                                | Answer                                                                               | Class                    |
+| ------------------------------------------------------- | ------------------------------------------------------------------------------------ | ------------------------ |
+| Exact edition state                                     | `AP_EDITION=ee`, no licence key present                                              | OBSERVED                 |
+| Is embedding licensed here?                             | No                                                                                   | OBSERVED (no licence)    |
+| Is commercial SaaS use permitted?                       | **Unresolved** — no written confirmation                                             | NOT VERIFIED             |
+| Are project provisioning / cross-project APIs included? | No: the free plan rejects a second team project with `402 FEATURE_DISABLED`          | OBSERVED (Phase 2)       |
+| Is the JWT provisioning flow included?                  | Not on this edition; the code path exists in the shipped bundle but is licence-gated | READ FROM IMAGE          |
+| Tenant/user/project/execution limits                    | Not documented for this deployment                                                   | NOT VERIFIED             |
+| Branding / domain / piece restrictions                  | Not documented for this deployment                                                   | NOT VERIFIED             |
+| Vendor confirmation reference and date                  | **None**                                                                             | —                        |
+| Features unavailable without the entitlement            | every capability except `instance_health` and `instance_flags`                       | OBSERVED by calling them |
 
 ## 4. What the closed gate looks like to a customer
 
@@ -59,25 +59,25 @@ permission; it is not a working ingress.
 
 ## 5. What was explicitly not done
 
-| Tempting shortcut | Why not |
-| --- | --- |
-| Insert rows into the vendor's database to unlock a feature | Prohibited; the vendor's DB is not ours |
-| Call private/undocumented endpoints | Prohibited, and unsupportable |
-| Patch or ship vendor Enterprise code | Creates licence obligations and is prohibited |
-| Use a shared operator/admin credential to act for customers | Prohibited; destroys per-customer attribution |
-| Provision one deployment per tenant as a workaround | Requires an architecture, cost, licensing, and operations decision that has not been made |
-| Point all tenants at one project | Complete isolation failure, explicitly forbidden |
-| Convert `402 FEATURE_DISABLED` into a success | Fabrication |
-| Show a mocked flow list as real data | Fabrication |
+| Tempting shortcut                                           | Why not                                                                                   |
+| ----------------------------------------------------------- | ----------------------------------------------------------------------------------------- |
+| Insert rows into the vendor's database to unlock a feature  | Prohibited; the vendor's DB is not ours                                                   |
+| Call private/undocumented endpoints                         | Prohibited, and unsupportable                                                             |
+| Patch or ship vendor Enterprise code                        | Creates licence obligations and is prohibited                                             |
+| Use a shared operator/admin credential to act for customers | Prohibited; destroys per-customer attribution                                             |
+| Provision one deployment per tenant as a workaround         | Requires an architecture, cost, licensing, and operations decision that has not been made |
+| Point all tenants at one project                            | Complete isolation failure, explicitly forbidden                                          |
+| Convert `402 FEATURE_DISABLED` into a success               | Fabrication                                                                               |
+| Show a mocked flow list as real data                        | Fabrication                                                                               |
 
 ## 6. Owner, and what unblocks what
 
-| Blocker | Owner | Unblocks |
-| --- | --- | --- |
-| Vendor licence + written commercial confirmation | Product + commercial | Gate D (token exchange), Gate E (real builder), provisioning, flow/run/connection reads |
-| Project provisioning on the purchased edition | Vendor edition (depends on the licence) | `external_project_ref` can finally be non-null; every `PROJECT_NOT_PROVISIONED` refusal becomes reachable |
-| Phase 3 Gate E (public origin, TLS, ingress) | Phase 3 owner | activation family, regardless of licence |
-| Secret-manager resolver binding | Platform operator | real signing keys, replacing the environment-shaped default |
+| Blocker                                          | Owner                                   | Unblocks                                                                                                  |
+| ------------------------------------------------ | --------------------------------------- | --------------------------------------------------------------------------------------------------------- |
+| Vendor licence + written commercial confirmation | Product + commercial                    | Gate D (token exchange), Gate E (real builder), provisioning, flow/run/connection reads                   |
+| Project provisioning on the purchased edition    | Vendor edition (depends on the licence) | `external_project_ref` can finally be non-null; every `PROJECT_NOT_PROVISIONED` refusal becomes reachable |
+| Phase 3 Gate E (public origin, TLS, ingress)     | Phase 3 owner                           | activation family, regardless of licence                                                                  |
+| Secret-manager resolver binding                  | Platform operator                       | real signing keys, replacing the environment-shaped default                                               |
 
 ## 7. Renewal and revocation
 

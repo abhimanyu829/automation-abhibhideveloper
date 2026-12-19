@@ -115,10 +115,16 @@ export function buildCapabilityRegistry(input: CapabilityInput): readonly Capabi
   return [
     instanceReachable
       ? available('instance_health', 'Health probing is built and configured.')
-      : notConfigured('instance_health', 'ACTIVEPIECES_BASE_URL is not set, so nothing can be probed.'),
+      : notConfigured(
+          'instance_health',
+          'ACTIVEPIECES_BASE_URL is not set, so nothing can be probed.',
+        ),
 
     instanceReachable
-      ? available('instance_flags', 'Flag reading is built and configured; it reveals edition and limits.')
+      ? available(
+          'instance_flags',
+          'Flag reading is built and configured; it reveals edition and limits.',
+        )
       : notConfigured('instance_flags', 'ACTIVEPIECES_BASE_URL is not set.'),
 
     // Embedding. Built behind the Stage 1 gate; the entitlement is the Activepieces enterprise plan,
@@ -136,7 +142,10 @@ export function buildCapabilityRegistry(input: CapabilityInput): readonly Capabi
           ),
 
     licenceConfirmed && config.embedEnabled && config.publicEmbedUrl !== null
-      ? available('embedded_builder', 'The builder may be embedded from the configured public origin.')
+      ? available(
+          'embedded_builder',
+          'The builder may be embedded from the configured public origin.',
+        )
       : !licenceConfirmed
         ? unlicensed(
             'embedded_builder',
@@ -158,11 +167,17 @@ export function buildCapabilityRegistry(input: CapabilityInput): readonly Capabi
         : notConfigured('flows_list', 'ACTIVEPIECES_PROJECT_API_ENABLED is false.'),
 
     !licenceConfirmed
-      ? unlicensed('flow_metadata', 'Flow metadata reads require the platform API, which is not licensed.')
+      ? unlicensed(
+          'flow_metadata',
+          'Flow metadata reads require the platform API, which is not licensed.',
+        )
       : notImplemented('flow_metadata', 'Stage 5.6 has not implemented metadata reads yet.'),
 
     !licenceConfirmed
-      ? unlicensed('flow_authoring', 'Flow authoring requires the embedded builder and its entitlement.')
+      ? unlicensed(
+          'flow_authoring',
+          'Flow authoring requires the embedded builder and its entitlement.',
+        )
       : notImplemented('flow_authoring', 'Stage 5.6 has not implemented authoring operations yet.'),
 
     !licenceConfirmed
@@ -170,7 +185,10 @@ export function buildCapabilityRegistry(input: CapabilityInput): readonly Capabi
       : notImplemented('run_history', 'Stage 5.6 has not implemented run history yet.'),
 
     !licenceConfirmed
-      ? unlicensed('connections', 'Connection metadata requires the platform API, which is not licensed.')
+      ? unlicensed(
+          'connections',
+          'Connection metadata requires the platform API, which is not licensed.',
+        )
       : notImplemented('connections', 'Stage 5.7 has not implemented connection handling yet.'),
 
     // Provisioning. Even a licence would not help on this plan: the free plan rejected a second
@@ -201,7 +219,10 @@ export function buildCapabilityRegistry(input: CapabilityInput): readonly Capabi
         ),
 
     config.phase3IngressReady && config.scheduledTriggersEnabled
-      ? available('scheduled_triggers', 'Scheduled triggers are configured and ingress is verified.')
+      ? available(
+          'scheduled_triggers',
+          'Scheduled triggers are configured and ingress is verified.',
+        )
       : ingressBlocked(
           'scheduled_triggers',
           'Scheduled triggers were never verified end to end; Phase 3 Gate E is blocked.',

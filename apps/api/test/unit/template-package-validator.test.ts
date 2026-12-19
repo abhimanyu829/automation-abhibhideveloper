@@ -86,7 +86,9 @@ describe('TEMPLATE-PACKAGE', () => {
   });
 
   it('TPL-06 refuses a script entry even though the manifest is otherwise perfect', () => {
-    const zip = templatePackage({ extraEntries: [{ name: 'assets/helper.js', content: 'process.exit(0)' }] });
+    const zip = templatePackage({
+      extraEntries: [{ name: 'assets/helper.js', content: 'process.exit(0)' }],
+    });
 
     const result = validate(zip);
 
@@ -149,7 +151,11 @@ describe('TEMPLATE-PACKAGE', () => {
           displayName: 'Lead router',
           trigger: { name: 'trigger', type: 'WEBHOOK' },
           actions: [
-            { name: 'sign', type: 'CODE', settings: { code: 'const key = "-----BEGIN RSA PRIVATE KEY-----"', } },
+            {
+              name: 'sign',
+              type: 'CODE',
+              settings: { code: 'const key = "-----BEGIN RSA PRIVATE KEY-----"' },
+            },
           ],
         }),
       }),
@@ -222,7 +228,9 @@ describe('TEMPLATE-PACKAGE', () => {
   });
 
   it('TPL-07 refuses a package whose manifest names a different template', () => {
-    const result = validate(templatePackage({ manifestOverrides: { templateSlug: 'someone-elses-template' } }));
+    const result = validate(
+      templatePackage({ manifestOverrides: { templateSlug: 'someone-elses-template' } }),
+    );
 
     const mismatch = result.findings.find((entry) => entry.code === 'manifest_slug_mismatch');
     expect(mismatch?.severity).toBe('error');

@@ -974,8 +974,8 @@ describe('authorization (P4-RBAC, P4-RLS, P4-AUD-198)', () => {
       // Roles, and the namespace each lives in.
       expect([...seeded.roles.rows.map((row) => row.id)].sort()).toEqual([...ROLE_IDS].sort());
       // 0003 seeds 28; 0010 adds the three `platform.templates.*` keys and 0011 the four
-      // `platform.ai.*` keys.
-      expect(seeded.permissions.rows.length).toBe(35);
+      // `platform.ai.*` keys; 0013 the seven `*.billing.*` keys.
+      expect(seeded.permissions.rows.length).toBe(42);
 
       // Grants, as a whole: one missing or extra row fails this comparison.
       const seededGrants = new Map<string, Permission[]>();

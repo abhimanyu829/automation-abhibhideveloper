@@ -80,9 +80,7 @@ describe('redis availability (OPS-226)', () => {
     const decisions: readonly { readonly what: string; readonly decision: RateLimitDecision }[] = [
       {
         what: 'login',
-        decision: await limits.consume(
-          limits.loginBucket('person@example.invalid', '203.0.113.7'),
-        ),
+        decision: await limits.consume(limits.loginBucket('person@example.invalid', '203.0.113.7')),
       },
       {
         what: 'sensitive',

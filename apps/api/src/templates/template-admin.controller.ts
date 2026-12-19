@@ -93,9 +93,12 @@ export class TemplateAdminController {
   @ApiOperation({ summary: 'List templates, drafts included' })
   async list(
     @CurrentPlatformContext() context: PlatformContext,
-    @Query(new ZodValidationPipe(adminTemplateListQuerySchema, 'query')) query: AdminTemplateListQuery,
+    @Query(new ZodValidationPipe(adminTemplateListQuerySchema, 'query'))
+    query: AdminTemplateListQuery,
   ): Promise<AdminTemplateListResponse> {
-    return adminTemplateListResponseSchema.parse(await this.templates.listTemplates(context, query));
+    return adminTemplateListResponseSchema.parse(
+      await this.templates.listTemplates(context, query),
+    );
   }
 
   @Get(':templateId')
@@ -107,7 +110,9 @@ export class TemplateAdminController {
     @CurrentPlatformContext() context: PlatformContext,
     @Param('templateId') templateId: string,
   ): Promise<AdminTemplateDetail> {
-    return adminTemplateDetailSchema.parse(await this.templates.getAdminTemplate(context, templateId));
+    return adminTemplateDetailSchema.parse(
+      await this.templates.getAdminTemplate(context, templateId),
+    );
   }
 
   @Get(':templateId/versions')
@@ -184,7 +189,9 @@ export class TemplateAdminController {
     @CurrentPlatformContext() context: PlatformContext,
     @Param('templateId') templateId: string,
   ): Promise<AdminTemplateSummary> {
-    return adminTemplateSummarySchema.parse(await this.templates.submitForReview(context, templateId));
+    return adminTemplateSummarySchema.parse(
+      await this.templates.submitForReview(context, templateId),
+    );
   }
 
   @Post(':templateId/publish')

@@ -31,12 +31,18 @@ interface Reply {
 }
 
 class Client {
-  constructor(private readonly h: AuthHarness, private readonly jar: Map<string, string>) {}
+  constructor(
+    private readonly h: AuthHarness,
+    private readonly jar: Map<string, string>,
+  ) {}
 
   private async send(method: 'get' | 'post', path: string, payload?: unknown): Promise<Reply> {
     let pending = this.h.http()[method](`${API}${path}`).set('origin', this.h.origin);
     if (this.jar.size > 0) {
-      pending = pending.set('cookie', [...this.jar].map(([name, value]) => `${name}=${value}`).join('; '));
+      pending = pending.set(
+        'cookie',
+        [...this.jar].map(([name, value]) => `${name}=${value}`).join('; '),
+      );
     }
     const csrf = this.jar.get(this.h.config.auth.csrfCookieName) ?? '';
     if (csrf !== '') {
@@ -70,7 +76,9 @@ class Client {
 
 function errorCode(reply: Reply): string | null {
   const error = reply.body['error'];
-  return typeof error === 'object' && error !== null ? String((error as { code?: unknown }).code ?? '') : null;
+  return typeof error === 'object' && error !== null
+    ? String((error as { code?: unknown }).code ?? '')
+    : null;
 }
 
 function expectStatus(reply: Reply, status: number, label: string): Reply {
@@ -82,17 +90,29 @@ function expectStatus(reply: Reply, status: number, label: string): Reply {
 async function createActor(label: string): Promise<Actor> {
   const email = harness.email(label);
   const client = new Client(harness, new Map());
-  expectStatus(await client.post('/auth/register', { email, password: TEST_PASSWORD }), 202, `register ${label}`);
+  expectStatus(
+    await client.post('/auth/register', { email, password: TEST_PASSWORD }),
+    202,
+    `register ${label}`,
+  );
   expectStatus(
     await client.post('/auth/email/verification/confirm', { token: harness.capturedToken(email) }),
     200,
     `verify ${label}`,
   );
-  expectStatus(await client.post('/auth/login', { email, password: TEST_PASSWORD }), 200, `login ${label}`);
+  expectStatus(
+    await client.post('/auth/login', { email, password: TEST_PASSWORD }),
+    200,
+    `login ${label}`,
+  );
   const me = expectStatus(await client.get('/auth/me'), 200, `me ${label}`);
   const userId = String((me.body['user'] as Record<string, unknown>)['id']);
 
-  const tenant = expectStatus(await client.post('/tenants', { name: `Automation ${label}` }), 201, `tenant ${label}`);
+  const tenant = expectStatus(
+    await client.post('/tenants', { name: `Automation ${label}` }),
+    201,
+    `tenant ${label}`,
+  );
   const tenantId = String(tenant.body['id']);
   const workspace = expectStatus(
     await client.post(`/tenants/${tenantId}/workspaces`, { name: `${label} workspace` }),
@@ -122,7 +142,8 @@ describe('workspace automation routes', () => {
 
   const capabilitiesPath = (): string =>
     `/tenants/${owner.tenantId}/workspaces/${owner.workspaceId}/activepieces/capabilities`;
-  const statusPath = (): string => `/tenants/${owner.tenantId}/workspaces/${owner.workspaceId}/activepieces/status`;
+  const statusPath = (): string =>
+    `/tenants/${owner.tenantId}/workspaces/${owner.workspaceId}/activepieces/status`;
   const sessionPath = (): string =>
     `/tenants/${owner.tenantId}/workspaces/${owner.workspaceId}/activepieces/embed-session`;
 
@@ -149,11 +170,20 @@ describe('workspace automation routes', () => {
     expect(reply.body['licenceConfirmed']).toBe(false);
     expect(reply.body['phase3IngressReady']).toBe(false);
 
-    const capabilities = reply.body['capabilities'] as Array<{ id: string; state: string; detail: string }>;
+    const capabilities = reply.body['capabilities'] as Array<{
+      id: string;
+      state: string;
+      detail: string;
+    }>;
     const embed = capabilities.find((entry) => entry.id === 'embed_session');
     expect(embed?.state).toBe('LICENSE_GATED');
     expect(capabilities.find((entry) => entry.id === 'instance_health')?.state).toBe('AVAILABLE');
-    for (const gated of ['activation', 'webhook_triggers', 'scheduled_triggers', 'production_execution']) {
+    for (const gated of [
+      'activation',
+      'webhook_triggers',
+      'scheduled_triggers',
+      'production_execution',
+    ]) {
       expect(capabilities.find((entry) => entry.id === gated)?.state).not.toBe('AVAILABLE');
     }
     // No capability detail may contain a credential or an internal URL.
@@ -165,14 +195,20 @@ describe('workspace automation routes', () => {
     const reply = await client.get(statusPath());
     if (reply.status !== 200) {
       const text = harness.logs.text();
-      throw new Error(`status ${reply.status}: ${JSON.stringify(reply.body)} logtail=${text.slice(-1200)}`);
+      throw new Error(
+        `status ${reply.status}: ${JSON.stringify(reply.body)} logtail=${text.slice(-1200)}`,
+      );
     }
     expectStatus(reply, 200, 'status');
     expect(reply.body['healthy']).toBe(true);
     expect(reply.body['reachable']).toBe(true);
     // Healthy, and still unlicensed: the two facts are reported independently.
     expect(reply.body['licenceConfirmed']).toBe(false);
-    const embed = reply.body['embed'] as { available: boolean; refusalCode: string | null; origin: string | null };
+    const embed = reply.body['embed'] as {
+      available: boolean;
+      refusalCode: string | null;
+      origin: string | null;
+    };
     expect(embed.available).toBe(false);
     expect(embed.refusalCode).toBe('ACTIVEPIECES_FEATURE_NOT_LICENSED');
     expect(embed.origin).toBeNull();
@@ -184,10 +220,11 @@ describe('workspace automation routes', () => {
   it('P5-180 requires a CSRF token for the state-changing route', async () => {
     const client = new Client(harness, owner.jar);
     // A CSRF-less client: same cookies, no header.
-    const bare = harness.http().post(`${API}${sessionPath()}`).set('origin', harness.origin).set(
-      'cookie',
-      [...owner.jar].map(([name, value]) => `${name}=${value}`).join('; '),
-    );
+    const bare = harness
+      .http()
+      .post(`${API}${sessionPath()}`)
+      .set('origin', harness.origin)
+      .set('cookie', [...owner.jar].map(([name, value]) => `${name}=${value}`).join('; '));
     const reply = await bare;
     expect([403, 400]).toContain(reply.status);
     expect(JSON.stringify(reply.body)).not.toMatch(/eyJ/u);
@@ -202,7 +239,9 @@ describe('workspace automation routes', () => {
     // The refusal carries no token-shaped string and no vendor detail.
     expect(JSON.stringify(reply.body)).not.toMatch(/eyJ/u);
     expect(JSON.stringify(reply.body)).not.toContain('signature');
-    expect(typeof reply.body['requestId'] === 'string' || reply.body['error'] !== undefined).toBe(true);
+    expect(typeof reply.body['requestId'] === 'string' || reply.body['error'] !== undefined).toBe(
+      true,
+    );
   });
 
   it('P5-070/P5-081 denies the session route to a read-only workspace member', async () => {
@@ -224,7 +263,9 @@ describe('workspace automation routes', () => {
     const client = new Client(harness, viewer.jar);
     // Read is allowed…
     expectStatus(
-      await client.get(`/tenants/${owner.tenantId}/workspaces/${owner.workspaceId}/activepieces/status`),
+      await client.get(
+        `/tenants/${owner.tenantId}/workspaces/${owner.workspaceId}/activepieces/status`,
+      ),
       200,
       'viewer status',
     );
@@ -241,7 +282,11 @@ describe('workspace automation routes', () => {
 
     // An out-of-range page size is a validation failure, not a vendor call: the limit is checked
     // before anything is gated, so a client cannot spend the vendor's quota by asking for more.
-    const oversized = expectStatus(await client.get(`${base}/flows?limit=5000`), 400, 'oversized page');
+    const oversized = expectStatus(
+      await client.get(`${base}/flows?limit=5000`),
+      400,
+      'oversized page',
+    );
     expect(errorCode(oversized)).toBe('VALIDATION_ERROR');
 
     const listed = await client.get(`${base}/flows`);
@@ -262,7 +307,11 @@ describe('workspace automation routes', () => {
     expect(errorCode(plausible)).toBe(errorCode(fabricated));
 
     // A malformed id is refused as input, before any authorization question is asked.
-    const malformed = expectStatus(await client.get(`${base}/flows/short`), 400, 'malformed flow id');
+    const malformed = expectStatus(
+      await client.get(`${base}/flows/short`),
+      400,
+      'malformed flow id',
+    );
     expect(errorCode(malformed)).toBe('VALIDATION_ERROR');
   });
 
@@ -286,10 +335,7 @@ describe('workspace automation routes', () => {
         `${API}/tenants/${owner.tenantId}/workspaces/${owner.workspaceId}/activepieces/flows/abcdefgh12345678/deactivate`,
       )
       .set('origin', harness.origin)
-      .set(
-        'cookie',
-        [...owner.jar].map(([name, value]) => `${name}=${value}`).join('; '),
-      );
+      .set('cookie', [...owner.jar].map(([name, value]) => `${name}=${value}`).join('; '));
     expect([403, 400]).toContain(bare.status);
   });
 
@@ -301,6 +347,8 @@ describe('workspace automation routes', () => {
     expectStatus(reply, 403, 'connections');
     expect(errorCode(reply)).toBe('ACTIVEPIECES_FEATURE_NOT_LICENSED');
     // The contract has no field that could carry a secret, and the refusal carries none either.
-    expect(JSON.stringify(reply.body)).not.toMatch(/access_token|refresh_token|client_secret|auth/iu);
+    expect(JSON.stringify(reply.body)).not.toMatch(
+      /access_token|refresh_token|client_secret|auth/iu,
+    );
   });
 });

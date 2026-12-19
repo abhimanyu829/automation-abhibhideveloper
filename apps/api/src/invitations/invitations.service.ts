@@ -704,10 +704,9 @@ export class InvitationsService {
     invitationId: string,
   ): Promise<Invitation | null> {
     const rows = (
-      await tx.query<InvitationRow>(
-        `select ${INVITATION_COLUMNS} from invitations where id = $1`,
-        [invitationId],
-      )
+      await tx.query<InvitationRow>(`select ${INVITATION_COLUMNS} from invitations where id = $1`, [
+        invitationId,
+      ])
     ).rows;
     const row = rows[0];
     return row === undefined ? null : this.toInvitation(row);
@@ -950,9 +949,10 @@ export class InvitationsService {
     ids: { readonly tenantId: string; readonly workspaceId: string | null },
   ): Promise<{ readonly tenantName: string } | null> {
     const tenant = (
-      await tx.query<{ name: string; status: string }>(`select name, status from tenants where id = $1`, [
-        ids.tenantId,
-      ])
+      await tx.query<{ name: string; status: string }>(
+        `select name, status from tenants where id = $1`,
+        [ids.tenantId],
+      )
     ).rows[0];
     if (tenant === undefined || tenant.status !== 'active') {
       return null;

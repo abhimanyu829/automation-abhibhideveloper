@@ -9,11 +9,7 @@ import type { ActivepiecesConfig } from './activepieces.config';
 import { ActivepiecesError, type ActivepiecesErrorCode } from './activepieces.errors';
 import { withReadRetries, DEFAULT_RETRY_POLICY, type RetryPolicy } from './activepieces.retry';
 import type { ActivepiecesMetrics } from './activepieces.observability';
-import {
-  ActivepiecesTransport,
-  parseJsonBody,
-  type FetchLike,
-} from './activepieces.transport';
+import { ActivepiecesTransport, parseJsonBody, type FetchLike } from './activepieces.transport';
 
 /**
  * The Activepieces adapter.
@@ -120,7 +116,11 @@ export class ActivepiecesAdapter {
       // Health is a safe read, so it is retried under the bounded policy. `probe` is also the call
       // an operator makes when something is wrong, which is exactly when one retry is worth it.
       const result = await withReadRetries(
-        () => this.transport?.read('health', correlationId) ?? Promise.reject(new ActivepiecesError('ACTIVEPIECES_UNAVAILABLE', 'Activepieces is not configured.')),
+        () =>
+          this.transport?.read('health', correlationId) ??
+          Promise.reject(
+            new ActivepiecesError('ACTIVEPIECES_UNAVAILABLE', 'Activepieces is not configured.'),
+          ),
         this.retryPolicy,
         { now: this.now },
       );
@@ -141,7 +141,8 @@ export class ActivepiecesAdapter {
       const failure = error instanceof ActivepiecesError ? error : null;
       this.metrics?.recordCall(failure?.code ?? 'ACTIVEPIECES_UNAVAILABLE', this.now() - startedAt);
       return {
-        reachable: failure?.code !== 'ACTIVEPIECES_UNAVAILABLE' && failure?.code !== 'ACTIVEPIECES_TIMEOUT',
+        reachable:
+          failure?.code !== 'ACTIVEPIECES_UNAVAILABLE' && failure?.code !== 'ACTIVEPIECES_TIMEOUT',
         healthy: false,
         latencyMs: this.now() - startedAt,
         failureCode: failure?.code ?? 'ACTIVEPIECES_UNAVAILABLE',
@@ -163,18 +164,25 @@ export class ActivepiecesAdapter {
     if (this.transport === null) {
       // Unreachable: `assertAvailable` already refused a missing base URL. Kept explicit so the
       // type narrows without a non-null assertion.
-      throw new ActivepiecesError('ACTIVEPIECES_UNAVAILABLE', 'Activepieces is not configured.', { correlationId });
+      throw new ActivepiecesError('ACTIVEPIECES_UNAVAILABLE', 'Activepieces is not configured.', {
+        correlationId,
+      });
     }
 
     const startedAt = this.now();
     const result = await withReadRetries(
-      () => this.transport?.read('flags', correlationId) ?? Promise.reject(new ActivepiecesError('ACTIVEPIECES_UNAVAILABLE', 'Activepieces is not configured.')),
+      () =>
+        this.transport?.read('flags', correlationId) ??
+        Promise.reject(
+          new ActivepiecesError('ACTIVEPIECES_UNAVAILABLE', 'Activepieces is not configured.'),
+        ),
       this.retryPolicy,
       { now: this.now },
     );
     this.metrics?.recordCall('ok', this.now() - startedAt);
     const payload = parseJsonBody(result.body, correlationId);
-    const record = typeof payload === 'object' && payload !== null ? (payload as Record<string, unknown>) : {};
+    const record =
+      typeof payload === 'object' && payload !== null ? (payload as Record<string, unknown>) : {};
 
     const origins = record['ALLOWED_EMBED_ORIGINS'];
     return {
@@ -217,9 +225,13 @@ export class ActivepiecesAdapter {
     const entry = capabilityMap(this.capabilities())[id];
     if (entry === undefined) {
       // Unreachable for a member of `CAPABILITY_IDS`; explicit so callers get a value, not undefined.
-      throw new ActivepiecesError('ACTIVEPIECES_CAPABILITY_UNAVAILABLE', 'capability is not defined.', {
-        correlationId,
-      });
+      throw new ActivepiecesError(
+        'ACTIVEPIECES_CAPABILITY_UNAVAILABLE',
+        'capability is not defined.',
+        {
+          correlationId,
+        },
+      );
     }
     return entry;
   }
@@ -237,7 +249,15 @@ export class ActivepiecesAdapter {
     // A refusal is recorded before any network call, so the two failure families stay countable and
     // separate: a licence denial is not a vendor outage.
     this.metrics?.recordRefusal(id, refusal as ActivepiecesErrorCode);
-    throw new ActivepiecesError(refusal === 'PHASE3_INGRESS_NOT_READY' ? 'PHASE3_INGRESS_NOT_READY' : refusal === 'ACTIVEPIECES_FEATURE_NOT_LICENSED' ? 'ACTIVEPIECES_FEATURE_NOT_LICENSED' : 'ACTIVEPIECES_CAPABILITY_UNAVAILABLE', entry?.detail ?? `${HEALTH_TIMEOUT_SAFE_PATH} capability is unavailable.`, { correlationId });
+    throw new ActivepiecesError(
+      refusal === 'PHASE3_INGRESS_NOT_READY'
+        ? 'PHASE3_INGRESS_NOT_READY'
+        : refusal === 'ACTIVEPIECES_FEATURE_NOT_LICENSED'
+          ? 'ACTIVEPIECES_FEATURE_NOT_LICENSED'
+          : 'ACTIVEPIECES_CAPABILITY_UNAVAILABLE',
+      entry?.detail ?? `${HEALTH_TIMEOUT_SAFE_PATH} capability is unavailable.`,
+      { correlationId },
+    );
   }
 }
 

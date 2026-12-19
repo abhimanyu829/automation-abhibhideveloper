@@ -7,13 +7,13 @@ deployment.
 
 ## 1. Prerequisites
 
-| Item | State here |
-| --- | --- |
-| Pinned vendor image | `ghcr.io/activepieces/activepieces:0.95.0`, digest `sha256:bd0e6e93…5eb1adf39` |
-| Vendor stack healthy | `pnpm ap:status`, `pnpm ap:health` |
-| SaaS database migrated | `pnpm db:status` → 9 applied, 0 pending |
-| Runtime role | non-superuser, non-`BYPASSRLS`, non-owner (`saas_app`) |
-| Phase 3 Gate E | **BLOCKED** — no public HTTPS origin, no TLS |
+| Item                   | State here                                                                     |
+| ---------------------- | ------------------------------------------------------------------------------ |
+| Pinned vendor image    | `ghcr.io/activepieces/activepieces:0.95.0`, digest `sha256:bd0e6e93…5eb1adf39` |
+| Vendor stack healthy   | `pnpm ap:status`, `pnpm ap:health`                                             |
+| SaaS database migrated | `pnpm db:status` → 9 applied, 0 pending                                        |
+| Runtime role           | non-superuser, non-`BYPASSRLS`, non-owner (`saas_app`)                         |
+| Phase 3 Gate E         | **BLOCKED** — no public HTTPS origin, no TLS                                   |
 
 ## 2. Configuration
 
@@ -71,13 +71,13 @@ pnpm --filter @saas/web build
 
 Post-deploy verification:
 
-| Check | Expected |
-| --- | --- |
-| `GET …/capabilities` | `embed_session: LICENSE_GATED`, `licenceConfirmed: false`, `version 0.95.0` |
-| `GET …/status` | `healthy true`, `embed.available false`, `embed.origin null`, `binding.provisioned false` |
-| `POST …/embed-session` | `403 ACTIVEPIECES_FEATURE_NOT_LICENSED` (after CSRF and authorization) |
-| Web UI | builder renders `licence_disabled`; no iframe, no SDK script, no request |
-| CSP response header | `frame-src 'none'`; no `cdn.activepieces.com` in `script-src` |
+| Check                  | Expected                                                                                  |
+| ---------------------- | ----------------------------------------------------------------------------------------- |
+| `GET …/capabilities`   | `embed_session: LICENSE_GATED`, `licenceConfirmed: false`, `version 0.95.0`               |
+| `GET …/status`         | `healthy true`, `embed.available false`, `embed.origin null`, `binding.provisioned false` |
+| `POST …/embed-session` | `403 ACTIVEPIECES_FEATURE_NOT_LICENSED` (after CSRF and authorization)                    |
+| Web UI                 | builder renders `licence_disabled`; no iframe, no SDK script, no request                  |
+| CSP response header    | `frame-src 'none'`; no `cdn.activepieces.com` in `script-src`                             |
 
 ## 4. What changes when a licence exists
 
@@ -98,12 +98,12 @@ Activation stays closed until Phase 3 Gate E passes, licence or not.
 
 ## 5. Rollback
 
-| Change | Rollback |
-| --- | --- |
-| Phase 5 code | `git revert` the commit; the API refuses to boot on a configuration issue rather than half-working |
-| Feature switches | set back to `false` and restart; the gate closes immediately |
+| Change               | Rollback                                                                                                                                                                                                     |
+| -------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Phase 5 code         | `git revert` the commit; the API refuses to boot on a configuration issue rather than half-working                                                                                                           |
+| Feature switches     | set back to `false` and restart; the gate closes immediately                                                                                                                                                 |
 | Migrations 0007–0009 | additive only; they do not drop data. Reverting them is not required to roll back code, because the code tolerates the older shape (`provisioning_blocked` is read as a state, `blocked_reason` is nullable) |
-| Signing key | retire the new key, re-activate the old one **only** if it was not compromised |
+| Signing key          | retire the new key, re-activate the old one **only** if it was not compromised                                                                                                                               |
 
 ## 6. Environment reproduction
 

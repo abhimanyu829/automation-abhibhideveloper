@@ -71,11 +71,7 @@ class Client {
     }
   }
 
-  async send(
-    method: 'get' | 'post' | 'patch',
-    path: string,
-    payload?: object,
-  ): Promise<Reply> {
+  async send(method: 'get' | 'post' | 'patch', path: string, payload?: object): Promise<Reply> {
     const base = this.h.http()[method](`${API}${path}`);
     const pending = base.set(this.headers());
     if (payload !== undefined) {
@@ -146,13 +142,21 @@ function templateBody(slug: string): Record<string, unknown> {
 async function createActor(label: string, options: { mfa: boolean }): Promise<Actor> {
   const email = harness.email(label);
   const client = new Client(harness, new Map());
-  expectStatus(await client.post('/auth/register', { email, password: TEST_PASSWORD }), 202, `register ${label}`);
+  expectStatus(
+    await client.post('/auth/register', { email, password: TEST_PASSWORD }),
+    202,
+    `register ${label}`,
+  );
   expectStatus(
     await client.post('/auth/email/verification/confirm', { token: harness.capturedToken(email) }),
     200,
     `verify ${label}`,
   );
-  expectStatus(await client.post('/auth/login', { email, password: TEST_PASSWORD }), 200, `login ${label}`);
+  expectStatus(
+    await client.post('/auth/login', { email, password: TEST_PASSWORD }),
+    200,
+    `login ${label}`,
+  );
   const me = expectStatus(await client.get('/auth/me'), 200, `me ${label}`);
   const userId = String((me.body['user'] as Record<string, unknown>)['id']);
 
@@ -168,7 +172,11 @@ async function createActor(label: string, options: { mfa: boolean }): Promise<Ac
   expectStatus(confirmed, 200, `confirm enrolment ${label}`);
 
   // A fresh sign-in stops at the challenge; the challenge response is what elevates the session.
-  expectStatus(await client.post('/auth/login', { email, password: TEST_PASSWORD }), 200, `re-login ${label}`);
+  expectStatus(
+    await client.post('/auth/login', { email, password: TEST_PASSWORD }),
+    200,
+    `re-login ${label}`,
+  );
   const verified = await client.post('/auth/mfa/verify', { code: generateSync({ secret: seed }) });
   expectStatus(verified, 200, `mfa step-up ${label}`);
   return { label, email, userId, client, seed };
@@ -214,7 +222,13 @@ async function versionRows(
   staffUserId: string,
   templateId: string,
 ): Promise<
-  Array<{ id: string; version: string; sha256_checksum: string; storage_object_key: string; validation_status: string }>
+  Array<{
+    id: string;
+    version: string;
+    sha256_checksum: string;
+    storage_object_key: string;
+    validation_status: string;
+  }>
 > {
   return harness.sql<{
     id: string;
@@ -357,27 +371,47 @@ describe('template marketplace', () => {
 
   it('TPL-02 completing the challenge is the only difference that grants the admin surface', async () => {
     const client = new Client(harness, new Map());
-    expectStatus(await client.post('/auth/login', { email: challengeStaff.email, password: TEST_PASSWORD }), 200, 'login');
     expectStatus(
-      await client.post('/auth/mfa/verify', { code: generateSync({ secret: challengeStaff.seed }) }),
+      await client.post('/auth/login', { email: challengeStaff.email, password: TEST_PASSWORD }),
+      200,
+      'login',
+    );
+    expectStatus(
+      await client.post('/auth/mfa/verify', {
+        code: generateSync({ secret: challengeStaff.seed }),
+      }),
       200,
       'step-up',
     );
 
-    const allowed = expectStatus(await client.get('/admin/templates'), 200, 'stepped-up admin read');
+    const allowed = expectStatus(
+      await client.get('/admin/templates'),
+      200,
+      'stepped-up admin read',
+    );
     expect(Array.isArray(allowed.body['templates'])).toBe(true);
   });
 
   it('TPL-02/TPL-19 support staff can read the catalogue but cannot create or publish', async () => {
-    const listed = expectStatus(await readOnlyStaff.client.get('/admin/templates'), 200, 'support list');
+    const listed = expectStatus(
+      await readOnlyStaff.client.get('/admin/templates'),
+      200,
+      'support list',
+    );
     expect(Array.isArray(listed.body['templates'])).toBe(true);
 
-    const create = await readOnlyStaff.client.post('/admin/templates', templateBody('support-attempt'));
+    const create = await readOnlyStaff.client.post(
+      '/admin/templates',
+      templateBody('support-attempt'),
+    );
     expectStatus(create, 403, 'support create');
 
-    const publish = await readOnlyStaff.client.post(`/admin/templates/${state.templateId}/publish`, {
-      versionId: '00000000-0000-0000-0000-000000000000',
-    });
+    const publish = await readOnlyStaff.client.post(
+      `/admin/templates/${state.templateId}/publish`,
+      {
+        versionId: '00000000-0000-0000-0000-000000000000',
+      },
+    );
     expectStatus(publish, 403, 'support publish');
     expect(errorOf(publish).code).toBe('FORBIDDEN');
   });
@@ -439,7 +473,10 @@ describe('template marketplace', () => {
     const storage = harness.app.get(
       (await import('../../src/templates/template-storage.service')).TemplateStorageService,
     );
-    const object = await storage.readVerified(String(row?.storage_object_key), String(row?.sha256_checksum));
+    const object = await storage.readVerified(
+      String(row?.storage_object_key),
+      String(row?.sha256_checksum),
+    );
     expect(object.verified).toBe(true);
     expect(object.bytes.byteLength).toBeGreaterThan(0);
   });
@@ -474,7 +511,10 @@ describe('template marketplace', () => {
 
   it('TPL-12 a published version cannot be overwritten: re-upload is refused as immutable', async () => {
     const bytes = templatePackage({ manifestOverrides: { templateSlug: state.slug } });
-    const reply = await publisher.client.upload(`/admin/templates/${state.templateId}/versions`, bytes);
+    const reply = await publisher.client.upload(
+      `/admin/templates/${state.templateId}/versions`,
+      bytes,
+    );
 
     expectStatus(reply, 409, 'duplicate version');
     expect(errorOf(reply).code).toBe('TEMPLATE_VERSION_IMMUTABLE');
@@ -544,14 +584,23 @@ describe('template marketplace', () => {
     expect(Object.keys(entry ?? {})).not.toContain('id');
     expect(Object.keys(entry ?? {})).not.toContain('storageObjectKey');
 
-    const detail = expectStatus(await customer.client.get(`/templates/${state.slug}`), 200, 'customer detail');
+    const detail = expectStatus(
+      await customer.client.get(`/templates/${state.slug}`),
+      200,
+      'customer detail',
+    );
     expect(detail.body['activepiecesMinVersion']).toBe('0.95.0');
     expect(detail.body['requiredPieces']).toContain('@activepieces/piece-slack');
     expect((detail.body['setupInstructions'] as string[]).length).toBeGreaterThan(0);
     expect(detail.body['pricing']).toMatchObject({ type: 'free' });
 
     const serialized = JSON.stringify(detail.body);
-    for (const forbidden of ['storageObjectKey', 'sha256Checksum', 'created_by_staff_id', 'validation_summary']) {
+    for (const forbidden of [
+      'storageObjectKey',
+      'sha256Checksum',
+      'created_by_staff_id',
+      'validation_summary',
+    ]) {
       expect(serialized).not.toContain(forbidden);
     }
   });
@@ -572,30 +621,62 @@ describe('template marketplace', () => {
   });
 
   it('TPL-15 search matches name, summary, and tags — published entries only', async () => {
-    const byTag = expectStatus(await customer.client.get('/templates?query=lead-routing'), 200, 'search tag');
-    expect((byTag.body['templates'] as Array<{ slug: string }>).map((row) => row.slug)).toContain(state.slug);
+    const byTag = expectStatus(
+      await customer.client.get('/templates?query=lead-routing'),
+      200,
+      'search tag',
+    );
+    expect((byTag.body['templates'] as Array<{ slug: string }>).map((row) => row.slug)).toContain(
+      state.slug,
+    );
 
-    const byName = expectStatus(await customer.client.get('/templates?query=Lead%20router'), 200, 'search name');
-    expect((byName.body['templates'] as Array<{ slug: string }>).map((row) => row.slug)).toContain(state.slug);
+    const byName = expectStatus(
+      await customer.client.get('/templates?query=Lead%20router'),
+      200,
+      'search name',
+    );
+    expect((byName.body['templates'] as Array<{ slug: string }>).map((row) => row.slug)).toContain(
+      state.slug,
+    );
 
-    const miss = expectStatus(await customer.client.get('/templates?query=definitely-not-here'), 200, 'search miss');
+    const miss = expectStatus(
+      await customer.client.get('/templates?query=definitely-not-here'),
+      200,
+      'search miss',
+    );
     expect(miss.body['templates']).toEqual([]);
     expect(miss.body['total']).toBe(0);
   });
 
   it('TPL-16 category filtering and pagination are bounded and consistent', async () => {
-    const sales = expectStatus(await customer.client.get('/templates?category=sales'), 200, 'category');
+    const sales = expectStatus(
+      await customer.client.get('/templates?category=sales'),
+      200,
+      'category',
+    );
     for (const entry of sales.body['templates'] as Array<{ category: string }>) {
       expect(entry.category).toBe('sales');
     }
 
-    const empty = expectStatus(await customer.client.get('/templates?category=engineering'), 200, 'empty category');
+    const empty = expectStatus(
+      await customer.client.get('/templates?category=engineering'),
+      200,
+      'empty category',
+    );
     expect(empty.body['templates']).toEqual([]);
 
-    const page = expectStatus(await customer.client.get('/templates?page=1&pageSize=1'), 200, 'page one');
+    const page = expectStatus(
+      await customer.client.get('/templates?page=1&pageSize=1'),
+      200,
+      'page one',
+    );
     expect((page.body['templates'] as unknown[]).length).toBeLessThanOrEqual(1);
 
-    const beyond = expectStatus(await customer.client.get('/templates?page=99&pageSize=10'), 200, 'page beyond');
+    const beyond = expectStatus(
+      await customer.client.get('/templates?page=99&pageSize=10'),
+      200,
+      'page beyond',
+    );
     expect(beyond.body['templates']).toEqual([]);
     // The total counts the whole published set, not the returned page.
     expect(Number(beyond.body['total'])).toBeGreaterThanOrEqual(1);
@@ -643,7 +724,11 @@ describe('template marketplace', () => {
 
     // The storage service is capable of signing, and nothing in the marketplace calls it for a
     // customer. Asserting the absence here is the honest form of "downloads are not enabled".
-    const detail = expectStatus(await customer.client.get(`/templates/${state.slug}`), 200, 'detail');
+    const detail = expectStatus(
+      await customer.client.get(`/templates/${state.slug}`),
+      200,
+      'detail',
+    );
     expect(JSON.stringify(detail.body)).not.toMatch(/https?:\/\//u);
   });
 
@@ -656,8 +741,14 @@ describe('template marketplace', () => {
       'unpublish',
     );
 
-    const list = expectStatus(await customer.client.get('/templates'), 200, 'customer list after unpublish');
-    expect((list.body['templates'] as Array<{ slug: string }>).map((row) => row.slug)).not.toContain(state.slug);
+    const list = expectStatus(
+      await customer.client.get('/templates'),
+      200,
+      'customer list after unpublish',
+    );
+    expect(
+      (list.body['templates'] as Array<{ slug: string }>).map((row) => row.slug),
+    ).not.toContain(state.slug);
 
     const detail = await customer.client.get(`/templates/${state.slug}`);
     expectStatus(detail, 404, 'customer detail after unpublish');
@@ -686,7 +777,11 @@ describe('template marketplace', () => {
     );
     const [version] = await versionRows(publisher.userId, archivedId);
 
-    expectStatus(await publisher.client.post(`/admin/templates/${archivedId}/archive`), 200, 'archive');
+    expectStatus(
+      await publisher.client.post(`/admin/templates/${archivedId}/archive`),
+      200,
+      'archive',
+    );
     const rows = await templateRows(publisher.userId, state.archivedSlug);
     expect(rows[0]?.status).toBe('archived');
 
@@ -698,7 +793,9 @@ describe('template marketplace', () => {
 
     const upload = await publisher.client.upload(
       `/admin/templates/${archivedId}/versions`,
-      templatePackage({ manifestOverrides: { templateSlug: state.archivedSlug, version: '2.0.0' } }),
+      templatePackage({
+        manifestOverrides: { templateSlug: state.archivedSlug, version: '2.0.0' },
+      }),
     );
     expectStatus(upload, 409, 'upload to archived');
 
@@ -733,7 +830,9 @@ describe('template marketplace', () => {
     );
 
     const [a, b] = await Promise.all([
-      publisher.client.post(`/admin/templates/${state.templateId}/publish`, { versionId: state.firstVersionId }),
+      publisher.client.post(`/admin/templates/${state.templateId}/publish`, {
+        versionId: state.firstVersionId,
+      }),
       publisher.client.post(`/admin/templates/${state.templateId}/publish`, {
         versionId: '22222222-2222-4222-8222-222222222222',
       }),
@@ -750,7 +849,12 @@ describe('template marketplace', () => {
   // ── audit and deployment truth ────────────────────────────────────────
 
   it('TPL-24 every lifecycle action is audited with the acting administrator', async () => {
-    const events = await harness.sql<{ action: string; outcome: string; actor_id: string; actor_type: string }>(
+    const events = await harness.sql<{
+      action: string;
+      outcome: string;
+      actor_id: string;
+      actor_type: string;
+    }>(
       `select action, outcome, actor_id, actor_type from audit_events
        where target_id = any($1::text[]) or (target_type = 'automation_template' and target_id = $2)
        order by occurred_at`,
@@ -767,7 +871,9 @@ describe('template marketplace', () => {
       'template.published',
       'template.unpublished',
     ]) {
-      expect(actions, `audit trail is missing ${expected}: ${actions.join(',')}`).toContain(expected);
+      expect(actions, `audit trail is missing ${expected}: ${actions.join(',')}`).toContain(
+        expected,
+      );
     }
 
     const published = events.find((event) => event.action === 'template.published');
@@ -798,9 +904,17 @@ describe('template marketplace', () => {
 
     // The same answer arrives from the environment-wide route and from the detail page, because all
     // three read the same registry rather than a cached boolean.
-    const global = expectStatus(await customer.client.get('/templates/deployment-preflight'), 200, 'global preflight');
+    const global = expectStatus(
+      await customer.client.get('/templates/deployment-preflight'),
+      200,
+      'global preflight',
+    );
     expect(global.body).toEqual(reply.body);
-    const detail = expectStatus(await customer.client.get(`/templates/${state.slug}`), 200, 'detail');
+    const detail = expectStatus(
+      await customer.client.get(`/templates/${state.slug}`),
+      200,
+      'detail',
+    );
     expect(detail.body['deployment']).toEqual(reply.body);
 
     // A preflight for an unknown template is a 404, not a global capability report.
@@ -812,7 +926,15 @@ describe('template marketplace', () => {
     // A cheap regression sentinel inside this file: the health route, the auth guard, and the admin
     // catalogue all respond in one run, so a wiring change that unmounts a module is visible here.
     expectStatus(await harness.http().get(`${API}/health/live`), 200, 'health');
-    expectStatus(await publisher.client.get('/admin/templates?page=1&pageSize=5'), 200, 'admin list');
-    expectStatus(await customer.client.get('/templates?page=1&pageSize=5'), 200, 'marketplace list');
+    expectStatus(
+      await publisher.client.get('/admin/templates?page=1&pageSize=5'),
+      200,
+      'admin list',
+    );
+    expectStatus(
+      await customer.client.get('/templates?page=1&pageSize=5'),
+      200,
+      'marketplace list',
+    );
   });
 });

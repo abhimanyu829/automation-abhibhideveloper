@@ -211,7 +211,10 @@ describe('tenant scope and RLS (P4-RLS)', () => {
         client,
         { userId: a.userId, tenantId: a.tenantId },
         async (tx) =>
-          tx.query('update workspaces set name = $1 where tenant_id = $2', ['hijacked', b.tenantId]),
+          tx.query('update workspaces set name = $1 where tenant_id = $2', [
+            'hijacked',
+            b.tenantId,
+          ]),
       );
 
       expect(result.rowCount).toBe(0);

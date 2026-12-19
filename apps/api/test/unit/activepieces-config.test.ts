@@ -40,7 +40,10 @@ describe('Activepieces configuration', () => {
       ACTIVEPIECES_EMBED_ENABLED: 'true',
     });
     expect(variables(issues)).toEqual(
-      expect.arrayContaining(['ACTIVEPIECES_PUBLIC_EMBED_URL', 'ACTIVEPIECES_EMBED_SIGNING_KEY_SECRET_REF']),
+      expect.arrayContaining([
+        'ACTIVEPIECES_PUBLIC_EMBED_URL',
+        'ACTIVEPIECES_EMBED_SIGNING_KEY_SECRET_REF',
+      ]),
     );
     // Configuration that cannot work must not be reported as enabled.
     expect(config.embedEnabled).toBe(false);
@@ -130,9 +133,9 @@ describe('Activepieces configuration', () => {
   });
 
   it('bounds the timeout so a vendor cannot hold a request open', () => {
-    expect(variables(parseActivepiecesEnvironment({ ACTIVEPIECES_TIMEOUT_MS: '0' }).issues)).toContain(
-      'ACTIVEPIECES_TIMEOUT_MS',
-    );
+    expect(
+      variables(parseActivepiecesEnvironment({ ACTIVEPIECES_TIMEOUT_MS: '0' }).issues),
+    ).toContain('ACTIVEPIECES_TIMEOUT_MS');
     expect(
       variables(parseActivepiecesEnvironment({ ACTIVEPIECES_TIMEOUT_MS: '600000' }).issues),
     ).toContain('ACTIVEPIECES_TIMEOUT_MS');

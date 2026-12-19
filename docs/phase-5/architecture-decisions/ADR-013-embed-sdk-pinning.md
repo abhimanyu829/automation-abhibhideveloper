@@ -17,7 +17,7 @@ Three facts constrained the choice:
 1. The vendor's Embed Builder documentation recommends an SDK version, but the documentation tracks the
    vendor's latest release, not the release this deployment runs.
 2. The SDK changelog states that each SDK version requires a server release containing a specific
-   change. That is a *forward* requirement: it tells you the minimum server for an SDK, not which SDK
+   change. That is a _forward_ requirement: it tells you the minimum server for an SDK, not which SDK
    an older server supports.
 3. This deployment has no embed entitlement, so the compatibility question cannot be settled the only
    way that settles it — by exchanging a real token against a real instance and rendering the builder.
@@ -79,15 +79,15 @@ builder for an authorized project. That is Gate E, and it remains BLOCKED.
 
 ## Verification
 
-| Property | Test | Result |
-| --- | --- | --- |
-| Exact pinned URL, no `async`, no `defer` | `P5-091` | pass |
-| Floating versions refused | `P5-012` | pass |
-| One injection per document | `P5-098` | pass |
-| Failure is retryable | `P5-097` | pass |
-| Asset present but global absent fails closed | `P5-090`-adjacent | pass |
-| CSP `frame-src` restricted to the approved origin | `P5-110`, `P5-111` | pass |
-| Real SDK against real server | `P5-090` full form | **BLOCKED_BY_LICENSE** |
+| Property                                          | Test               | Result                 |
+| ------------------------------------------------- | ------------------ | ---------------------- |
+| Exact pinned URL, no `async`, no `defer`          | `P5-091`           | pass                   |
+| Floating versions refused                         | `P5-012`           | pass                   |
+| One injection per document                        | `P5-098`           | pass                   |
+| Failure is retryable                              | `P5-097`           | pass                   |
+| Asset present but global absent fails closed      | `P5-090`-adjacent  | pass                   |
+| CSP `frame-src` restricted to the approved origin | `P5-110`, `P5-111` | pass                   |
+| Real SDK against real server                      | `P5-090` full form | **BLOCKED_BY_LICENSE** |
 
 Commands: `cd apps/web && pnpm --silent vitest run --config vitest.config.ts test/embed-sdk.test.ts`
 (19 passing), `pnpm --silent typecheck`, `pnpm lint`.

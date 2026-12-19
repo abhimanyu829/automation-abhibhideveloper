@@ -1,7 +1,4 @@
-import {
-  ActivepiecesError,
-  errorCodeForStatus,
-} from './activepieces.errors';
+import { ActivepiecesError, errorCodeForStatus } from './activepieces.errors';
 
 /**
  * The only place in the SaaS that performs an HTTP request against Activepieces.
@@ -84,7 +81,10 @@ export class ActivepiecesTransport {
    * Every failure becomes an {@link ActivepiecesError}: a caller never sees a `TypeError` from
    * `fetch`, an `AbortError` from the timeout, or a parse error from malformed JSON.
    */
-  async read(operation: ActivepiecesOperation, correlationId: string | null = null): Promise<TransportResult> {
+  async read(
+    operation: ActivepiecesOperation,
+    correlationId: string | null = null,
+  ): Promise<TransportResult> {
     const path = ACTIVEPIECES_OPERATIONS[operation];
     const controller = new AbortController();
     const timer = setTimeout(() => {
@@ -115,10 +115,14 @@ export class ActivepiecesTransport {
 
     // A redirect is a host change. Treat it as a refusal, whatever the target says.
     if (response.status >= 300 && response.status < 400) {
-      throw new ActivepiecesError('ACTIVEPIECES_REQUEST_REJECTED', 'Activepieces answered with a redirect, which is not followed.', {
-        vendorStatus: response.status,
-        correlationId,
-      });
+      throw new ActivepiecesError(
+        'ACTIVEPIECES_REQUEST_REJECTED',
+        'Activepieces answered with a redirect, which is not followed.',
+        {
+          vendorStatus: response.status,
+          correlationId,
+        },
+      );
     }
 
     const body = await this.readBounded(response, correlationId);
@@ -145,15 +149,22 @@ export class ActivepiecesTransport {
    * The cap is applied to the text that actually arrived rather than only to a `content-length`
    * header, because a chunked or lying response would otherwise be unbounded (§P5-027).
    */
-  private async readBounded(response: HttpResponseLike, correlationId: string | null): Promise<string> {
+  private async readBounded(
+    response: HttpResponseLike,
+    correlationId: string | null,
+  ): Promise<string> {
     const declared = response.headers.get('content-length');
     if (declared !== null) {
       const size = Number(declared);
       if (Number.isFinite(size) && size > this.maxResponseBytes) {
-        throw new ActivepiecesError('ACTIVEPIECES_REQUEST_REJECTED', 'Activepieces response exceeded the configured size limit.', {
-          vendorStatus: response.status,
-          correlationId,
-        });
+        throw new ActivepiecesError(
+          'ACTIVEPIECES_REQUEST_REJECTED',
+          'Activepieces response exceeded the configured size limit.',
+          {
+            vendorStatus: response.status,
+            correlationId,
+          },
+        );
       }
     }
 
@@ -161,17 +172,25 @@ export class ActivepiecesTransport {
     try {
       text = await response.text();
     } catch {
-      throw new ActivepiecesError('ACTIVEPIECES_UNAVAILABLE', 'Activepieces response could not be read.', {
-        vendorStatus: response.status,
-        correlationId,
-      });
+      throw new ActivepiecesError(
+        'ACTIVEPIECES_UNAVAILABLE',
+        'Activepieces response could not be read.',
+        {
+          vendorStatus: response.status,
+          correlationId,
+        },
+      );
     }
 
     if (text.length > this.maxResponseBytes) {
-      throw new ActivepiecesError('ACTIVEPIECES_REQUEST_REJECTED', 'Activepieces response exceeded the configured size limit.', {
-        vendorStatus: response.status,
-        correlationId,
-      });
+      throw new ActivepiecesError(
+        'ACTIVEPIECES_REQUEST_REJECTED',
+        'Activepieces response exceeded the configured size limit.',
+        {
+          vendorStatus: response.status,
+          correlationId,
+        },
+      );
     }
     return text;
   }
@@ -215,9 +234,13 @@ export function parseJsonBody(body: string, correlationId: string | null = null)
   try {
     return JSON.parse(body) as unknown;
   } catch {
-    throw new ActivepiecesError('ACTIVEPIECES_UNAVAILABLE', 'Activepieces returned a response that is not JSON.', {
-      correlationId,
-    });
+    throw new ActivepiecesError(
+      'ACTIVEPIECES_UNAVAILABLE',
+      'Activepieces returned a response that is not JSON.',
+      {
+        correlationId,
+      },
+    );
   }
 }
 

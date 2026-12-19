@@ -12,18 +12,18 @@ is not claimed.
 
 ## 1. What was built
 
-| Area | Artefact | State |
-| --- | --- | --- |
-| Workspace routes | `apps/api/src/integrations/activepieces/activepieces.controller.ts` | IMPLEMENTED_AND_VERIFIED |
-| Route behaviour + gates | `activepieces.workspace.service.ts` | IMPLEMENTED_AND_VERIFIED (gates) |
-| Binding read | `apps/api/src/tenancy/automation-binding.service.ts` | IMPLEMENTED_AND_VERIFIED |
-| Vendor error → HTTP | `apps/api/src/common/filters/exception-mapper.ts` | IMPLEMENTED_AND_VERIFIED |
-| Contract codes + schemas | `packages/contracts/src/index.ts` | IMPLEMENTED_AND_VERIFIED |
-| Startup configuration | `activepieces.module.ts`, `activepieces.tokens.ts`, `bootstrap.ts` | IMPLEMENTED_AND_VERIFIED |
-| Pinned SDK loader | `apps/web/lib/embed-sdk.ts` | IMPLEMENTED_AND_VERIFIED |
-| Embed component | `apps/web/components/activepieces-embed.tsx` | IMPLEMENTED_AND_VERIFIED (states only) |
-| CSP + frame policy | `apps/web/next.config.ts` | IMPLEMENTED_AND_VERIFIED |
-| Real iframe against a licensed instance | — | **BLOCKED_BY_LICENSE** |
+| Area                                    | Artefact                                                            | State                                  |
+| --------------------------------------- | ------------------------------------------------------------------- | -------------------------------------- |
+| Workspace routes                        | `apps/api/src/integrations/activepieces/activepieces.controller.ts` | IMPLEMENTED_AND_VERIFIED               |
+| Route behaviour + gates                 | `activepieces.workspace.service.ts`                                 | IMPLEMENTED_AND_VERIFIED (gates)       |
+| Binding read                            | `apps/api/src/tenancy/automation-binding.service.ts`                | IMPLEMENTED_AND_VERIFIED               |
+| Vendor error → HTTP                     | `apps/api/src/common/filters/exception-mapper.ts`                   | IMPLEMENTED_AND_VERIFIED               |
+| Contract codes + schemas                | `packages/contracts/src/index.ts`                                   | IMPLEMENTED_AND_VERIFIED               |
+| Startup configuration                   | `activepieces.module.ts`, `activepieces.tokens.ts`, `bootstrap.ts`  | IMPLEMENTED_AND_VERIFIED               |
+| Pinned SDK loader                       | `apps/web/lib/embed-sdk.ts`                                         | IMPLEMENTED_AND_VERIFIED               |
+| Embed component                         | `apps/web/components/activepieces-embed.tsx`                        | IMPLEMENTED_AND_VERIFIED (states only) |
+| CSP + frame policy                      | `apps/web/next.config.ts`                                           | IMPLEMENTED_AND_VERIFIED               |
+| Real iframe against a licensed instance | —                                                                   | **BLOCKED_BY_LICENSE**                 |
 
 ## 2. Route contract (as implemented)
 
@@ -90,27 +90,27 @@ overrides, and nothing else, which is exactly what `activepieces-workspace.test.
 
 ## 4. Verification
 
-| Command | Result |
-| --- | --- |
-| `pnpm --silent tsc --noEmit -p tsconfig.json` (api) | pass, exit 0 |
-| `pnpm --silent typecheck` (web) | pass, exit 0 |
-| `pnpm lint` (root, eslint over the repository) | pass, exit 0 |
-| `pnpm --silent vitest run --config vitest.integration.config.ts test/integration/activepieces-workspace.test.ts` | **7/7** |
-| `pnpm --silent vitest run --config vitest.config.ts test/embed-sdk.test.ts test/activepieces-embed.test.tsx` | **27/27** (19 + 8) |
-| `pnpm --silent vitest run --config vitest.unit.config.ts` | see `docs/phase-5/test-results.md` |
-| `pnpm --silent vitest run --config vitest.integration.config.ts` | see `docs/phase-5/test-results.md` |
+| Command                                                                                                          | Result                             |
+| ---------------------------------------------------------------------------------------------------------------- | ---------------------------------- |
+| `pnpm --silent tsc --noEmit -p tsconfig.json` (api)                                                              | pass, exit 0                       |
+| `pnpm --silent typecheck` (web)                                                                                  | pass, exit 0                       |
+| `pnpm lint` (root, eslint over the repository)                                                                   | pass, exit 0                       |
+| `pnpm --silent vitest run --config vitest.integration.config.ts test/integration/activepieces-workspace.test.ts` | **7/7**                            |
+| `pnpm --silent vitest run --config vitest.config.ts test/embed-sdk.test.ts test/activepieces-embed.test.tsx`     | **27/27** (19 + 8)                 |
+| `pnpm --silent vitest run --config vitest.unit.config.ts`                                                        | see `docs/phase-5/test-results.md` |
+| `pnpm --silent vitest run --config vitest.integration.config.ts`                                                 | see `docs/phase-5/test-results.md` |
 
 ### The route suite, case by case
 
-| Test | Assertion that would fail if the control were absent |
-| --- | --- |
-| `P5-055/P5-062` anonymous | 401 `UNAUTHENTICATED` — no route is reachable without a session |
-| `P5-062` non-member | 403/404, and the response body does not contain the workspace id |
-| `P5-007` | registry reports `embed_session = LICENSE_GATED`, `instance_health = AVAILABLE`, `version 0.95.0`, `licenceConfirmed false`, `phase3IngressReady false`; activation family not `AVAILABLE`; no credential-shaped text in the payload |
-| `P5-010` | real probe against the pinned instance: `healthy true` **and** `licenceConfirmed false` in one response; `embed.refusalCode = ACTIVEPIECES_FEATURE_NOT_LICENSED`; `embed.origin null`; `binding.provisioned false` |
-| `P5-180` | the same cookies without `x-csrf-token` are refused, and the refusal carries no token-shaped string |
-| `P5-014/P5-042` | 403 `ACTIVEPIECES_FEATURE_NOT_LICENSED` with no `eyJ`-shaped text and no vendor detail |
-| `P5-070` | a `workspace_viewer` reads `status` (200) and is refused `embed-session` with 403 `FORBIDDEN` — the authorization refusal, not the licence refusal, which is what stops a licence ever becoming a bypass |
+| Test                      | Assertion that would fail if the control were absent                                                                                                                                                                                 |
+| ------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `P5-055/P5-062` anonymous | 401 `UNAUTHENTICATED` — no route is reachable without a session                                                                                                                                                                      |
+| `P5-062` non-member       | 403/404, and the response body does not contain the workspace id                                                                                                                                                                     |
+| `P5-007`                  | registry reports `embed_session = LICENSE_GATED`, `instance_health = AVAILABLE`, `version 0.95.0`, `licenceConfirmed false`, `phase3IngressReady false`; activation family not `AVAILABLE`; no credential-shaped text in the payload |
+| `P5-010`                  | real probe against the pinned instance: `healthy true` **and** `licenceConfirmed false` in one response; `embed.refusalCode = ACTIVEPIECES_FEATURE_NOT_LICENSED`; `embed.origin null`; `binding.provisioned false`                   |
+| `P5-180`                  | the same cookies without `x-csrf-token` are refused, and the refusal carries no token-shaped string                                                                                                                                  |
+| `P5-014/P5-042`           | 403 `ACTIVEPIECES_FEATURE_NOT_LICENSED` with no `eyJ`-shaped text and no vendor detail                                                                                                                                               |
+| `P5-070`                  | a `workspace_viewer` reads `status` (200) and is refused `embed-session` with 403 `FORBIDDEN` — the authorization refusal, not the licence refusal, which is what stops a licence ever becoming a bypass                             |
 
 What these tests deliberately do **not** claim: that a licensed instance accepts a minted token, or
 that an iframe renders. Both are Gate E, both are blocked, and the component renders
@@ -131,13 +131,13 @@ component's keyed-by-`workspaceId` lifecycle that aborts an in-flight token requ
 
 ## 6. Blockers (unchanged by this stage)
 
-| Blocker | Owner | Effect here |
-| --- | --- | --- |
-| No Activepieces licence, no written commercial confirmation | Product/commercial | `embed_session` is `LICENSE_GATED`; no token is ever minted; Gate D and Gate E stay BLOCKED |
-| No project provisioning on this edition | Vendor edition | bindings cannot carry a project reference, so `PROJECT_NOT_PROVISIONED` is the only reachable answer past the licence gate |
-| No public embed origin / staging DNS/TLS | Infrastructure | `embed.origin` is null; the component cannot reach a real instance even if licensed |
-| Phase 3 Gate E (public ingress, webhook/schedule activation) | Phase 3 owner | activation family stays non-`AVAILABLE`; no route in this stage can enable it |
-| `P4-KI-40` — local dev secrets were printed once and need rotation | Owner | rotation still required before any non-development use |
+| Blocker                                                            | Owner              | Effect here                                                                                                                |
+| ------------------------------------------------------------------ | ------------------ | -------------------------------------------------------------------------------------------------------------------------- |
+| No Activepieces licence, no written commercial confirmation        | Product/commercial | `embed_session` is `LICENSE_GATED`; no token is ever minted; Gate D and Gate E stay BLOCKED                                |
+| No project provisioning on this edition                            | Vendor edition     | bindings cannot carry a project reference, so `PROJECT_NOT_PROVISIONED` is the only reachable answer past the licence gate |
+| No public embed origin / staging DNS/TLS                           | Infrastructure     | `embed.origin` is null; the component cannot reach a real instance even if licensed                                        |
+| Phase 3 Gate E (public ingress, webhook/schedule activation)       | Phase 3 owner      | activation family stays non-`AVAILABLE`; no route in this stage can enable it                                              |
+| `P4-KI-40` — local dev secrets were printed once and need rotation | Owner              | rotation still required before any non-development use                                                                     |
 
 ## 7. Files
 

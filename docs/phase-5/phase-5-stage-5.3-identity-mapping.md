@@ -8,44 +8,44 @@ Depends on Stage 5.2 (`900cd66`).
 
 ## 1. What was added, and what was deliberately not added
 
-| Decision | Why |
-| --- | --- |
-| New table `automation_external_identities` (migration 0008) | The Phase 4 binding contract maps *workspace → environment*; a per-member identifier is a different fact and would have been a nullable column abused for two meanings |
-| Extended, not duplicated, the Phase 4 boundary | The new table reuses `workspaces(id, tenant_id)` through a composite FK and the Phase 4 RLS pattern verbatim — no second tenancy model |
-| `state` allows only `pending` and `disabled` | There is no `provisioned` because no adapter exists. A state that cannot be reached cannot be claimed |
-| No `DELETE` policy | History survives a suspension (P5-050) and a departed member's identifier cannot be reissued to someone else. `disableIdentity` is the only way to take access away |
-| `external_user_id` generated server-side, shape enforced by a `check` | `apu_` + 32 hex. Not derived from an email (which changes) or from the user id (which is ours to keep private), and not sequential (P5-034/035) |
-| One identity per `(workspace_id, user_id)` and one member per `(workspace_id, external_user_id)` | Two unique constraints: a member cannot have two identities, and two members cannot share one |
+| Decision                                                                                         | Why                                                                                                                                                                    |
+| ------------------------------------------------------------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| New table `automation_external_identities` (migration 0008)                                      | The Phase 4 binding contract maps _workspace → environment_; a per-member identifier is a different fact and would have been a nullable column abused for two meanings |
+| Extended, not duplicated, the Phase 4 boundary                                                   | The new table reuses `workspaces(id, tenant_id)` through a composite FK and the Phase 4 RLS pattern verbatim — no second tenancy model                                 |
+| `state` allows only `pending` and `disabled`                                                     | There is no `provisioned` because no adapter exists. A state that cannot be reached cannot be claimed                                                                  |
+| No `DELETE` policy                                                                               | History survives a suspension (P5-050) and a departed member's identifier cannot be reissued to someone else. `disableIdentity` is the only way to take access away    |
+| `external_user_id` generated server-side, shape enforced by a `check`                            | `apu_` + 32 hex. Not derived from an email (which changes) or from the user id (which is ours to keep private), and not sequential (P5-034/035)                        |
+| One identity per `(workspace_id, user_id)` and one member per `(workspace_id, external_user_id)` | Two unique constraints: a member cannot have two identities, and two members cannot share one                                                                          |
 
 ## 2. Role mapping: the vendor model is narrower than ours
 
 Activepieces 0.95.0 ships exactly `ADMIN` / `EDITOR` / `VIEWER` (audit §9.2, read from the shipped
 bundle). This platform has seven tenant/workspace roles. The mapping therefore grants the same or
-*less* privilege, never more:
+_less_ privilege, never more:
 
-| SaaS role | Vendor role | Reasoning |
-| --- | --- | --- |
-| `tenant_owner`, `tenant_admin`, `workspace_admin` | `ADMIN` | Full workspace administration |
-| `workspace_editor` | `EDITOR` | Authors flows |
-| `workspace_operator` | `VIEWER` | May run, not author. The vendor has no operator role, so the mapping takes the least-privileged option and the SaaS backend keeps the real permission |
-| `workspace_viewer` | `VIEWER` | Read-only |
-| `tenant_member` | **none** | Tenant membership is not access to any workspace's automation |
-| `platform_super_admin`, `platform_support_readonly`, `platform_operations` | **none** | Platform staff must not inherit a customer project role through this path |
-| anything unrecognised | **none** | Returns `null` rather than guessing; callers treat `null` as "no embed session" |
+| SaaS role                                                                  | Vendor role | Reasoning                                                                                                                                             |
+| -------------------------------------------------------------------------- | ----------- | ----------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `tenant_owner`, `tenant_admin`, `workspace_admin`                          | `ADMIN`     | Full workspace administration                                                                                                                         |
+| `workspace_editor`                                                         | `EDITOR`    | Authors flows                                                                                                                                         |
+| `workspace_operator`                                                       | `VIEWER`    | May run, not author. The vendor has no operator role, so the mapping takes the least-privileged option and the SaaS backend keeps the real permission |
+| `workspace_viewer`                                                         | `VIEWER`    | Read-only                                                                                                                                             |
+| `tenant_member`                                                            | **none**    | Tenant membership is not access to any workspace's automation                                                                                         |
+| `platform_super_admin`, `platform_support_readonly`, `platform_operations` | **none**    | Platform staff must not inherit a customer project role through this path                                                                             |
+| anything unrecognised                                                      | **none**    | Returns `null` rather than guessing; callers treat `null` as "no embed session"                                                                       |
 
 `mapSaasRoleToVendorRole` is the only place this lives, and a test asserts every value it can return
 is one of the three roles the installed release actually has.
 
 ## 3. Evidence
 
-| Check | Command | Result |
-| --- | --- | --- |
-| Role mapping unit tests | `… vitest.unit.config.ts test/unit/activepieces-role-mapping.test.ts` | **9 passed (9)**, exit 0 |
-| Identity mapping integration | `… vitest.integration.config.ts test/integration/automation-external-identities.test.ts` | **9 passed (9)** |
-| Migration count guard | `… test/integration/deployment-config.test.ts` | **2 passed**, now expecting eight applied migrations |
-| Both together | the command above | **11 passed (11)**, exit 0 |
-| Migration state | `migrate.ts up`, `migrate.ts status` | `Applied 0008 … (135ms)`, `Applied migrations: 8`, `Pending: 0` |
-| Typecheck / lint | `tsc --noEmit`, `eslint` | exit 0 / exit 0 |
+| Check                        | Command                                                                                  | Result                                                          |
+| ---------------------------- | ---------------------------------------------------------------------------------------- | --------------------------------------------------------------- |
+| Role mapping unit tests      | `… vitest.unit.config.ts test/unit/activepieces-role-mapping.test.ts`                    | **9 passed (9)**, exit 0                                        |
+| Identity mapping integration | `… vitest.integration.config.ts test/integration/automation-external-identities.test.ts` | **9 passed (9)**                                                |
+| Migration count guard        | `… test/integration/deployment-config.test.ts`                                           | **2 passed**, now expecting eight applied migrations            |
+| Both together                | the command above                                                                        | **11 passed (11)**, exit 0                                      |
+| Migration state              | `migrate.ts up`, `migrate.ts status`                                                     | `Applied 0008 … (135ms)`, `Applied migrations: 8`, `Pending: 0` |
+| Typecheck / lint             | `tsc --noEmit`, `eslint`                                                                 | exit 0 / exit 0                                                 |
 
 What the integration suite proves, through the real `saas_app` runtime role:
 
@@ -54,7 +54,7 @@ What the integration suite proves, through the real `saas_app` runtime role:
 - **eight concurrent** `ensureIdentity` calls produce exactly one row and one identifier — the
   `on conflict do nothing` plus an in-transaction re-read is the idempotency mechanism, not a check
   performed in application memory;
-- the same user in a second workspace gets a *different* identifier;
+- the same user in a second workspace gets a _different_ identifier;
 - renaming the user's email leaves the identifier unchanged (P5-043);
 - a foreign tenant holding a perfectly valid context of its own lists **zero** rows for our
   workspace, and a null-scope read sees zero (P5-040/041);

@@ -9,10 +9,10 @@ SaaS user   ─► workspace identity row ─► stable opaque external user id 
 
 Two rows carry it, both FORCE-RLS and both tenant-scoped:
 
-| Row | Holds | Never holds |
-| --- | --- | --- |
-| `automation_environment_bindings` | tenant, workspace, provider, state, blocked reason, `external_project_ref` | a project reference unless provisioned |
-| `automation_external_identities` | workspace, user, `external_user_id`, state | email, name, role, or any vendor credential |
+| Row                               | Holds                                                                      | Never holds                                 |
+| --------------------------------- | -------------------------------------------------------------------------- | ------------------------------------------- |
+| `automation_environment_bindings` | tenant, workspace, provider, state, blocked reason, `external_project_ref` | a project reference unless provisioned      |
+| `automation_external_identities`  | workspace, user, `external_user_id`, state                                 | email, name, role, or any vendor credential |
 
 ## 2. Stable identifiers
 
@@ -39,12 +39,12 @@ session and the binding, in that order. `P5-036`/`P5-037` are satisfied by absen
 
 ## 3. Lifecycle
 
-| Phase | Trigger | Change |
-| --- | --- | --- |
-| `pending` | first authorized request for a member | row inserted (idempotent `insert … on conflict do nothing` then re-read) |
-| provisioned / verified | **not reachable** — requires a vendor project | no code path sets it |
-| `disabled` | member removed or suspended | state flips; the row is kept |
-| deleted | **never** | there is no delete policy on the table |
+| Phase                  | Trigger                                       | Change                                                                   |
+| ---------------------- | --------------------------------------------- | ------------------------------------------------------------------------ |
+| `pending`              | first authorized request for a member         | row inserted (idempotent `insert … on conflict do nothing` then re-read) |
+| provisioned / verified | **not reachable** — requires a vendor project | no code path sets it                                                     |
+| `disabled`             | member removed or suspended                   | state flips; the row is kept                                             |
+| deleted                | **never**                                     | there is no delete policy on the table                                   |
 
 Concurrency: `ensureIdentity` uses an insert-on-conflict followed by a re-read, so two simultaneous
 requests for the same member produce one row and both callers receive the same id (`P5-048`, `P5-049`,
@@ -58,17 +58,17 @@ different person.
 
 One function, `mapSaasRoleToVendorRole`, is the only translation:
 
-| SaaS role | Vendor project role | Why |
-| --- | --- | --- |
-| `tenant_owner` | `ADMIN` | owns the tenant; holds no workspace membership row, so it must be mapped explicitly |
-| `tenant_admin` | `ADMIN` | administers all workspaces |
-| `workspace_admin` | `ADMIN` | manages the workspace |
-| `workspace_editor` | `EDITOR` | authors flows |
-| `workspace_operator` | `VIEWER` | may act on runs, not author |
-| `workspace_viewer` | `VIEWER` | reads |
+| SaaS role            | Vendor project role | Why                                                                                 |
+| -------------------- | ------------------- | ----------------------------------------------------------------------------------- |
+| `tenant_owner`       | `ADMIN`             | owns the tenant; holds no workspace membership row, so it must be mapped explicitly |
+| `tenant_admin`       | `ADMIN`             | administers all workspaces                                                          |
+| `workspace_admin`    | `ADMIN`             | manages the workspace                                                               |
+| `workspace_editor`   | `EDITOR`            | authors flows                                                                       |
+| `workspace_operator` | `VIEWER`            | may act on runs, not author                                                         |
+| `workspace_viewer`   | `VIEWER`            | reads                                                                               |
 
-Nothing is ever mapped to `ADMIN` by default. An unknown role returns `null`, and `null` means *no
-embed session at all* — not "pick a default".
+Nothing is ever mapped to `ADMIN` by default. An unknown role returns `null`, and `null` means _no
+embed session at all_ — not "pick a default".
 
 ### The honest limit
 
@@ -82,19 +82,19 @@ bypass (`P5-070`).
 
 ## 5. Tenant isolation evidence
 
-| Property | Evidence |
-| --- | --- |
-| A foreign workspace id is indistinguishable from a missing one | `P5-062`, Phase 4 tenancy suites |
-| Mapping reads are tenant-scoped and RLS-enforced | `automation-external-identities.test.ts`, real `saas_app` role |
-| Two tenants cannot share a project | `check (external_project_ref is null)` in every state, migration 0007 |
-| No email-derived identity | schema has no email column; id is random (`P5-042`–`P5-044` by construction) |
-| Concurrent creation does not duplicate | `P5-048`/`P5-049` (identity suite), `P5-215` (route suite) |
-| Disabled identity keeps history | no delete policy; state column only (`P5-050`) |
+| Property                                                       | Evidence                                                                     |
+| -------------------------------------------------------------- | ---------------------------------------------------------------------------- |
+| A foreign workspace id is indistinguishable from a missing one | `P5-062`, Phase 4 tenancy suites                                             |
+| Mapping reads are tenant-scoped and RLS-enforced               | `automation-external-identities.test.ts`, real `saas_app` role               |
+| Two tenants cannot share a project                             | `check (external_project_ref is null)` in every state, migration 0007        |
+| No email-derived identity                                      | schema has no email column; id is random (`P5-042`–`P5-044` by construction) |
+| Concurrent creation does not duplicate                         | `P5-048`/`P5-049` (identity suite), `P5-215` (route suite)                   |
+| Disabled identity keeps history                                | no delete policy; state column only (`P5-050`)                               |
 
 ## 6. Provisioning: the part that does not exist
 
 `external_project_ref` is constrained to `null` in every binding state. That is not an oversight; it
-is the schema saying *this deployment cannot provision a project*. Consequences:
+is the schema saying _this deployment cannot provision a project_. Consequences:
 
 - `ACTIVEPIECES_PROJECT_NOT_PROVISIONED` is a normal answer, not an anomaly;
 - `AutomationBindingService.isProvisioned` reads the **reference**, never the state name, so a state

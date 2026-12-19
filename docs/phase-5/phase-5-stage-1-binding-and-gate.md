@@ -2,7 +2,7 @@
 
 Stage 1 of the controlled Phase 5 track, after the Stage 0 preflight
 ([`phase-5-preflight.md`](phase-5-preflight.md)). Design plus the two pieces of machinery that
-must exist **before** any adapter: a binding that can say *why* it has no automation environment,
+must exist **before** any adapter: a binding that can say _why_ it has no automation environment,
 and a server-side gate that refuses provisioning for a named reason.
 
 No Activepieces capability was enabled, called or claimed in this stage. The gate's job is to make
@@ -17,14 +17,14 @@ Phase 4 allowed exactly two binding states, both meaning "no automation environm
 environment is one of four things, and that an operator reading a screen or a log needs to know
 which. This migration adds the ability to record it — and nothing else:
 
-| Change | Why |
-| --- | --- |
-| `state` may now be `unassigned`, `not_provisioned` or `provisioning_blocked` | A blocked binding is a real state, distinct from "nobody has looked at it yet". |
-| New `blocked_reason text` | The reason is data, so the API and the UI report the same thing. |
-| `automation_bindings_blocked_reason_paired` | `provisioning_blocked` **must** carry a reason, and an unblocked binding **must not**. Both directions, so a stale reason cannot linger. |
-| `automation_bindings_blocked_reason_valid` | Closed vocabulary: `licence_required`, `plan_limit`, `infra_blocked`, `not_configured`. Free text would leak vendor detail to clients and drift from the application. |
-| `automation_bindings_no_ref_until_provisioned` (tightened) | `external_project_ref is null` in **every** state. Unchanged in effect, simpler in form. |
-| `automation_bindings_state_valid` (extended) | `provisioned` remains illegal. There is still no way to claim readiness. |
+| Change                                                                       | Why                                                                                                                                                                   |
+| ---------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `state` may now be `unassigned`, `not_provisioned` or `provisioning_blocked` | A blocked binding is a real state, distinct from "nobody has looked at it yet".                                                                                       |
+| New `blocked_reason text`                                                    | The reason is data, so the API and the UI report the same thing.                                                                                                      |
+| `automation_bindings_blocked_reason_paired`                                  | `provisioning_blocked` **must** carry a reason, and an unblocked binding **must not**. Both directions, so a stale reason cannot linger.                              |
+| `automation_bindings_blocked_reason_valid`                                   | Closed vocabulary: `licence_required`, `plan_limit`, `infra_blocked`, `not_configured`. Free text would leak vendor detail to clients and drift from the application. |
+| `automation_bindings_no_ref_until_provisioned` (tightened)                   | `external_project_ref is null` in **every** state. Unchanged in effect, simpler in form.                                                                              |
+| `automation_bindings_state_valid` (extended)                                 | `provisioned` remains illegal. There is still no way to claim readiness.                                                                                              |
 
 Unchanged and re-verified: `automation_bindings_workspace_unique` (one binding per workspace),
 `automation_bindings_workspace_in_tenant` (composite FK `(workspace_id, tenant_id)` →
@@ -36,14 +36,14 @@ LEVEL SECURITY` on the table.
 A pure decision function over two configuration inputs. No I/O, no database, no network, nothing
 to mock.
 
-| Rule | Behaviour | Why it is written that way |
-| --- | --- | --- |
-| Closed by default | Unset, empty or unrecognised `AP_INTEGRATION_MODE` → `disabled`, reason `not_configured` | A typo must close the gate, not open it. |
-| Two-key open | `AP_INTEGRATION_MODE=enabled` **and** `AP_INTEGRATION_LICENCE_CONFIRMED=true` | The gate cannot verify a licence, so it refuses without the owner's explicit assertion that written confirmation exists. |
-| Nominating a reason, not a generic refusal | Closed states report `licence_required` / `not_configured` | An operator must see which document or decision is missing. |
-| `read_only` is not `enabled` | `read_only` never permits provisioning, even licensed | Reading future status and creating an environment are different permissions. |
-| "May" vs "can" | An open gate still reports `provisioningImplemented: false` | Stage 1 ships the gate, not the adapter. Configuration alone must never imply a working integration. |
-| No bypass | `assertAutomationProvisioningAllowed` refuses when closed **and** when unimplemented | There is no branch that returns quietly. |
+| Rule                                       | Behaviour                                                                                | Why it is written that way                                                                                               |
+| ------------------------------------------ | ---------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------ |
+| Closed by default                          | Unset, empty or unrecognised `AP_INTEGRATION_MODE` → `disabled`, reason `not_configured` | A typo must close the gate, not open it.                                                                                 |
+| Two-key open                               | `AP_INTEGRATION_MODE=enabled` **and** `AP_INTEGRATION_LICENCE_CONFIRMED=true`            | The gate cannot verify a licence, so it refuses without the owner's explicit assertion that written confirmation exists. |
+| Nominating a reason, not a generic refusal | Closed states report `licence_required` / `not_configured`                               | An operator must see which document or decision is missing.                                                              |
+| `read_only` is not `enabled`               | `read_only` never permits provisioning, even licensed                                    | Reading future status and creating an environment are different permissions.                                             |
+| "May" vs "can"                             | An open gate still reports `provisioningImplemented: false`                              | Stage 1 ships the gate, not the adapter. Configuration alone must never imply a working integration.                     |
+| No bypass                                  | `assertAutomationProvisioningAllowed` refuses when closed **and** when unimplemented     | There is no branch that returns quietly.                                                                                 |
 
 `AutomationCapabilityDisabledError` carries `code: 'FEATURE_DISABLED'` — the same code
 Activepieces answers with — so a client cannot tell whether the ceiling is ours or the vendor's,
@@ -75,15 +75,15 @@ state=not_provisioned,       external_project_ref='proj'  -> violates automation
 
 ### 2.3 Automated tests
 
-| Suite | Command | Result |
-| --- | --- | --- |
-| Unit — gate decision function | `pnpm --silent vitest run --config vitest.unit.config.ts test/unit/automation-capability.test.ts` | **10 passed (10)**, exit 0 |
-| Integration — binding constraints | `... test/integration/automation-capability.test.ts` | **8 passed (8)**, exit 0 |
-| Migration-affected suites | `deployment-config`, `migration-lifecycle`, `automation-capability` | **14 passed (14)**, exit 0 |
-| Full integration | `pnpm --silent vitest run --config vitest.integration.config.ts` | **323 passed (323) over 30 files**, exit 0 — the 315 Round 45 cases plus this stage's 8 |
-| Full unit | `pnpm --silent vitest run --config vitest.unit.config.ts` | **343 passed (343) over 24 files**, exit 0 — the 333 Round 45 cases plus this stage's 10 |
-| Typecheck | `pnpm --silent tsc --noEmit -p tsconfig.json` | exit 0 |
-| Lint | `pnpm lint` (repository-wide) | exit 0 |
+| Suite                             | Command                                                                                           | Result                                                                                   |
+| --------------------------------- | ------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------- |
+| Unit — gate decision function     | `pnpm --silent vitest run --config vitest.unit.config.ts test/unit/automation-capability.test.ts` | **10 passed (10)**, exit 0                                                               |
+| Integration — binding constraints | `... test/integration/automation-capability.test.ts`                                              | **8 passed (8)**, exit 0                                                                 |
+| Migration-affected suites         | `deployment-config`, `migration-lifecycle`, `automation-capability`                               | **14 passed (14)**, exit 0                                                               |
+| Full integration                  | `pnpm --silent vitest run --config vitest.integration.config.ts`                                  | **323 passed (323) over 30 files**, exit 0 — the 315 Round 45 cases plus this stage's 8  |
+| Full unit                         | `pnpm --silent vitest run --config vitest.unit.config.ts`                                         | **343 passed (343) over 24 files**, exit 0 — the 333 Round 45 cases plus this stage's 10 |
+| Typecheck                         | `pnpm --silent tsc --noEmit -p tsconfig.json`                                                     | exit 0                                                                                   |
+| Lint                              | `pnpm lint` (repository-wide)                                                                     | exit 0                                                                                   |
 
 The unit cases prove, among others: the default is closed; a licence-less `enabled` is refused
 with `licence_required`; `read_only` never provisions; the open state is reachable only with both
@@ -105,7 +105,7 @@ and a runtime session with no tenant context sees zero rows.
 2. **A test encoded the wrong expectation.** The first typo case asserted that `'ENABLED '`
    (upper case, trailing space) must stay closed. The parser deliberately normalises case and
    whitespace so an operator can write `ENABLED`; the test now asserts that normalisation
-   *opens* the gate while a word outside the vocabulary closes it. Correcting the test, not the
+   _opens_ the gate while a word outside the vocabulary closes it. Correcting the test, not the
    parser, is the right call here — but it is recorded rather than quietly edited.
 
 ## 3. Security findings
@@ -120,15 +120,15 @@ and a runtime session with no tenant context sees zero rows.
 
 ## 4. Remaining blockers (unchanged by this stage)
 
-| Blocker | Status | Consequence |
-| --- | --- | --- |
-| No written vendor confirmation for shipping `ee` code | owner | Every ee capability stays gated; `AP_INTEGRATION_LICENCE_CONFIRMED` stays unset, so the gate stays closed. |
-| No Activepieces licence key | owner | Project provisioning unavailable. |
-| Free plan answers `402 FEATURE_DISABLED` for a second project | vendor/plan | Tenant-per-project isolation impossible on this plan; not worked around. |
-| No public DNS/TLS (ADR-009) | owner | No webhook ingress, no scheduling, no customer activation. |
-| No mail credentials / alert destination / git remote | owner | Unchanged from the Phase 4 register. |
+| Blocker                                                       | Status      | Consequence                                                                                                |
+| ------------------------------------------------------------- | ----------- | ---------------------------------------------------------------------------------------------------------- |
+| No written vendor confirmation for shipping `ee` code         | owner       | Every ee capability stays gated; `AP_INTEGRATION_LICENCE_CONFIRMED` stays unset, so the gate stays closed. |
+| No Activepieces licence key                                   | owner       | Project provisioning unavailable.                                                                          |
+| Free plan answers `402 FEATURE_DISABLED` for a second project | vendor/plan | Tenant-per-project isolation impossible on this plan; not worked around.                                   |
+| No public DNS/TLS (ADR-009)                                   | owner       | No webhook ingress, no scheduling, no customer activation.                                                 |
+| No mail credentials / alert destination / git remote          | owner       | Unchanged from the Phase 4 register.                                                                       |
 
-Also open from Stage 0, and *not* fixed here: Phase 4's deferred `RLS-187`/`RLS-188` remain
+Also open from Stage 0, and _not_ fixed here: Phase 4's deferred `RLS-187`/`RLS-188` remain
 deferred in [`../phase-4/phase-4-carry-over-register.md`](../phase-4/phase-4-carry-over-register.md),
 and Phase 4 remains **NOT COMPLETE**.
 

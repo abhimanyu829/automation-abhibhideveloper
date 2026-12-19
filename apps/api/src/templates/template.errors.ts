@@ -42,7 +42,9 @@ function refusalBody(
 /** No template or version answers to this identifier, from this caller's point of view. */
 export class TemplateNotFoundError extends NotFoundException {
   constructor() {
-    super(refusalBody('TEMPLATE_NOT_FOUND', 'Template not found', 'template', 'template_not_found'));
+    super(
+      refusalBody('TEMPLATE_NOT_FOUND', 'Template not found', 'template', 'template_not_found'),
+    );
     this.name = 'TemplateNotFoundError';
   }
 }

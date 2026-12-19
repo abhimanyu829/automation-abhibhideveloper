@@ -2,6 +2,7 @@ import { Module } from '@nestjs/common';
 import { AuditModule } from '../audit/audit.module';
 import { AuthModule } from '../auth/auth.module';
 import { AuthorizationModule } from '../authorization/authorization.module';
+import { EntitlementsModule } from '../entitlements/entitlements.module';
 import { TenancyController } from './tenancy.controller';
 import { TenantService } from './tenant.service';
 import { WorkspaceController } from './workspace.controller';
@@ -25,7 +26,7 @@ import { WorkspaceService } from './workspace.service';
  * single import.
  */
 @Module({
-  imports: [AuditModule, AuthModule, AuthorizationModule],
+  imports: [AuditModule, AuthModule, AuthorizationModule, EntitlementsModule],
   controllers: [TenancyController, WorkspaceController],
   providers: [TenantService, WorkspaceService],
   exports: [TenantService, WorkspaceService],

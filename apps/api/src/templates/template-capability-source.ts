@@ -1,5 +1,8 @@
 import { Inject, Injectable } from '@nestjs/common';
-import { buildCapabilityRegistry, capabilityMap } from '../integrations/activepieces/activepieces.capabilities';
+import {
+  buildCapabilityRegistry,
+  capabilityMap,
+} from '../integrations/activepieces/activepieces.capabilities';
 import {
   ACTIVEPIECES_CONFIG,
   ACTIVEPIECES_LICENCE_CONFIRMED,

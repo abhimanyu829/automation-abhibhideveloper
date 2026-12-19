@@ -5,12 +5,12 @@ structural rather than careful.
 
 ## 1. What was built
 
-| Artefact | Purpose |
-| --- | --- |
-| `GET …/activepieces/connections` | Metadata-only listing, `workspace.read`, capability-gated |
-| `activepieces.connections.service.ts` | Gate sequence, plus a pure allowlist mapper |
-| `activepiecesConnectionSummarySchema` (`.strict()`) | The contract that makes an extra field a failure |
-| `apps/api/test/unit/activepieces-connections.test.ts` | 4 tests, including the exclusion proof |
+| Artefact                                              | Purpose                                                   |
+| ----------------------------------------------------- | --------------------------------------------------------- |
+| `GET …/activepieces/connections`                      | Metadata-only listing, `workspace.read`, capability-gated |
+| `activepieces.connections.service.ts`                 | Gate sequence, plus a pure allowlist mapper               |
+| `activepiecesConnectionSummarySchema` (`.strict()`)   | The contract that makes an extra field a failure          |
+| `apps/api/test/unit/activepieces-connections.test.ts` | 4 tests, including the exclusion proof                    |
 
 ## 2. The one property that matters
 
@@ -27,7 +27,7 @@ P5-155/P5-156 returns an allowlisted summary and no auth material
 ```
 
 The contract is `.strict()` for the same reason: if a later change adds `credential` to the schema, the
-schema *accepts* it, and today it does not. The route also asserts the refusal body contains no
+schema _accepts_ it, and today it does not. The route also asserts the refusal body contains no
 `access_token`/`refresh_token`/`client_secret` substring (`P5-153/P5-165`).
 
 ## 3. Health is not a guess

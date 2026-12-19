@@ -41,20 +41,20 @@ entry is allowed but contributes nothing.
 
 Field rules, as enforced by `templateManifestSchema` in `packages/contracts`:
 
-| Field | Rule |
-| --- | --- |
-| `packageSchemaVersion` | Must be exactly `1`. There is no negotiation; an unknown version is an error. |
-| `templateSlug` | `^[a-z0-9][a-z0-9-]{2,63}$`. Must equal the slug of the template it is uploaded to. |
-| `version` | Semantic version, unique per template. |
-| `name` | 1–120 characters. |
-| `summary` | 1–280 characters. |
-| `description` | 0–8000 characters, plain text. |
-| `category` | One of the catalogue categories (`sales`, `marketing`, `operations`, `support`, `finance`, `engineering`). |
-| `tags` | Up to 20, each `^[a-z0-9][a-z0-9-]{0,31}$`. |
-| `activepieces.minVersion` / `maxVersion` | Version or `x`-wildcard range; `maxVersion` may be `null`. |
-| `activepieces.requiredPieces` | Up to 50 piece names matching `^(?:@[a-z0-9][a-z0-9-]{0,49}/)?[a-z0-9][a-z0-9-]{0,63}$`. |
-| `setupInstructions` | Up to 30 strings, each ≤1000 characters. |
-| `workflowFile` | Relative path of the workflow export inside the archive. |
+| Field                                    | Rule                                                                                                       |
+| ---------------------------------------- | ---------------------------------------------------------------------------------------------------------- |
+| `packageSchemaVersion`                   | Must be exactly `1`. There is no negotiation; an unknown version is an error.                              |
+| `templateSlug`                           | `^[a-z0-9][a-z0-9-]{2,63}$`. Must equal the slug of the template it is uploaded to.                        |
+| `version`                                | Semantic version, unique per template.                                                                     |
+| `name`                                   | 1–120 characters.                                                                                          |
+| `summary`                                | 1–280 characters.                                                                                          |
+| `description`                            | 0–8000 characters, plain text.                                                                             |
+| `category`                               | One of the catalogue categories (`sales`, `marketing`, `operations`, `support`, `finance`, `engineering`). |
+| `tags`                                   | Up to 20, each `^[a-z0-9][a-z0-9-]{0,31}$`.                                                                |
+| `activepieces.minVersion` / `maxVersion` | Version or `x`-wildcard range; `maxVersion` may be `null`.                                                 |
+| `activepieces.requiredPieces`            | Up to 50 piece names matching `^(?:@[a-z0-9][a-z0-9-]{0,49}/)?[a-z0-9][a-z0-9-]{0,63}$`.                   |
+| `setupInstructions`                      | Up to 30 strings, each ≤1000 characters.                                                                   |
+| `workflowFile`                           | Relative path of the workflow export inside the archive.                                                   |
 
 The schema is `.strict()`: an unknown field is a validation **error**, not a field silently ignored. That
 is deliberate — a package author who adds `"deployment": {...}` must learn now that nothing reads it.
@@ -63,10 +63,10 @@ is deliberate — a package author who adds `"deployment": {...}` must learn now
 
 Two places hold metadata, and they do different jobs:
 
-- **The manifest** is authoritative for *immutable version* facts: version, declared Activepieces
+- **The manifest** is authoritative for _immutable version_ facts: version, declared Activepieces
   range, required pieces, setup instructions. They are copied into the version row at upload and are
   never edited afterwards.
-- **The platform catalogue row** (`automation_templates`) is authoritative for *customer-facing listing*
+- **The platform catalogue row** (`automation_templates`) is authoritative for _customer-facing listing_
   and lifecycle: name, summary, description, category, tags, pricing display metadata, status.
 
 They are reconciled at upload: `templateSlug` must match the target template's slug, and a mismatch is
@@ -92,12 +92,12 @@ has warnings, and the deployment preflight reports `WORKFLOW_IMPORT` as blocked.
 
 Configuration-driven (`apps/api/src/config/parse-env.ts`), with these defaults:
 
-| Limit | Env | Default |
-| --- | --- | --- |
-| Compressed upload | `TEMPLATE_PACKAGE_MAX_BYTES` | 5 MiB |
-| Uncompressed contents | `TEMPLATE_PACKAGE_MAX_UNCOMPRESSED_BYTES` | 25 MiB |
-| Archive entries | `TEMPLATE_PACKAGE_MAX_ENTRIES` | 200 |
-| Single entry | constant `TEMPLATE_PACKAGE_LIMITS.maxEntryBytes` | 10 MiB |
+| Limit                 | Env                                              | Default |
+| --------------------- | ------------------------------------------------ | ------- |
+| Compressed upload     | `TEMPLATE_PACKAGE_MAX_BYTES`                     | 5 MiB   |
+| Uncompressed contents | `TEMPLATE_PACKAGE_MAX_UNCOMPRESSED_BYTES`        | 25 MiB  |
+| Archive entries       | `TEMPLATE_PACKAGE_MAX_ENTRIES`                   | 200     |
+| Single entry          | constant `TEMPLATE_PACKAGE_LIMITS.maxEntryBytes` | 10 MiB  |
 
 The 5 MiB default is deliberately below `STORAGE_MAX_OBJECT_BYTES`; the parser refuses to start if the
 compressed limit exceeds what storage can hold, or if the uncompressed limit is below the compressed one.

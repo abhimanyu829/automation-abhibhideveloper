@@ -503,7 +503,9 @@ describe('invitation lifecycle (INV)', () => {
       `register ${label}`,
     );
     expectStatus(
-      await client.post('/auth/email/verification/confirm', { token: harness.capturedToken(email) }),
+      await client.post('/auth/email/verification/confirm', {
+        token: harness.capturedToken(email),
+      }),
       200,
       `verify ${label}`,
     );
@@ -754,7 +756,11 @@ describe('invitation lifecycle (INV)', () => {
     // keeps it, this is the original. Either way acceptance must grant the current role.
     const token = harness.capturedToken(email);
     const invitee = await signUp(email, 'INV-145 invitee');
-    expectStatus(await invitee.client.post('/invitations/accept', { token }), 200, 'accept INV-145');
+    expectStatus(
+      await invitee.client.post('/invitations/accept', { token }),
+      200,
+      'accept INV-145',
+    );
 
     const rows = await harness.sql<{ role_id: string }>(
       'select role_id from tenant_memberships where tenant_id = $1 and user_id = $2',
@@ -780,7 +786,11 @@ describe('invitation lifecycle (INV)', () => {
     const invitationId = field(created, 'id');
 
     const invitee = await signUp(email, 'INV-150 invitee');
-    expectStatus(await invitee.client.post('/invitations/accept', { token }), 200, 'accept INV-150');
+    expectStatus(
+      await invitee.client.post('/invitations/accept', { token }),
+      200,
+      'accept INV-150',
+    );
 
     // Revoking a *consumed* invitation is refused (410), which is correct: the token can no
     // longer be acted on. A second, pending invitation is what exercises the revoke event.
@@ -811,7 +821,10 @@ describe('invitation lifecycle (INV)', () => {
     const actions = rows.map((row) => row.action);
     const invitationEvents = actions.filter((action) => action.includes('invitation'));
     // Create, accept and revoke are each recorded in the tenant's scope.
-    expect(invitationEvents.length, `all actions seen: ${JSON.stringify(actions)}`).toBeGreaterThanOrEqual(3);
+    expect(
+      invitationEvents.length,
+      `all actions seen: ${JSON.stringify(actions)}`,
+    ).toBeGreaterThanOrEqual(3);
     const serialised = JSON.stringify(rows);
     expect(serialised).not.toContain(token);
     expect(serialised.toLowerCase()).not.toContain('token_hash');

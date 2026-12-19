@@ -41,7 +41,13 @@ interface Timing {
   readonly samples: number[];
 }
 
-function summarise(timing: Timing): { n: number; p50: number; p95: number; p99: number; max: number } {
+function summarise(timing: Timing): {
+  n: number;
+  p50: number;
+  p95: number;
+  p99: number;
+  max: number;
+} {
   const sorted = [...timing.samples].sort((a, b) => a - b);
   const at = (fraction: number): number => {
     if (sorted.length === 0) return 0;
@@ -93,10 +99,7 @@ function apiRequest(
   const jar = client.snapshot();
   let pending = harness.http()[method](path).set('origin', harness.origin);
   if (jar.size > 0) {
-    pending = pending.set(
-      'cookie',
-      [...jar].map(([name, value]) => `${name}=${value}`).join('; '),
-    );
+    pending = pending.set('cookie', [...jar].map(([name, value]) => `${name}=${value}`).join('; '));
   }
   const csrf = [...jar.entries()].find(([name]) => name.toLowerCase().includes('csrf'))?.[1];
   if (csrf !== undefined) {
@@ -144,11 +147,11 @@ describe('load baseline: 100 users across 10 tenants (§15)', () => {
     crossTenantDenial: { samples: [] },
   };
 
-function samples(name: string): number[] {
-  const timing = timings[name];
-  if (timing === undefined) throw new Error(`unknown timing bucket: ${name}`);
-  return timing.samples;
-}
+  function samples(name: string): number[] {
+    const timing = timings[name];
+    if (timing === undefined) throw new Error(`unknown timing bucket: ${name}`);
+    return timing.samples;
+  }
   beforeAll(async () => {
     harness = await createAuthHarness({ NODE_ENV: 'test', LOG_LEVEL: 'warn' });
 
@@ -259,174 +262,188 @@ function samples(name: string): number[] {
     await harness?.close();
   });
 
-  it(
-    'measures login, session validation, list reads and cross-tenant denial for 100 users',
-    async () => {
-      // ── 1. concurrent login, 100 real credential verifications ──────────────────────────
-      samples('login').push(
-        ...(await measure(
-          accounts.map((account) => async () => {
-            const client = new AuthClient(harness);
-            const result = await client.post('/login', {
-              email: account.email,
-              password: PASSWORD,
-            });
-            return { result, client };
-          }),
-          (outcome) => {
-            check(statusOf(outcome.result) === 200, `login answered ${String(statusOf(outcome.result))}`);
-          },
-        )),
-      );
-
-      // Fresh sessions for the read phase, one per account, so the reads are authenticated
-      // exactly the way the product authenticates them.
-      const clients = new Map<string, AuthClient>();
-      await measure(
+  it('measures login, session validation, list reads and cross-tenant denial for 100 users', async () => {
+    // ── 1. concurrent login, 100 real credential verifications ──────────────────────────
+    samples('login').push(
+      ...(await measure(
         accounts.map((account) => async () => {
           const client = new AuthClient(harness);
           const result = await client.post('/login', {
             email: account.email,
             password: PASSWORD,
           });
-          if (result.status === 200) clients.set(account.userId, client);
-          return result;
+          return { result, client };
         }),
-        (result) => check(statusOf(result) === 200, `session login answered ${String(statusOf(result))}`),
-      );
-      expect(clients.size).toBe(accounts.length);
+        (outcome) => {
+          check(
+            statusOf(outcome.result) === 200,
+            `login answered ${String(statusOf(outcome.result))}`,
+          );
+        },
+      )),
+    );
 
-      // ── 2. session validation ──────────────────────────────────────────────────────────
-      samples('sessionValidation').push(
-        ...(await measure(
-          accounts.map((account) => async () => {
-            const client = clients.get(account.userId);
-            if (client === undefined) throw new Error('no client');
-            return client.get('/me');
-          }),
-          (result) =>
-            check(statusOf(result) === 200, `session validation answered ${String(statusOf(result))}`),
-        )),
-      );
+    // Fresh sessions for the read phase, one per account, so the reads are authenticated
+    // exactly the way the product authenticates them.
+    const clients = new Map<string, AuthClient>();
+    await measure(
+      accounts.map((account) => async () => {
+        const client = new AuthClient(harness);
+        const result = await client.post('/login', {
+          email: account.email,
+          password: PASSWORD,
+        });
+        if (result.status === 200) clients.set(account.userId, client);
+        return result;
+      }),
+      (result) =>
+        check(statusOf(result) === 200, `session login answered ${String(statusOf(result))}`),
+    );
+    expect(clients.size).toBe(accounts.length);
 
-      // ── 3. tenant list for every member ────────────────────────────────────────────────
-      samples('tenantList').push(
-        ...(await measure(
-          accounts.map((account) => async () => {
-            const client = clients.get(account.userId);
-            if (client === undefined) throw new Error('no client');
-            return apiRequest(harness, client, 'get', '/api/v1/tenants');
-          }),
-          (result) => check(statusOf(result) === 200, `tenant list answered ${String(statusOf(result))}`),
-        )),
-      );
-
-      // ── 4. workspace list and member list, as each tenant owner ────────────────────────
-      const owners = accounts.filter((_, index) => index % USERS_PER_TENANT === 0);
-      const listTasks = owners.flatMap((owner) =>
-        Array.from({ length: USERS_PER_TENANT }, () => async () => {
-          const client = clients.get(owner.userId);
+    // ── 2. session validation ──────────────────────────────────────────────────────────
+    samples('sessionValidation').push(
+      ...(await measure(
+        accounts.map((account) => async () => {
+          const client = clients.get(account.userId);
           if (client === undefined) throw new Error('no client');
-          return apiRequest(harness, client, 'get', `/api/v1/tenants/${owner.tenantId}/workspaces`);
+          return client.get('/me');
         }),
-      );
-      samples('workspaceList').push(
-        ...(await measure(listTasks, (result) =>
+        (result) =>
           check(
             statusOf(result) === 200,
-            `workspace list answered ${String(statusOf(result))}: ${JSON.stringify(result.body)}`,
+            `session validation answered ${String(statusOf(result))}`,
           ),
-        )),
-      );
+      )),
+    );
 
-      const memberTasks = owners.flatMap((owner) =>
-        Array.from({ length: USERS_PER_TENANT }, () => async () => {
-          const client = clients.get(owner.userId);
+    // ── 3. tenant list for every member ────────────────────────────────────────────────
+    samples('tenantList').push(
+      ...(await measure(
+        accounts.map((account) => async () => {
+          const client = clients.get(account.userId);
           if (client === undefined) throw new Error('no client');
-          return apiRequest(harness, client, 'get', `/api/v1/tenants/${owner.tenantId}/members?limit=25`);
+          return apiRequest(harness, client, 'get', '/api/v1/tenants');
         }),
-      );
-      samples('memberList').push(
-        ...(await measure(memberTasks, (result) =>
-          check(statusOf(result) === 200, `member list answered ${String(statusOf(result))}`),
-        )),
-      );
+        (result) =>
+          check(statusOf(result) === 200, `tenant list answered ${String(statusOf(result))}`),
+      )),
+    );
 
-      // ── 5. cross-tenant denial attempts under load ─────────────────────────────────────
-      const denials: string[] = [];
-      samples('crossTenantDenial').push(
-        ...(await measure(
-          accounts.map((account, index) => async () => {
-            const client = clients.get(account.userId);
-            if (client === undefined) throw new Error('no client');
-            const own = Math.floor(index / USERS_PER_TENANT);
-            const foreign = tenantIds[(own + 1) % TENANTS] ?? '';
-            const result = await apiRequest(harness, client, 'get', `/api/v1/tenants/${foreign}/workspaces`);
-            return { result, foreign };
-          }),
-          (outcome) => {
-            // Denied, and never with a body that names the other tenant.
-            check(
-              [403, 404].includes(statusOf(outcome.result)),
-              `cross-tenant read answered ${String(statusOf(outcome.result))}`,
-            );
-            // A route-level 404 names the requested path, so the leak check is about content:
-            // no workspace name of the other tenant may appear in the refusal.
-            if (JSON.stringify(outcome.result.body).includes('Load workspace')) {
-              denials.push(
-                `refusal leaked workspace metadata (status ${String(statusOf(outcome.result))}): ` +
-                  JSON.stringify(outcome.result.body).slice(0, 300),
-              );
-            }
-          },
-        )),
-      );
-      expect(denials, denials.join('; ')).toEqual([]);
+    // ── 4. workspace list and member list, as each tenant owner ────────────────────────
+    const owners = accounts.filter((_, index) => index % USERS_PER_TENANT === 0);
+    const listTasks = owners.flatMap((owner) =>
+      Array.from({ length: USERS_PER_TENANT }, () => async () => {
+        const client = clients.get(owner.userId);
+        if (client === undefined) throw new Error('no client');
+        return apiRequest(harness, client, 'get', `/api/v1/tenants/${owner.tenantId}/workspaces`);
+      }),
+    );
+    samples('workspaceList').push(
+      ...(await measure(listTasks, (result) =>
+        check(
+          statusOf(result) === 200,
+          `workspace list answered ${String(statusOf(result))}: ${JSON.stringify(result.body)}`,
+        ),
+      )),
+    );
 
-      // ── report ────────────────────────────────────────────────────────────────────────
-      const table = Object.entries(timings).map(([name, timing]) => ({
-        operation: name,
-        ...summarise(timing),
-      }));
-
-      const pool = await harness.sql<{ connections: number }>(
-        `select count(*)::int as connections from pg_stat_activity where usename = current_user`,
-        [],
-        null,
-      );
-
-      const report = {
-        measuredAt: new Date().toISOString(),
-        configuration: {
-          tenants: TENANTS,
-          usersPerTenant: USERS_PER_TENANT,
-          users: accounts.length,
-          workspacesPerTenant: EXTRA_WORKSPACES + 1,
-          concurrency: CONCURRENCY,
-        },
-        operations: table,
-        runtime: {
-          node: process.version,
-          platform: process.platform,
-          databaseConnectionsAtEnd: pool[0]?.connections ?? null,
-        },
-        failures,
-      };
-
-      process.stdout.write(`\nPhase 4 load baseline\n${JSON.stringify(report, null, 2)}\n`);
-      const target = resolve(process.cwd(), '../../artifacts/phase4-load-baseline.json');
-      mkdirSync(resolve(process.cwd(), '../../artifacts'), { recursive: true });
-      writeFileSync(target, `${JSON.stringify(report, null, 2)}\n`, 'utf8');
-
-      // The invariant a load test can honestly enforce on a developer machine: nothing failed,
-      // and nothing took an order of magnitude longer than a session check should.
-      expect(failures, failures.slice(0, 10).join('; ')).toEqual([]);
-      for (const row of table) {
-        expect(row.p95, `${row.operation} p95 ${String(row.p95)}ms exceeds the ceiling`).toBeLessThan(
-          2_000,
+    const memberTasks = owners.flatMap((owner) =>
+      Array.from({ length: USERS_PER_TENANT }, () => async () => {
+        const client = clients.get(owner.userId);
+        if (client === undefined) throw new Error('no client');
+        return apiRequest(
+          harness,
+          client,
+          'get',
+          `/api/v1/tenants/${owner.tenantId}/members?limit=25`,
         );
-      }
-    },
-    900_000,
-  );
+      }),
+    );
+    samples('memberList').push(
+      ...(await measure(memberTasks, (result) =>
+        check(statusOf(result) === 200, `member list answered ${String(statusOf(result))}`),
+      )),
+    );
+
+    // ── 5. cross-tenant denial attempts under load ─────────────────────────────────────
+    const denials: string[] = [];
+    samples('crossTenantDenial').push(
+      ...(await measure(
+        accounts.map((account, index) => async () => {
+          const client = clients.get(account.userId);
+          if (client === undefined) throw new Error('no client');
+          const own = Math.floor(index / USERS_PER_TENANT);
+          const foreign = tenantIds[(own + 1) % TENANTS] ?? '';
+          const result = await apiRequest(
+            harness,
+            client,
+            'get',
+            `/api/v1/tenants/${foreign}/workspaces`,
+          );
+          return { result, foreign };
+        }),
+        (outcome) => {
+          // Denied, and never with a body that names the other tenant.
+          check(
+            [403, 404].includes(statusOf(outcome.result)),
+            `cross-tenant read answered ${String(statusOf(outcome.result))}`,
+          );
+          // A route-level 404 names the requested path, so the leak check is about content:
+          // no workspace name of the other tenant may appear in the refusal.
+          if (JSON.stringify(outcome.result.body).includes('Load workspace')) {
+            denials.push(
+              `refusal leaked workspace metadata (status ${String(statusOf(outcome.result))}): ` +
+                JSON.stringify(outcome.result.body).slice(0, 300),
+            );
+          }
+        },
+      )),
+    );
+    expect(denials, denials.join('; ')).toEqual([]);
+
+    // ── report ────────────────────────────────────────────────────────────────────────
+    const table = Object.entries(timings).map(([name, timing]) => ({
+      operation: name,
+      ...summarise(timing),
+    }));
+
+    const pool = await harness.sql<{ connections: number }>(
+      `select count(*)::int as connections from pg_stat_activity where usename = current_user`,
+      [],
+      null,
+    );
+
+    const report = {
+      measuredAt: new Date().toISOString(),
+      configuration: {
+        tenants: TENANTS,
+        usersPerTenant: USERS_PER_TENANT,
+        users: accounts.length,
+        workspacesPerTenant: EXTRA_WORKSPACES + 1,
+        concurrency: CONCURRENCY,
+      },
+      operations: table,
+      runtime: {
+        node: process.version,
+        platform: process.platform,
+        databaseConnectionsAtEnd: pool[0]?.connections ?? null,
+      },
+      failures,
+    };
+
+    process.stdout.write(`\nPhase 4 load baseline\n${JSON.stringify(report, null, 2)}\n`);
+    const target = resolve(process.cwd(), '../../artifacts/phase4-load-baseline.json');
+    mkdirSync(resolve(process.cwd(), '../../artifacts'), { recursive: true });
+    writeFileSync(target, `${JSON.stringify(report, null, 2)}\n`, 'utf8');
+
+    // The invariant a load test can honestly enforce on a developer machine: nothing failed,
+    // and nothing took an order of magnitude longer than a session check should.
+    expect(failures, failures.slice(0, 10).join('; ')).toEqual([]);
+    for (const row of table) {
+      expect(row.p95, `${row.operation} p95 ${String(row.p95)}ms exceeds the ceiling`).toBeLessThan(
+        2_000,
+      );
+    }
+  }, 900_000);
 });

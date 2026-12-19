@@ -216,7 +216,10 @@ export class TemplateService {
 
   // ── staff reads ────────────────────────────────────────────────────────────
 
-  async listTemplates(context: PlatformContext, query: AdminTemplateListQuery): Promise<AdminTemplateListResponse> {
+  async listTemplates(
+    context: PlatformContext,
+    query: AdminTemplateListQuery,
+  ): Promise<AdminTemplateListResponse> {
     return runScoped(this.database, { userId: context.userId, tenantId: null }, async (tx) => {
       const filters: string[] = [];
       const params: unknown[] = [];
@@ -226,7 +229,9 @@ export class TemplateService {
       }
       if (query.query !== undefined && query.query.trim() !== '') {
         params.push(likePattern(query.query.trim()));
-        filters.push(`(t.name ilike $${params.length} or t.summary ilike $${params.length} or t.slug ilike $${params.length})`);
+        filters.push(
+          `(t.name ilike $${params.length} or t.summary ilike $${params.length} or t.slug ilike $${params.length})`,
+        );
       }
       const where = filters.length === 0 ? '' : `where ${filters.join(' and ')}`;
       const total = await tx.query<{ total: string }>(
@@ -249,7 +254,10 @@ export class TemplateService {
     });
   }
 
-  async getAdminTemplate(context: PlatformContext, templateId: string): Promise<AdminTemplateDetail> {
+  async getAdminTemplate(
+    context: PlatformContext,
+    templateId: string,
+  ): Promise<AdminTemplateDetail> {
     return runScoped(this.database, { userId: context.userId, tenantId: null }, async (tx) => {
       const row = await this.requireTemplateRow(tx, 'id', templateId, 'staff');
       const versions = await tx.query<VersionRow>(
@@ -266,7 +274,10 @@ export class TemplateService {
     });
   }
 
-  async listVersions(context: PlatformContext, templateId: string): Promise<AdminTemplateVersionListResponse> {
+  async listVersions(
+    context: PlatformContext,
+    templateId: string,
+  ): Promise<AdminTemplateVersionListResponse> {
     return runScoped(this.database, { userId: context.userId, tenantId: null }, async (tx) => {
       await this.requireTemplateRow(tx, 'id', templateId, 'staff');
       const versions = await tx.query<VersionRow>(
@@ -280,7 +291,10 @@ export class TemplateService {
 
   // ── staff lifecycle ────────────────────────────────────────────────────────
 
-  async createTemplate(context: PlatformContext, input: CreateTemplateRequest): Promise<AdminTemplateDetail> {
+  async createTemplate(
+    context: PlatformContext,
+    input: CreateTemplateRequest,
+  ): Promise<AdminTemplateDetail> {
     const id = randomUUID();
     return runScoped(this.database, { userId: context.userId, tenantId: null }, async (tx) => {
       try {
@@ -323,7 +337,12 @@ export class TemplateService {
       });
 
       const row = await this.requireTemplateRow(tx, 'id', id, 'staff');
-      return { ...this.toAdminSummary(row), description: row.description, pricing: pricingOf(row), versions: [] };
+      return {
+        ...this.toAdminSummary(row),
+        description: row.description,
+        pricing: pricingOf(row),
+        versions: [],
+      };
     });
   }
 
@@ -406,13 +425,18 @@ export class TemplateService {
     templateId: string,
     packageBytes: Buffer,
   ): Promise<TemplatePackageUploadResponse> {
-    const limit = Math.min(this.config.templates.maxPackageBytes, this.config.storage.maxObjectBytes);
+    const limit = Math.min(
+      this.config.templates.maxPackageBytes,
+      this.config.storage.maxObjectBytes,
+    );
     if (packageBytes.byteLength > limit) {
       throw new TemplatePackageTooLargeError(limit);
     }
 
-    const template = await runScoped(this.database, { userId: context.userId, tenantId: null }, (tx) =>
-      this.requireTemplateRow(tx, 'id', templateId, 'staff'),
+    const template = await runScoped(
+      this.database,
+      { userId: context.userId, tenantId: null },
+      (tx) => this.requireTemplateRow(tx, 'id', templateId, 'staff'),
     );
     if (template.status === 'archived') {
       throw invalidTransition(template.status, 'receive a new version');
@@ -438,7 +462,9 @@ export class TemplateService {
         actorId: context.userId,
         targetType: 'automation_template',
         targetId: templateId,
-        reason: validation.findings.find((finding) => finding.severity === 'error')?.code ?? 'package_invalid',
+        reason:
+          validation.findings.find((finding) => finding.severity === 'error')?.code ??
+          'package_invalid',
         metadata: {
           findings: validation.findings
             .filter((finding) => finding.severity === 'error')
@@ -531,17 +557,21 @@ export class TemplateService {
       throw error;
     }
 
-    const version = await runScoped(this.database, { userId: context.userId, tenantId: null }, async (tx) => {
-      const row = await tx.query<VersionRow>(
-        `select ${VERSION_COLUMNS} from automation_template_versions v where v.id = $1`,
-        [versionId],
-      );
-      const found = row.rows[0];
-      if (found === undefined) {
-        throw new TemplateVersionNotFoundError();
-      }
-      return versionSummaryOf(found);
-    });
+    const version = await runScoped(
+      this.database,
+      { userId: context.userId, tenantId: null },
+      async (tx) => {
+        const row = await tx.query<VersionRow>(
+          `select ${VERSION_COLUMNS} from automation_template_versions v where v.id = $1`,
+          [versionId],
+        );
+        const found = row.rows[0];
+        if (found === undefined) {
+          throw new TemplateVersionNotFoundError();
+        }
+        return versionSummaryOf(found);
+      },
+    );
 
     return {
       version,
@@ -550,7 +580,10 @@ export class TemplateService {
     };
   }
 
-  async submitForReview(context: PlatformContext, templateId: string): Promise<AdminTemplateSummary> {
+  async submitForReview(
+    context: PlatformContext,
+    templateId: string,
+  ): Promise<AdminTemplateSummary> {
     return runScoped(this.database, { userId: context.userId, tenantId: null }, async (tx) => {
       const row = await this.requireTemplateRow(tx, 'id', templateId, 'staff');
       if (row.status === 'in_review') {
@@ -595,7 +628,11 @@ export class TemplateService {
       if (row.status === 'archived') {
         throw invalidTransition(row.status, 'be published');
       }
-      const version = await tx.query<{ id: string; version: string; validation_status: TemplateValidationStatus }>(
+      const version = await tx.query<{
+        id: string;
+        version: string;
+        validation_status: TemplateValidationStatus;
+      }>(
         `select id, version, validation_status from automation_template_versions
          where id = $1 and template_id = $2`,
         [input.versionId, templateId],
@@ -608,7 +645,12 @@ export class TemplateService {
         // Defensive: an invalid package is never stored, so this can only fire if a row was tampered
         // with. It is cheaper to keep the rule here than to trust the invariant.
         throw new TemplatePackageInvalidError([
-          { code: 'version_not_publishable', severity: 'error', path: 'version', message: 'This version did not pass validation' },
+          {
+            code: 'version_not_publishable',
+            severity: 'error',
+            path: 'version',
+            message: 'This version did not pass validation',
+          },
         ]);
       }
 
@@ -796,7 +838,11 @@ export class TemplateService {
       // A customer may only reach the version that is published right now; an older, superseded
       // version is staff history. The row policies make the same statement at the database level, so
       // this check is the readable one and the policy is the one that cannot be bypassed.
-      if (found === undefined || row.published_version_id !== found.id || row.status !== 'published') {
+      if (
+        found === undefined ||
+        row.published_version_id !== found.id ||
+        row.status !== 'published'
+      ) {
         throw audience === 'staff' && found !== undefined
           ? new TemplateNotPublishedError()
           : new TemplateVersionNotFoundError();
@@ -844,7 +890,10 @@ export class TemplateService {
    * response by inheritance. The storage key, the validation summary, and the staff actor are simply
    * not mentioned — which is why `marketplaceTemplateSummarySchema` is `.strict()`.
    */
-  private toMarketplaceSummary(row: TemplateRow, deploymentReady: boolean): MarketplaceTemplateSummary {
+  private toMarketplaceSummary(
+    row: TemplateRow,
+    deploymentReady: boolean,
+  ): MarketplaceTemplateSummary {
     if (row.published_version === null || row.published_at === null) {
       throw new TemplateNotFoundError();
     }

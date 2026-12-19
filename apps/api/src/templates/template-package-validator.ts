@@ -1,5 +1,9 @@
 import { createHash } from 'node:crypto';
-import type { TemplateValidationFinding, TemplateValidationStatus, TemplateWorkflowFormatStatus } from '@saas/contracts';
+import type {
+  TemplateValidationFinding,
+  TemplateValidationStatus,
+  TemplateWorkflowFormatStatus,
+} from '@saas/contracts';
 import {
   ALLOWED_PACKAGE_EXTENSIONS,
   ASSET_EXTENSIONS,
@@ -87,7 +91,11 @@ function clipper(findings: TemplateValidationFinding[]): TemplateValidationFindi
     unique.push(entry);
     if (unique.length >= MAX_FINDINGS) {
       unique.push(
-        finding('findings_truncated', 'warning', 'More findings were found; only the first 50 are reported'),
+        finding(
+          'findings_truncated',
+          'warning',
+          'More findings were found; only the first 50 are reported',
+        ),
       );
       break;
     }
@@ -144,7 +152,12 @@ function inspectEntries(
       }
       if (!ALLOWED_PACKAGE_EXTENSIONS.includes(extension)) {
         findings.push(
-          finding('entry_unexpected_file', 'error', 'a package may not contain this file type', entry.name),
+          finding(
+            'entry_unexpected_file',
+            'error',
+            'a package may not contain this file type',
+            entry.name,
+          ),
         );
       }
       continue;
@@ -174,7 +187,14 @@ function inspectEntries(
     );
   }
   if (manifestHint !== null && findEntry(entries, manifestHint) === undefined) {
-    findings.push(finding('manifest_reference_missing', 'error', 'the declared entry is not in the package', manifestHint));
+    findings.push(
+      finding(
+        'manifest_reference_missing',
+        'error',
+        'the declared entry is not in the package',
+        manifestHint,
+      ),
+    );
   }
 }
 
@@ -315,7 +335,11 @@ function scanForSecrets(
 }
 
 /** Raw-text patterns that are a credential wherever they appear, with no key context needed. */
-const RAW_SECRET_PATTERNS: readonly { readonly code: string; readonly pattern: RegExp; readonly message: string }[] = [
+const RAW_SECRET_PATTERNS: readonly {
+  readonly code: string;
+  readonly pattern: RegExp;
+  readonly message: string;
+}[] = [
   {
     code: 'secret_detected',
     pattern: /-----BEGIN [A-Z ]*PRIVATE KEY-----/u,
@@ -334,7 +358,9 @@ const RAW_SECRET_PATTERNS: readonly { readonly code: string; readonly pattern: R
  * The buffer size is checked first so an oversized upload is refused before any parsing; the SHA-256
  * is computed over the bytes that were accepted, and is what the database and the audit trail record.
  */
-export function validateTemplatePackage(input: TemplatePackageValidationInput): TemplatePackageValidation {
+export function validateTemplatePackage(
+  input: TemplatePackageValidationInput,
+): TemplatePackageValidation {
   const { buffer, expectedSlug, limits } = input;
   const findings: TemplateValidationFinding[] = [];
   const sha256 = createHash('sha256').update(buffer).digest('hex');
@@ -415,7 +441,9 @@ export function validateTemplatePackage(input: TemplatePackageValidationInput): 
       entryNames,
       status: 'invalid',
       workflowFormatStatus: 'unverified',
-      findings: [finding('manifest_missing', 'error', 'the package has no manifest.json at its root')],
+      findings: [
+        finding('manifest_missing', 'error', 'the package has no manifest.json at its root'),
+      ],
       publishable: false,
     };
   }
@@ -431,7 +459,11 @@ export function validateTemplatePackage(input: TemplatePackageValidationInput): 
       status: 'invalid',
       workflowFormatStatus: 'unverified',
       findings: [
-        finding(refusal?.code ?? 'manifest_corrupt', 'error', refusal?.message ?? 'manifest.json could not be read'),
+        finding(
+          refusal?.code ?? 'manifest_corrupt',
+          'error',
+          refusal?.message ?? 'manifest.json could not be read',
+        ),
       ],
       publishable: false,
     };
@@ -490,7 +522,12 @@ export function validateTemplatePackage(input: TemplatePackageValidationInput): 
 
   if (manifest.readmeFile !== undefined && findEntry(entries, manifest.readmeFile) === undefined) {
     findings.push(
-      finding('manifest_reference_missing', 'error', 'the declared README file is not in the package', manifest.readmeFile),
+      finding(
+        'manifest_reference_missing',
+        'error',
+        'the declared README file is not in the package',
+        manifest.readmeFile,
+      ),
     );
   }
 
@@ -534,7 +571,12 @@ export function validateTemplatePackage(input: TemplatePackageValidationInput): 
         workflowJson = JSON.parse(workflowText);
       } catch {
         findings.push(
-          finding('workflow_not_json', 'error', 'the workflow file is not valid JSON', manifest.workflowFile),
+          finding(
+            'workflow_not_json',
+            'error',
+            'the workflow file is not valid JSON',
+            manifest.workflowFile,
+          ),
         );
         workflowFormatStatus = 'incompatible';
       }
@@ -552,7 +594,15 @@ export function validateTemplatePackage(input: TemplatePackageValidationInput): 
         } else {
           scanForSecrets(workflowJson, manifest.workflowFile, findings);
           const keys = Object.keys(workflowJson as Record<string, unknown>);
-          const signals = ['trigger', 'triggers', 'actions', 'steps', 'flowVersion', 'displayName', 'version'];
+          const signals = [
+            'trigger',
+            'triggers',
+            'actions',
+            'steps',
+            'flowVersion',
+            'displayName',
+            'version',
+          ];
           if (!keys.some((key) => signals.includes(key))) {
             findings.push(
               finding(
@@ -580,11 +630,7 @@ export function validateTemplatePackage(input: TemplatePackageValidationInput): 
   const errors = findings.filter((entry) => entry.severity === 'error');
   const warnings = findings.filter((entry) => entry.severity === 'warning');
   const status: TemplateValidationStatus =
-    errors.length > 0
-      ? 'invalid'
-      : warnings.length > 0
-        ? 'compatibility_unverified'
-        : 'valid';
+    errors.length > 0 ? 'invalid' : warnings.length > 0 ? 'compatibility_unverified' : 'valid';
 
   return {
     status,

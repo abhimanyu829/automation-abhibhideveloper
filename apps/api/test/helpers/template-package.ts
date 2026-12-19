@@ -34,7 +34,9 @@ export function buildZip(entries: readonly PackageEntry[]): Buffer {
 
   for (const entry of entries) {
     const name = Buffer.from(entry.name, 'utf8');
-    const body = Buffer.isBuffer(entry.content) ? entry.content : Buffer.from(entry.content, 'utf8');
+    const body = Buffer.isBuffer(entry.content)
+      ? entry.content
+      : Buffer.from(entry.content, 'utf8');
     const checksum = CRC_TABLE_READY ? crc32(body) : 0;
     const unixMode = entry.unixMode ?? 0o100644;
 
@@ -146,7 +148,10 @@ export interface PackageOptions {
 export function templatePackage(options: PackageOptions = {}): Buffer {
   const entries: PackageEntry[] = [];
   if (options.omitManifest !== true) {
-    entries.push({ name: 'manifest.json', content: JSON.stringify(manifest(options.manifestOverrides)) });
+    entries.push({
+      name: 'manifest.json',
+      content: JSON.stringify(manifest(options.manifestOverrides)),
+    });
   }
   if (options.omitWorkflow !== true) {
     entries.push({

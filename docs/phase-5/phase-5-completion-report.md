@@ -23,18 +23,18 @@ alert, and not a scheduler for the Phase 4 jobs that remain deferred.
 
 ## 2. Gate status
 
-| Gate | Requirement | Status | Why |
-| --- | --- | --- | --- |
-| A | Pinned instance + authenticated health/flags | **PASS** | 0.95.0 image, digest verified, `/api/v1/health` → `Healthy` |
-| B | Licensable-capability audit recorded, not guessed | **PASS** | 14 capabilities with five states; evidence table in `activepieces-capability-matrix.md` |
-| C | Identity/binding mapping with FORCE RLS, no secrets | **PASS** | migrations 0007–0009, stable opaque ids, key metadata only |
-| D | Real token exchange accepted by the vendor | **BLOCKED** | requires a licence; never attempted, never simulated |
-| E | Builder rendered in a real iframe against a project | **BLOCKED** | requires licence + provisioned project + public embed origin |
-| F | Project provisioning per workspace | **BLOCKED** | edition cannot provision; `external_project_ref` constrained null |
-| G | Workflow/run/connection operations | **PARTIAL** | routes and gates implemented and tested; every operation refuses (`LICENSE_GATED` / `CAPABILITY_UNAVAILABLE`) |
-| H | Execution and activation controls | **PARTIAL** | activation refuses `409 PHASE3_INGRESS_NOT_READY`; no flow can execute here |
-| I | Observability | **PASS** | counters distinguish licence denials from outages, latency carries no identifier, audit covers issue/deny/fail; **alert delivery is a separate blocker** recorded below |
-| J | Documentation set | **PASS** | 15 §22 documents, a traceability register, three ADRs, stage records 5.1–5.9, and a guard that fails if a documented command does not exist |
+| Gate | Requirement                                         | Status      | Why                                                                                                                                                                     |
+| ---- | --------------------------------------------------- | ----------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| A    | Pinned instance + authenticated health/flags        | **PASS**    | 0.95.0 image, digest verified, `/api/v1/health` → `Healthy`                                                                                                             |
+| B    | Licensable-capability audit recorded, not guessed   | **PASS**    | 14 capabilities with five states; evidence table in `activepieces-capability-matrix.md`                                                                                 |
+| C    | Identity/binding mapping with FORCE RLS, no secrets | **PASS**    | migrations 0007–0009, stable opaque ids, key metadata only                                                                                                              |
+| D    | Real token exchange accepted by the vendor          | **BLOCKED** | requires a licence; never attempted, never simulated                                                                                                                    |
+| E    | Builder rendered in a real iframe against a project | **BLOCKED** | requires licence + provisioned project + public embed origin                                                                                                            |
+| F    | Project provisioning per workspace                  | **BLOCKED** | edition cannot provision; `external_project_ref` constrained null                                                                                                       |
+| G    | Workflow/run/connection operations                  | **PARTIAL** | routes and gates implemented and tested; every operation refuses (`LICENSE_GATED` / `CAPABILITY_UNAVAILABLE`)                                                           |
+| H    | Execution and activation controls                   | **PARTIAL** | activation refuses `409 PHASE3_INGRESS_NOT_READY`; no flow can execute here                                                                                             |
+| I    | Observability                                       | **PASS**    | counters distinguish licence denials from outages, latency carries no identifier, audit covers issue/deny/fail; **alert delivery is a separate blocker** recorded below |
+| J    | Documentation set                                   | **PASS**    | 15 §22 documents, a traceability register, three ADRs, stage records 5.1–5.9, and a guard that fails if a documented command does not exist                             |
 
 "PARTIAL" is not a polite "done". Gate G has zero working vendor operations: the routes exist, are
 scoped, are tested, and refuse. Gate H is blocked by Phase 3, not by this phase. And there is no alert
@@ -45,15 +45,15 @@ That is recorded as a blocker, not absorbed into a green status.
 
 ### Code
 
-| Area | Artefacts |
-| --- | --- |
-| Adapter | `activepieces.adapter.ts` (closed operation set `{health, flags}`), `activepieces.transport.ts` (single-host allowlist, redirect refusal, body/time bounds), `activepieces.retry.ts`, `activepieces.pagination.ts`, `activepieces.observability.ts` |
-| Gates | `activepieces.capability-registry.ts` (14 ids, 5 states, `refusalFor`), `activepieces.config.ts` (startup validation naming the variable, never the value) |
-| Identity | `automation-binding.service.ts`, `automation-identity.service.ts`, migrations `0007`–`0009` |
-| Token | `activepieces.embed-token.ts` (RS256, `kid`, TTL 30–600 s, `jti`, redaction), `automation-signing-key.store.ts` (one active key) |
-| Surface | `activepieces.controller.ts` + `workspace`/`workflow`/`connections` services: `GET capabilities|status|flows|flows/:id|runs|runs/:id|connections`, `POST embed-session`, `POST flows/:id/activate|deactivate` |
-| Browser | `lib/embed-sdk.ts` (exact-version pin 0.17.0, no `async`/`defer`, dedupe, route allowlist), `components/activepieces-embed.tsx`, CSP in `next.config.ts` |
-| Contracts | 13 Phase 5 error codes, capability/status/embed/flow/run/connection schemas |
+| Area      | Artefacts                                                                                                                                                                                                                                           |
+| --------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Adapter   | `activepieces.adapter.ts` (closed operation set `{health, flags}`), `activepieces.transport.ts` (single-host allowlist, redirect refusal, body/time bounds), `activepieces.retry.ts`, `activepieces.pagination.ts`, `activepieces.observability.ts` |
+| Gates     | `activepieces.capability-registry.ts` (14 ids, 5 states, `refusalFor`), `activepieces.config.ts` (startup validation naming the variable, never the value)                                                                                          |
+| Identity  | `automation-binding.service.ts`, `automation-identity.service.ts`, migrations `0007`–`0009`                                                                                                                                                         |
+| Token     | `activepieces.embed-token.ts` (RS256, `kid`, TTL 30–600 s, `jti`, redaction), `automation-signing-key.store.ts` (one active key)                                                                                                                    |
+| Surface   | `activepieces.controller.ts` + `workspace`/`workflow`/`connections` services: `GET capabilities                                                                                                                                                     | status | flows | flows/:id | runs | runs/:id | connections`, `POST embed-session`, `POST flows/:id/activate | deactivate` |
+| Browser   | `lib/embed-sdk.ts` (exact-version pin 0.17.0, no `async`/`defer`, dedupe, route allowlist), `components/activepieces-embed.tsx`, CSP in `next.config.ts`                                                                                            |
+| Contracts | 13 Phase 5 error codes, capability/status/embed/flow/run/connection schemas                                                                                                                                                                         |
 
 ### Tests
 
@@ -79,19 +79,19 @@ deployment does not evidence, listed so that nobody reads the count of tests as 
 
 ## 4. Refusals that were verified, not assumed
 
-| Behaviour | Evidence |
-| --- | --- |
-| No licence → `403 ACTIVEPIECES_FEATURE_NOT_LICENSED` | `activepieces-workspace.test.ts`, `activepieces-workflow.test.ts`, `activepieces-connections.test.ts` |
-| Closed capability causes **no** database or network work | unit tests assert `bindings.forWorkspace` is never called |
-| A fabricated id is answered identically to a plausible one | `P5-135`/`P5-120` |
-| Activation names `PHASE3_INGRESS_NOT_READY` rather than a generic refusal | route test, plus a unit test proving the licensed-operator branches |
-| Authorisation is refused before the licence gate | viewer gets `403 FORBIDDEN`, so a licence can never become a bypass |
-| No credential in a connection payload or the audit log | allowlist-mapper test, `sanitizeMetadata` tests |
-| The web app creates no iframe, no script, and no request while the gate is closed | `activepieces-embed.test.tsx` |
+| Behaviour                                                                         | Evidence                                                                                              |
+| --------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------- |
+| No licence → `403 ACTIVEPIECES_FEATURE_NOT_LICENSED`                              | `activepieces-workspace.test.ts`, `activepieces-workflow.test.ts`, `activepieces-connections.test.ts` |
+| Closed capability causes **no** database or network work                          | unit tests assert `bindings.forWorkspace` is never called                                             |
+| A fabricated id is answered identically to a plausible one                        | `P5-135`/`P5-120`                                                                                     |
+| Activation names `PHASE3_INGRESS_NOT_READY` rather than a generic refusal         | route test, plus a unit test proving the licensed-operator branches                                   |
+| Authorisation is refused before the licence gate                                  | viewer gets `403 FORBIDDEN`, so a licence can never become a bypass                                   |
+| No credential in a connection payload or the audit log                            | allowlist-mapper test, `sanitizeMetadata` tests                                                       |
+| The web app creates no iframe, no script, and no request while the gate is closed | `activepieces-embed.test.tsx`                                                                         |
 
 ## 5. Corrections made during the phase (evidence that the gates are real)
 
-These are recorded because each one was a *wrong* answer that a test or a probe caught:
+These are recorded because each one was a _wrong_ answer that a test or a probe caught:
 
 1. `status` returned `500` because the code selected a `provisioning_blocked` **column** that does not
    exist; it is a `state`. Fixed by reading the state column and deriving the flag.
@@ -108,14 +108,14 @@ These are recorded because each one was a *wrong* answer that a test or a probe 
 
 ## 6. What is missing, with owners
 
-| Missing | Owner | Unblocks |
-| --- | --- | --- |
-| Activepieces licence + written commercial confirmation | product / commercial | Gate D, E, F, and every licensed route |
-| Project provisioning capability | vendor edition (needs the licence) | `external_project_ref` can be non-null |
-| Phase 3 Gate E: public HTTPS origin, TLS, observed triggered runs | Phase 3 owner | activation family, licence or not |
-| Alert destination | owner | `P5-205`; without it, no paging |
-| Remote Git + CI | owner | reproducible remote evidence |
-| Rotation of local dev secrets (`P4-KI-40`) | owner | safe non-development use |
+| Missing                                                           | Owner                              | Unblocks                               |
+| ----------------------------------------------------------------- | ---------------------------------- | -------------------------------------- |
+| Activepieces licence + written commercial confirmation            | product / commercial               | Gate D, E, F, and every licensed route |
+| Project provisioning capability                                   | vendor edition (needs the licence) | `external_project_ref` can be non-null |
+| Phase 3 Gate E: public HTTPS origin, TLS, observed triggered runs | Phase 3 owner                      | activation family, licence or not      |
+| Alert destination                                                 | owner                              | `P5-205`; without it, no paging        |
+| Remote Git + CI                                                   | owner                              | reproducible remote evidence           |
+| Rotation of local dev secrets (`P4-KI-40`)                        | owner                              | safe non-development use               |
 
 ## 7. Phase 4 carry-over — explicitly unchanged
 
@@ -138,18 +138,19 @@ licence-gated, infrastructure-blocked, or not started, behind a server-side gate
 
 ## 8a. Final verification (this tree, this machine)
 
-| Check | Result |
-| --- | --- |
-| API unit | 439 passed / 439, 33 files |
-| API integration | 360 passed / 360, 34 files, ~295 s |
-| Web | 98 passed / 98 |
-| Repository guards | 76 passed / 76 |
-| API typecheck / web typecheck / lint | exit 0 / exit 0 / exit 0 |
-| Migrations | 9 applied, 0 pending |
-| Load baseline | 100 users / 10 tenants, ailures: [], 10 connections at end |
-| Dependency audit, image verification | exit 0; eady, no credential (OPS-230) |
-| Catalogue traceability | 123 cited by a test, 43 declared unevidenced with a reason, 59 document-only, 0 drift |
-| Git | clean tree; Phase 5 delivered across the Stage 5.5–5.9 commits |
+| Check                                | Result                                                                                |
+| ------------------------------------ | ------------------------------------------------------------------------------------- |
+| API unit                             | 439 passed / 439, 33 files                                                            |
+| API integration                      | 360 passed / 360, 34 files, ~295 s                                                    |
+| Web                                  | 98 passed / 98                                                                        |
+| Repository guards                    | 76 passed / 76                                                                        |
+| API typecheck / web typecheck / lint | exit 0 / exit 0 / exit 0                                                              |
+| Migrations                           | 9 applied, 0 pending                                                                  |
+| Load baseline                        | 100 users / 10 tenants, ailures: [], 10 connections at end                            |
+| Dependency audit, image verification | exit 0;                                                                               |
+| eady, no credential (OPS-230)        |
+| Catalogue traceability               | 123 cited by a test, 43 declared unevidenced with a reason, 59 document-only, 0 drift |
+| Git                                  | clean tree; Phase 5 delivered across the Stage 5.5–5.9 commits                        |
 
 ## 9. Recommendation
 

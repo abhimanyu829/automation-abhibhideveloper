@@ -12,19 +12,19 @@ Nothing in this file claims that any INV scenario passes.
 
 Read from `apps/api/src/invitations/invitations.controller.ts` (389 lines, three controllers).
 
-| Method | Path | Permission | Line |
-| --- | --- | --- | --- |
-| POST | `/tenants/:tenantId/invitations` | `tenant.members.invite` | 113 |
-| GET | `/tenants/:tenantId/invitations` | `tenant.members.read` | 139 |
-| PATCH | `/tenants/:tenantId/invitations/:invitationId` | `tenant.members.update_role` | 157 |
-| POST | `/tenants/:tenantId/invitations/:invitationId/resend` | `tenant.members.invite` | 186 |
-| DELETE | `/tenants/:tenantId/invitations/:invitationId` | `tenant.members.invite` | 210 |
-| POST | `/tenants/:tenantId/workspaces/:workspaceId/invitations` | `workspace.members.invite` | 247 |
-| GET | `/tenants/:tenantId/workspaces/:workspaceId/invitations` | `workspace.members.read` | 273 |
-| PATCH | `…/:invitationId` | `workspace.members.update_role` | 289 |
-| POST | `…/:invitationId/resend` | `workspace.members.invite` | 312 |
-| DELETE | `…/:invitationId` | `workspace.members.invite` | 333 |
-| POST | `/invitations/accept` | none by design | 364 |
+| Method | Path                                                     | Permission                      | Line |
+| ------ | -------------------------------------------------------- | ------------------------------- | ---- |
+| POST   | `/tenants/:tenantId/invitations`                         | `tenant.members.invite`         | 113  |
+| GET    | `/tenants/:tenantId/invitations`                         | `tenant.members.read`           | 139  |
+| PATCH  | `/tenants/:tenantId/invitations/:invitationId`           | `tenant.members.update_role`    | 157  |
+| POST   | `/tenants/:tenantId/invitations/:invitationId/resend`    | `tenant.members.invite`         | 186  |
+| DELETE | `/tenants/:tenantId/invitations/:invitationId`           | `tenant.members.invite`         | 210  |
+| POST   | `/tenants/:tenantId/workspaces/:workspaceId/invitations` | `workspace.members.invite`      | 247  |
+| GET    | `/tenants/:tenantId/workspaces/:workspaceId/invitations` | `workspace.members.read`        | 273  |
+| PATCH  | `…/:invitationId`                                        | `workspace.members.update_role` | 289  |
+| POST   | `…/:invitationId/resend`                                 | `workspace.members.invite`      | 312  |
+| DELETE | `…/:invitationId`                                        | `workspace.members.invite`      | 333  |
+| POST   | `/invitations/accept`                                    | none by design                  | 364  |
 
 `/invitations/accept` deliberately carries no `@RequirePermission`. Authorization there rests on
 two facts: the single-use token, and a verified session whose address the invitation names.
@@ -130,7 +130,7 @@ tail:
   with a 1000 ms store timeout.
 
 That key includes the hashed email, and every account in the attempt used a unique address, so
-a per-account collision cannot explain a refusal on the *first* registration of a fresh
+a per-account collision cannot explain a refusal on the _first_ registration of a fresh
 address. Two candidate explanations remain, and only the first is cheap to settle:
 
 1. **Store unavailable, failing closed.** A 1 s store timeout hit during a 9 s run under

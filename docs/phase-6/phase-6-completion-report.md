@@ -9,17 +9,18 @@ claims a customer can deploy a workflow.
 
 ## 1. Repository state
 
-| Item | Value |
-| --- | --- |
-| Branch | `main`, no Git remote configured (nothing pushed) |
-| Phase 5 baseline | `e176ead` — `docs(phase-5): correct the gate table and record the final verification` |
-| Working tree at report time | Phase 6 changes only (see §2); no unrelated edits |
-| Migrations | 10 applied, 0 pending, checksums verified by the existing runner |
-| Activepieces | pinned 0.95.0, digest `sha256:bd0e6e93…adf39` (unchanged) |
+| Item                        | Value                                                                                 |
+| --------------------------- | ------------------------------------------------------------------------------------- |
+| Branch                      | `main`, no Git remote configured (nothing pushed)                                     |
+| Phase 5 baseline            | `e176ead` — `docs(phase-5): correct the gate table and record the final verification` |
+| Working tree at report time | Phase 6 changes only (see §2); no unrelated edits                                     |
+| Migrations                  | 10 applied, 0 pending, checksums verified by the existing runner                      |
+| Activepieces                | pinned 0.95.0, digest `sha256:bd0e6e93…adf39` (unchanged)                             |
 
 ## 2. Files created or modified
 
 **API** (`apps/api`)
+
 - `migrations/0010_automation_templates.sql` — **new**, applied (156 ms): two tables, constraints,
   indexes, RLS policies, three `platform.templates.*` permissions and their role grants.
 - `src/templates/` — **new module**: `templates.module.ts`, `template.service.ts`,
@@ -30,10 +31,12 @@ claims a customer can deploy a workflow.
   — modified (module wiring, raw-body route, three configuration values, permission catalogue).
 
 **Contracts** (`packages/contracts`)
+
 - `src/index.ts` — Phase 6 error codes, enums, request/response schemas, and the versioned package
   manifest (`templateManifestSchema`, schema version 1) with package extension allow-lists.
 
 **Web** (`apps/web`)
+
 - `lib/templates.ts`, `lib/browser-templates.ts`, `lib/server-templates.ts`, `lib/api-client.ts`
   (raw-body support), `components/deployment-panel.tsx` — new/modified support.
 - `app/admin/templates/page.tsx`, `app/admin/templates/create-template-form.tsx`,
@@ -41,19 +44,21 @@ claims a customer can deploy a workflow.
   `app/marketplace/page.tsx`, `app/marketplace/[slug]/page.tsx`, `app/layout.tsx`.
 
 **Tests**
+
 - `test/unit/template-package-validator.test.ts` (18), `test/unit/template-deployment.test.ts` (6),
   `test/integration/template-marketplace.test.ts` (28), `test/helpers/template-package.ts`.
 - Four existing fixtures updated because migration 0010 legitimately changed the fact they assert
   (listed in `test-results.md`; no assertion weakened).
 
 **Docs**
+
 - `docs/phase-6/` — this report, `preflight.md`, `template-package-format.md`,
   `template-lifecycle-and-api.md`, `security-and-validation.md`, `test-results.md`.
 - `docs/development/environment-variables.md`, `.env.example` — the three new variables.
 
 No ADR was created: every decision in this phase follows an existing convention (module boundaries,
 guards, RLS policy style, storage wrapper, error envelope). The one genuinely contestable choice — that
-published immutable versions are protected by the *absence* of an UPDATE policy — is recorded in
+published immutable versions are protected by the _absence_ of an UPDATE policy — is recorded in
 `security-and-validation.md` §RLS rather than as an ADR.
 
 ## 3. Admin features that work end to end
@@ -136,15 +141,15 @@ upload. Events carry `actorType: 'platform_staff'` and never contain workflow co
 
 ## 9. Test commands and exact counts
 
-| Command | Result |
-| --- | --- |
-| `apps/api`: `vitest run --config vitest.unit.config.ts` | **463 passed**, 35 files, exit 0 |
+| Command                                                        | Result                           |
+| -------------------------------------------------------------- | -------------------------------- |
+| `apps/api`: `vitest run --config vitest.unit.config.ts`        | **463 passed**, 35 files, exit 0 |
 | `apps/api`: `vitest run --config vitest.integration.config.ts` | **388 passed**, 35 files, exit 0 |
-| `apps/web`: `vitest run --config vitest.config.ts` | **98 passed**, 10 files, exit 0 |
-| root: `pnpm --silent test:repo` | **76 passed**, 9 files, exit 0 |
-| root: `pnpm --silent lint` | exit **0** |
-| `apps/api` + `apps/web`: `tsc --noEmit` | exit **0** both |
-| `apps/api`: migration `status` | 10 applied, 0 pending |
+| `apps/web`: `vitest run --config vitest.config.ts`             | **98 passed**, 10 files, exit 0  |
+| root: `pnpm --silent test:repo`                                | **76 passed**, 9 files, exit 0   |
+| root: `pnpm --silent lint`                                     | exit **0**                       |
+| `apps/api` + `apps/web`: `tsc --noEmit`                        | exit **0** both                  |
+| `apps/api`: migration `status`                                 | 10 applied, 0 pending            |
 
 The Phase 6 cases themselves: 18 validator + 6 deployment (unit), 28 marketplace (integration) = **52
 executable cases covering the 32 required IDs**; the mapping is in `test-results.md`.
@@ -155,30 +160,30 @@ now a derived effective limit. Details in `test-results.md`.
 
 ## 10. Acceptance gates
 
-| Gate | Status | Evidence |
-| --- | --- | --- |
-| A — Preflight | **PASS** | `docs/phase-6/preflight.md`: commit, tree, pinned version, measured registry, storage facts, permission/audit reuse, baselines, conflicts, plan |
-| B — Package contract | **PASS** | `template-package-format.md`; manifest schema v1 in `@saas/contracts`; AP 0.95.0 workflow format documented as **unverified** because no fixture exists |
-| C — Admin lifecycle | **PASS** | §3; `TPL-01/03/04/10/11/12/24/25/26` |
-| D — Customer catalogue | **PASS** | §4; `TPL-13…TPL-18`, `TPL-22` |
-| E — Storage | **PASS** | §6; `TPL-04/05/23/25` |
-| F — Authorization/RLS | **PASS** | §7; `TPL-02/12/14/19/20/21` |
-| G — Audit | **PASS** | §8; `TPL-24` |
-| H — Deployment truth | **PASS (refusal correctness)** | Preflight derives `ready:false` from the live registry and names `LICENCE`, `PROJECT_PROVISIONING`, `WORKFLOW_IMPORT`, `ACTIVATION_INGRESS`; `TPL-27/28/29/30` plus the integration parity test. **Actual deployment capability: BLOCKED** — see §11 |
-| I — Tests | **PASS** | §9 |
-| J — Docs and handoff | **PASS** | Six Phase 6 documents, env reference, `.env.example`; runbook steps below |
+| Gate                   | Status                         | Evidence                                                                                                                                                                                                                                             |
+| ---------------------- | ------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| A — Preflight          | **PASS**                       | `docs/phase-6/preflight.md`: commit, tree, pinned version, measured registry, storage facts, permission/audit reuse, baselines, conflicts, plan                                                                                                      |
+| B — Package contract   | **PASS**                       | `template-package-format.md`; manifest schema v1 in `@saas/contracts`; AP 0.95.0 workflow format documented as **unverified** because no fixture exists                                                                                              |
+| C — Admin lifecycle    | **PASS**                       | §3; `TPL-01/03/04/10/11/12/24/25/26`                                                                                                                                                                                                                 |
+| D — Customer catalogue | **PASS**                       | §4; `TPL-13…TPL-18`, `TPL-22`                                                                                                                                                                                                                        |
+| E — Storage            | **PASS**                       | §6; `TPL-04/05/23/25`                                                                                                                                                                                                                                |
+| F — Authorization/RLS  | **PASS**                       | §7; `TPL-02/12/14/19/20/21`                                                                                                                                                                                                                          |
+| G — Audit              | **PASS**                       | §8; `TPL-24`                                                                                                                                                                                                                                         |
+| H — Deployment truth   | **PASS (refusal correctness)** | Preflight derives `ready:false` from the live registry and names `LICENCE`, `PROJECT_PROVISIONING`, `WORKFLOW_IMPORT`, `ACTIVATION_INGRESS`; `TPL-27/28/29/30` plus the integration parity test. **Actual deployment capability: BLOCKED** — see §11 |
+| I — Tests              | **PASS**                       | §9                                                                                                                                                                                                                                                   |
+| J — Docs and handoff   | **PASS**                       | Six Phase 6 documents, env reference, `.env.example`; runbook steps below                                                                                                                                                                            |
 
-Gate H is a *refusal* gate: it passes because the system refuses and explains. Deployment itself is not
+Gate H is a _refusal_ gate: it passes because the system refuses and explains. Deployment itself is not
 passed and is not claimed.
 
 ## 11. Phase 5 dependency status (measured, not inferred)
 
-| Capability | State in this deployment | Consequence |
-| --- | --- | --- |
-| `project_provisioning` | `LICENSE_GATED` | `LICENCE` + `PROJECT_PROVISIONING` blocked |
-| `flow_authoring` / workflow import | `NOT_IMPLEMENTED` (and `LICENSE_GATED` without a licence) | `WORKFLOW_IMPORT` blocked |
-| `activation` (and webhook/scheduled triggers, production execution) | `INFRA_BLOCKED` (Phase 3 ingress gate) | `ACTIVATION_INGRESS` blocked |
-| Token exchange, embedded iframe | blocked as reported by Phase 5 | unchanged by this phase |
+| Capability                                                          | State in this deployment                                  | Consequence                                |
+| ------------------------------------------------------------------- | --------------------------------------------------------- | ------------------------------------------ |
+| `project_provisioning`                                              | `LICENSE_GATED`                                           | `LICENCE` + `PROJECT_PROVISIONING` blocked |
+| `flow_authoring` / workflow import                                  | `NOT_IMPLEMENTED` (and `LICENSE_GATED` without a licence) | `WORKFLOW_IMPORT` blocked                  |
+| `activation` (and webhook/scheduled triggers, production execution) | `INFRA_BLOCKED` (Phase 3 ingress gate)                    | `ACTIVATION_INGRESS` blocked               |
+| Token exchange, embedded iframe                                     | blocked as reported by Phase 5                            | unchanged by this phase                    |
 
 No vendor endpoint was called, no Activepieces project was created, no row was written to the vendor
 database, and no `402 FEATURE_DISABLED` was worked around.

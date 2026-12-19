@@ -62,11 +62,11 @@ instead of the commercial refusal that actually applies. Only one of those tells
 
 ## 4. Data model added by Phase 5
 
-| Table | Purpose | Notable constraints |
-| --- | --- | --- |
-| `automation_environment_bindings` (Phase 4, extended by 0007) | tenant → workspace → project binding | `external_project_ref` **null in every state**; blocked state must name a reason from a closed vocabulary |
-| `automation_external_identities` (0008) | SaaS user → stable opaque vendor user id | `unique(workspace_id,user_id)`, `unique(workspace_id,external_user_id)`, `ap u_[0-9a-f]{32}` shape check, composite FK to `workspaces(id, tenant_id)` |
-| `automation_signing_keys` (0009) | signing-key **metadata** | `kid` pk, `algorithm = 'RS256'`, exactly one active key, no key material in any column |
+| Table                                                         | Purpose                                  | Notable constraints                                                                                                                                   |
+| ------------------------------------------------------------- | ---------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `automation_environment_bindings` (Phase 4, extended by 0007) | tenant → workspace → project binding     | `external_project_ref` **null in every state**; blocked state must name a reason from a closed vocabulary                                             |
+| `automation_external_identities` (0008)                       | SaaS user → stable opaque vendor user id | `unique(workspace_id,user_id)`, `unique(workspace_id,external_user_id)`, `ap u_[0-9a-f]{32}` shape check, composite FK to `workspaces(id, tenant_id)` |
+| `automation_signing_keys` (0009)                              | signing-key **metadata**                 | `kid` pk, `algorithm = 'RS256'`, exactly one active key, no key material in any column                                                                |
 
 All three are FORCE-RLS. `automation_external_identities` has no delete policy: an identity is disabled,
 never removed, so a vendor reference can never be silently reused by a different user.
@@ -85,13 +85,13 @@ licence would open activation while the public ingress gate is blocked.
 
 ## 6. Failure isolation
 
-| Failure | Customer sees | System does |
-| --- | --- | --- |
-| Vendor unreachable | `status.reachable = false`; workflow routes refuse `503 ACTIVEPIECES_UNAVAILABLE` | bounded probe, metric per call outcome |
-| Licence absent | `403 ACTIVEPIECES_FEATURE_NOT_LICENSED` | refusal counted separately from outages |
-| Project not provisioned | `409 ACTIVEPIECES_PROJECT_NOT_PROVISIONED` | never falls back to a shared project |
-| Signing key unresolvable | refusal, no partial token | fails closed before signing |
-| SaaS database error | `500 INTERNAL_ERROR` | no vendor call is attempted |
+| Failure                  | Customer sees                                                                     | System does                             |
+| ------------------------ | --------------------------------------------------------------------------------- | --------------------------------------- |
+| Vendor unreachable       | `status.reachable = false`; workflow routes refuse `503 ACTIVEPIECES_UNAVAILABLE` | bounded probe, metric per call outcome  |
+| Licence absent           | `403 ACTIVEPIECES_FEATURE_NOT_LICENSED`                                           | refusal counted separately from outages |
+| Project not provisioned  | `409 ACTIVEPIECES_PROJECT_NOT_PROVISIONED`                                        | never falls back to a shared project    |
+| Signing key unresolvable | refusal, no partial token                                                         | fails closed before signing             |
+| SaaS database error      | `500 INTERNAL_ERROR`                                                              | no vendor call is attempted             |
 
 ## 7. Deliberate absences
 

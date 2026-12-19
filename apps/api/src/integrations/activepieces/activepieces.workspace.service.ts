@@ -15,7 +15,11 @@ import { ActivepiecesAdapter } from './activepieces.adapter';
 import { ActivepiecesError } from './activepieces.errors';
 import { ActivepiecesEmbedSessionService } from './activepieces.embed-session.service';
 import { ACTIVEPIECES_CONFIG, type ActivepiecesResolvedConfig } from './activepieces.tokens';
-import { PINNED_ACTIVEPIECES_VERSION, PINNED_EMBED_SDK_VERSION, type ActivepiecesConfig } from './activepieces.config';
+import {
+  PINNED_ACTIVEPIECES_VERSION,
+  PINNED_EMBED_SDK_VERSION,
+  type ActivepiecesConfig,
+} from './activepieces.config';
 import { mapSaasRoleToVendorRole } from './activepieces.role-mapping';
 
 /**
@@ -37,7 +41,8 @@ export class ActivepiecesWorkspaceService {
 
   constructor(
     @Inject(ActivepiecesAdapter) private readonly adapter: ActivepiecesAdapter,
-    @Inject(ActivepiecesEmbedSessionService) private readonly embedSessions: ActivepiecesEmbedSessionService,
+    @Inject(ActivepiecesEmbedSessionService)
+    private readonly embedSessions: ActivepiecesEmbedSessionService,
     @Inject(AutomationBindingService) private readonly bindings: AutomationBindingService,
     @Inject(AutomationIdentityService) private readonly identities: AutomationIdentityService,
     @Inject(AuditService) private readonly audit: AuditService,
@@ -113,7 +118,10 @@ export class ActivepiecesWorkspaceService {
    */
   async embedSession(context: WorkspaceContext): Promise<ActivepiecesEmbedSessionResponse> {
     const correlationId = getRequestId() ?? null;
-    const audit = (outcome: 'success' | 'denied' | 'failure', reason: string | null): Promise<void> =>
+    const audit = (
+      outcome: 'success' | 'denied' | 'failure',
+      reason: string | null,
+    ): Promise<void> =>
       this.audit.recordDetached({
         action: 'automation.embed_session.requested',
         outcome,
@@ -134,10 +142,14 @@ export class ActivepiecesWorkspaceService {
     if (vendorRole === null) {
       // The iframe is not the authority: a role the vendor cannot express gets no session at all.
       await audit('denied', 'role_not_mappable');
-      throw new ActivepiecesError('ACTIVEPIECES_CAPABILITY_UNAVAILABLE', 'this role has no builder access', {
-        correlationId,
-        detail: 'role_not_mappable',
-      });
+      throw new ActivepiecesError(
+        'ACTIVEPIECES_CAPABILITY_UNAVAILABLE',
+        'this role has no builder access',
+        {
+          correlationId,
+          detail: 'role_not_mappable',
+        },
+      );
     }
 
     // The licence gate runs before the binding is read. Ordering is the whole point: with no licence
@@ -151,10 +163,14 @@ export class ActivepiecesWorkspaceService {
     );
     if (binding === null) {
       await audit('denied', 'binding_missing');
-      throw new ActivepiecesError('ACTIVEPIECES_BINDING_MISMATCH', 'this workspace has no automation binding', {
-        correlationId,
-        detail: 'binding_missing',
-      });
+      throw new ActivepiecesError(
+        'ACTIVEPIECES_BINDING_MISMATCH',
+        'this workspace has no automation binding',
+        {
+          correlationId,
+          detail: 'binding_missing',
+        },
+      );
     }
 
     // The identity is created lazily so that an authorized member has a stable external id even
@@ -167,10 +183,14 @@ export class ActivepiecesWorkspaceService {
 
     if (!AutomationBindingService.isProvisioned(binding)) {
       await audit('denied', 'project_not_provisioned');
-      throw new ActivepiecesError('ACTIVEPIECES_PROJECT_NOT_PROVISIONED', 'this workspace has no automation project yet', {
-        correlationId,
-        detail: binding.blockedReason ?? binding.state,
-      });
+      throw new ActivepiecesError(
+        'ACTIVEPIECES_PROJECT_NOT_PROVISIONED',
+        'this workspace has no automation project yet',
+        {
+          correlationId,
+          detail: binding.blockedReason ?? binding.state,
+        },
+      );
     }
 
     try {
@@ -190,7 +210,8 @@ export class ActivepiecesWorkspaceService {
         role: session.claims.role,
       };
     } catch (error) {
-      const code = error instanceof ActivepiecesError ? error.code : 'ACTIVEPIECES_REQUEST_REJECTED';
+      const code =
+        error instanceof ActivepiecesError ? error.code : 'ACTIVEPIECES_REQUEST_REJECTED';
       await audit('denied', code);
       this.logger.info(
         { code, workspaceId: context.workspaceId, correlationId },

@@ -94,11 +94,7 @@ function createCollector(): Collector {
   };
 }
 
-function readSwitch(
-  env: ActivepiecesEnv,
-  collector: Collector,
-  variable: string,
-): boolean {
+function readSwitch(env: ActivepiecesEnv, collector: Collector, variable: string): boolean {
   const raw = env[variable];
   if (raw === undefined || raw === '') return false;
   const normalized = raw.trim().toLowerCase();
@@ -312,15 +308,15 @@ export function parseActivepiecesEnvironment(
   }
 
   if (projectApiEnabled && apiKeySecretRef === null) {
-    collector.add(
-      'ACTIVEPIECES_API_KEY_SECRET_REF',
-      'is required when the project API is enabled',
-    );
+    collector.add('ACTIVEPIECES_API_KEY_SECRET_REF', 'is required when the project API is enabled');
   }
 
   // Activation of anything trigger-driven depends on Phase 3 Gate E. Enabling it while ingress is
   // unverified would present a working Activate button over an origin that does not exist.
-  if ((workflowActivationEnabled || webhookTriggersEnabled || scheduledTriggersEnabled) && !phase3IngressReady) {
+  if (
+    (workflowActivationEnabled || webhookTriggersEnabled || scheduledTriggersEnabled) &&
+    !phase3IngressReady
+  ) {
     collector.add(
       'ACTIVEPIECES_WORKFLOW_ACTIVATION_ENABLED',
       'cannot be enabled while PHASE3_PUBLIC_INGRESS_READY is false (Phase 3 Gate E)',
@@ -334,7 +330,11 @@ export function parseActivepiecesEnvironment(
     sdkVersion,
     // A missing prerequisite already produced an issue; forcing the switch off keeps the runtime
     // consistent with the refusal instead of relying on the process to have stopped.
-    embedEnabled: embedEnabled && publicEmbedUrl !== null && embedSigningKeySecretRef !== null && embedSigningKeyId !== null,
+    embedEnabled:
+      embedEnabled &&
+      publicEmbedUrl !== null &&
+      embedSigningKeySecretRef !== null &&
+      embedSigningKeyId !== null,
     projectApiEnabled: projectApiEnabled && apiKeySecretRef !== null,
     workflowActivationEnabled: workflowActivationEnabled && phase3IngressReady,
     webhookTriggersEnabled: webhookTriggersEnabled && phase3IngressReady,

@@ -86,17 +86,17 @@ Success (only reachable on a licensed, provisioned deployment — not this one):
 
 Refusals, in the order they are evaluated:
 
-| Order | Condition | Status | Code |
-| --- | --- | --- | --- |
-| 1 | no session | 401 | `UNAUTHENTICATED` |
-| 2 | missing/invalid CSRF | 403 | `FORBIDDEN` |
-| 3 | not a member, or no `workspace.update` | 403 | `FORBIDDEN` / `MEMBERSHIP_REQUIRED` |
-| 4 | rate limited | 429 | `RATE_LIMITED` (+ `retry_after_seconds`) |
-| 5 | SaaS role has no vendor equivalent | 403 | `ACTIVEPIECES_CAPABILITY_UNAVAILABLE` |
-| 6 | no licence / capability closed | 403 | `ACTIVEPIECES_FEATURE_NOT_LICENSED` |
-| 7 | no binding row for this workspace | 409 | `ACTIVEPIECES_BINDING_MISMATCH` |
-| 8 | binding carries no project reference | 409 | `ACTIVEPIECES_PROJECT_NOT_PROVISIONED` |
-| 9 | signing key unresolvable | 503 | `ACTIVEPIECES_CAPABILITY_UNAVAILABLE` |
+| Order | Condition                              | Status | Code                                     |
+| ----- | -------------------------------------- | ------ | ---------------------------------------- |
+| 1     | no session                             | 401    | `UNAUTHENTICATED`                        |
+| 2     | missing/invalid CSRF                   | 403    | `FORBIDDEN`                              |
+| 3     | not a member, or no `workspace.update` | 403    | `FORBIDDEN` / `MEMBERSHIP_REQUIRED`      |
+| 4     | rate limited                           | 429    | `RATE_LIMITED` (+ `retry_after_seconds`) |
+| 5     | SaaS role has no vendor equivalent     | 403    | `ACTIVEPIECES_CAPABILITY_UNAVAILABLE`    |
+| 6     | no licence / capability closed         | 403    | `ACTIVEPIECES_FEATURE_NOT_LICENSED`      |
+| 7     | no binding row for this workspace      | 409    | `ACTIVEPIECES_BINDING_MISMATCH`          |
+| 8     | binding carries no project reference   | 409    | `ACTIVEPIECES_PROJECT_NOT_PROVISIONED`   |
+| 9     | signing key unresolvable               | 503    | `ACTIVEPIECES_CAPABILITY_UNAVAILABLE`    |
 
 The token is never logged, never persisted, and never returned by any other route. `kid` is returned
 so an operator can correlate an incident with a signing key without seeing the token.
@@ -105,16 +105,16 @@ so an operator can correlate an incident with a signing key without seeing the t
 
 Not implemented. Listed so the capability matrix and this contract do not drift apart.
 
-| Route | Stage | Gate |
-| --- | --- | --- |
-| `GET …/flows` | 5.6 | project API licensed **and** binding provisioned |
-| `GET …/flows/:flowId` | 5.6 | same, plus ownership check against the bound project |
-| `POST …/flows` | 5.6 | same, never retried |
-| `PATCH …/flows/:flowId` | 5.6 | same |
-| `POST …/flows/:flowId/activate` | 5.6 | **blocked** until Phase 3 Gate E passes |
-| `POST …/flows/:flowId/deactivate` | 5.6 | same as flows, activation-independent |
-| `GET …/runs`, `GET …/runs/:runId` | 5.6 | project API licensed |
-| `GET …/connections` | 5.7 | licensed; metadata only, never a secret |
+| Route                             | Stage | Gate                                                 |
+| --------------------------------- | ----- | ---------------------------------------------------- |
+| `GET …/flows`                     | 5.6   | project API licensed **and** binding provisioned     |
+| `GET …/flows/:flowId`             | 5.6   | same, plus ownership check against the bound project |
+| `POST …/flows`                    | 5.6   | same, never retried                                  |
+| `PATCH …/flows/:flowId`           | 5.6   | same                                                 |
+| `POST …/flows/:flowId/activate`   | 5.6   | **blocked** until Phase 3 Gate E passes              |
+| `POST …/flows/:flowId/deactivate` | 5.6   | same as flows, activation-independent                |
+| `GET …/runs`, `GET …/runs/:runId` | 5.6   | project API licensed                                 |
+| `GET …/connections`               | 5.7   | licensed; metadata only, never a secret              |
 
 No route in this table may be added without a capability gate and without an entry in
 `docs/phase-5/activepieces-capability-matrix.md`.
@@ -149,12 +149,12 @@ and it surfaces as a 500 rather than as a contract violation delivered to a clie
 
 ## 5. Frontend consumption
 
-| Route output | Used for |
-| --- | --- |
-| `capabilities[].state` | whether to render the builder, and which truthful state to render instead |
-| `status.embed.origin` | the only value the component may give the SDK as `instanceUrl` |
-| `status.embed.refusalCode` | the reason shown when the builder is unavailable |
-| `embed-session.token` | passed straight to `activepieces.init`; never stored |
+| Route output               | Used for                                                                  |
+| -------------------------- | ------------------------------------------------------------------------- |
+| `capabilities[].state`     | whether to render the builder, and which truthful state to render instead |
+| `status.embed.origin`      | the only value the component may give the SDK as `instanceUrl`            |
+| `status.embed.refusalCode` | the reason shown when the builder is unavailable                          |
+| `embed-session.token`      | passed straight to `activepieces.init`; never stored                      |
 
 The component renders a non-ready state from props and creates no iframe, no script, and no request
 unless `state === 'ready'`. With this deployment's configuration that is every render, which is why

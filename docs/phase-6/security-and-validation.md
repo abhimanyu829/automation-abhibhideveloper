@@ -21,16 +21,16 @@ What Phase 6 enforces, how it is verified, and — just as importantly — what 
 Templates are **global platform resources**, so they are not given a fake tenant id. Migration `0010`
 keeps `FORCE ROW LEVEL SECURITY` and adds explicit policies:
 
-| Table | Policy | Rule |
-| --- | --- | --- |
-| `automation_templates` | `select_published` | `status = 'published'` — any authenticated reader |
-| | `select_staff` | `app_is_platform_staff()` — staff see every status |
-| | `insert_staff`, `update_staff` | `app_is_platform_staff()` |
-| | *(no delete policy)* | deletion is impossible; archive is the terminal state |
-| `automation_template_versions` | `select_published` | the version is its template's `published_version_id` **and** the template is published |
-| | `select_staff` | `app_is_platform_staff()` |
-| | `insert_staff` | `app_is_platform_staff()` |
-| | *(no update, no delete policy)* | **immutability** |
+| Table                          | Policy                          | Rule                                                                                   |
+| ------------------------------ | ------------------------------- | -------------------------------------------------------------------------------------- |
+| `automation_templates`         | `select_published`              | `status = 'published'` — any authenticated reader                                      |
+|                                | `select_staff`                  | `app_is_platform_staff()` — staff see every status                                     |
+|                                | `insert_staff`, `update_staff`  | `app_is_platform_staff()`                                                              |
+|                                | _(no delete policy)_            | deletion is impossible; archive is the terminal state                                  |
+| `automation_template_versions` | `select_published`              | the version is its template's `published_version_id` **and** the template is published |
+|                                | `select_staff`                  | `app_is_platform_staff()`                                                              |
+|                                | `insert_staff`                  | `app_is_platform_staff()`                                                              |
+|                                | _(no update, no delete policy)_ | **immutability**                                                                       |
 
 The absence of an `UPDATE`/`DELETE` policy is the immutability mechanism: under `FORCE RLS` a refused
 write affects zero rows rather than raising, so the service asserts `rowCount = 1` and fails as
@@ -60,7 +60,7 @@ attributes), device/FIFO entries, encryption, unsupported compression, ZIP64 and
 
 Extension allow-list: `manifest.json`, `workflow.json`, `README.md`, and `assets/**` restricted to
 `.md`, `.txt`, `.png`, `.svg`, `.jpg`, `.jpeg`, `.gif`. Executables and code bundles are refused by
-extension *and* the archive is rejected as a whole — the upload either becomes a version or is not stored
+extension _and_ the archive is rejected as a whole — the upload either becomes a version or is not stored
 at all.
 
 ### Secret detection
@@ -70,7 +70,7 @@ property names:
 
 - a `sk-`/`sk_live_`-style API key (≥20 trailing characters) → **error**
 - a PEM `-----BEGIN … PRIVATE KEY-----` block → **error**
-- a high-entropy 32+ character opaque value in a credential-named field that is *not* an obvious
+- a high-entropy 32+ character opaque value in a credential-named field that is _not_ an obvious
   placeholder (`{{...}}`, `your-…`, `<…>`, `CHANGEME`, `example`) → **warning**
   (`secret_review_required`), requiring administrator review
 
@@ -97,16 +97,16 @@ safe to execute, and no document in this phase says otherwise.
 
 Recorded through the existing audit service, inside the same transaction as the change:
 
-| Action | Outcome | Target |
-| --- | --- | --- |
-| `template.created` | success | template |
-| `template.updated` | success | template |
-| `template.version.uploaded` | success | version |
-| `template.version.rejected` | **denied** | template |
-| `template.submitted` | success | template |
-| `template.published` | success | version + template |
-| `template.unpublished` | success | template |
-| `template.archived` | success | template |
+| Action                      | Outcome    | Target             |
+| --------------------------- | ---------- | ------------------ |
+| `template.created`          | success    | template           |
+| `template.updated`          | success    | template           |
+| `template.version.uploaded` | success    | version            |
+| `template.version.rejected` | **denied** | template           |
+| `template.submitted`        | success    | template           |
+| `template.published`        | success    | version + template |
+| `template.unpublished`      | success    | template           |
+| `template.archived`         | success    | template           |
 
 Each event carries `actorType: 'platform_staff'`, the acting `actor_id`, the template/version id, and
 safe metadata (version string, checksum, blocked capability names) — never workflow contents. `TPL-24`

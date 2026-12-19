@@ -30,8 +30,15 @@ const FAST_POLICY: RetryPolicy = {
   deadlineMs: 1_000,
 };
 
-function fixedError(code: ConstructorParameters<typeof ActivepiecesError>[0], retryAfterMs?: number): ActivepiecesError {
-  return new ActivepiecesError(code, 'vendor said no', retryAfterMs === undefined ? {} : { retryAfterMs });
+function fixedError(
+  code: ConstructorParameters<typeof ActivepiecesError>[0],
+  retryAfterMs?: number,
+): ActivepiecesError {
+  return new ActivepiecesError(
+    code,
+    'vendor said no',
+    retryAfterMs === undefined ? {} : { retryAfterMs },
+  );
 }
 
 describe('retry policy', () => {
@@ -41,7 +48,9 @@ describe('retry policy', () => {
     const result = await withReadRetries(
       () => {
         attempts += 1;
-        return attempts < 3 ? Promise.reject(fixedError('ACTIVEPIECES_TIMEOUT')) : Promise.resolve('ok');
+        return attempts < 3
+          ? Promise.reject(fixedError('ACTIVEPIECES_TIMEOUT'))
+          : Promise.resolve('ok');
       },
       FAST_POLICY,
       {
@@ -58,7 +67,11 @@ describe('retry policy', () => {
   });
 
   it('never retries a licence denial or an auth failure', async () => {
-    for (const code of ['ACTIVEPIECES_FEATURE_NOT_LICENSED', 'ACTIVEPIECES_AUTH_FAILED', 'ACTIVEPIECES_REQUEST_REJECTED'] as const) {
+    for (const code of [
+      'ACTIVEPIECES_FEATURE_NOT_LICENSED',
+      'ACTIVEPIECES_AUTH_FAILED',
+      'ACTIVEPIECES_REQUEST_REJECTED',
+    ] as const) {
       let attempts = 0;
       await expect(
         withReadRetries(
@@ -135,7 +148,9 @@ describe('retry policy', () => {
   });
 
   it('produces jittered delays that never exceed the cap', () => {
-    const delays = [0, 0.25, 0.5, 0.99].map((random) => backoffDelayMs(3, DEFAULT_RETRY_POLICY, () => random));
+    const delays = [0, 0.25, 0.5, 0.99].map((random) =>
+      backoffDelayMs(3, DEFAULT_RETRY_POLICY, () => random),
+    );
     for (const delay of delays) {
       expect(delay).toBeLessThanOrEqual(DEFAULT_RETRY_POLICY.maxDelayMs);
       expect(delay).toBeGreaterThanOrEqual(0);
@@ -184,10 +199,9 @@ describe('pagination bounds', () => {
 
   it('refuses a result set larger than the caller may hold', async () => {
     await expect(
-      collectPages(
-        async () => ({ items: ['x', 'x', 'x', 'x'], nextCursor: null }),
-        { limits: { pageSize: 4, maxPages: 2, maxItems: 3 } },
-      ),
+      collectPages(async () => ({ items: ['x', 'x', 'x', 'x'], nextCursor: null }), {
+        limits: { pageSize: 4, maxPages: 2, maxItems: 3 },
+      }),
     ).rejects.toMatchObject({ code: 'ACTIVEPIECES_REQUEST_REJECTED' });
   });
 });
@@ -200,10 +214,19 @@ describe('pagination bounds', () => {
 function recordingSink(): {
   sink: MetricSink;
   increments: { counter: string; labels: Readonly<Record<string, string>> | undefined }[];
-  observations: { histogram: string; valueMs: number; labels: Readonly<Record<string, string>> | undefined }[];
+  observations: {
+    histogram: string;
+    valueMs: number;
+    labels: Readonly<Record<string, string>> | undefined;
+  }[];
 } {
-  const increments: { counter: string; labels: Readonly<Record<string, string>> | undefined }[] = [];
-  const observations: { histogram: string; valueMs: number; labels: Readonly<Record<string, string>> | undefined }[] = [];
+  const increments: { counter: string; labels: Readonly<Record<string, string>> | undefined }[] =
+    [];
+  const observations: {
+    histogram: string;
+    valueMs: number;
+    labels: Readonly<Record<string, string>> | undefined;
+  }[] = [];
   const empty: MetricsSnapshot = {
     httpRequestsTotal: 0,
     httpRequestsClientError: 0,
@@ -242,7 +265,9 @@ describe('correlation IDs and metrics', () => {
     metrics.recordCall('ACTIVEPIECES_UNAVAILABLE', 12);
     metrics.recordCall('ok', 8);
 
-    const licenceDenials = increments.filter((entry) => entry.counter === ADAPTER_METRICS.licenceDenials);
+    const licenceDenials = increments.filter(
+      (entry) => entry.counter === ADAPTER_METRICS.licenceDenials,
+    );
     expect(licenceDenials).toHaveLength(1);
     expect(licenceDenials[0]?.labels?.['capability']).toBe('embed_session');
 
@@ -251,7 +276,13 @@ describe('correlation IDs and metrics', () => {
       .filter((entry) => entry.counter === ADAPTER_METRICS.calls)
       .map((entry) => entry.labels?.['outcome']);
     expect(outcomes).toEqual(['ACTIVEPIECES_UNAVAILABLE', 'ok']);
-    expect(increments.some((entry) => entry.counter === ADAPTER_METRICS.licenceDenials && entry.labels?.['capability'] === undefined)).toBe(false);
+    expect(
+      increments.some(
+        (entry) =>
+          entry.counter === ADAPTER_METRICS.licenceDenials &&
+          entry.labels?.['capability'] === undefined,
+      ),
+    ).toBe(false);
   });
 
   it('records latency without labelling it with a resource identifier', () => {

@@ -29,12 +29,18 @@ let fixture: Fixture;
 
 async function scoped<T>(
   scope: RequestScope,
-  run: (client: { query: (sql: string, params?: readonly unknown[]) => Promise<{ rows: unknown[] }> }) => Promise<T>,
+  run: (client: {
+    query: (sql: string, params?: readonly unknown[]) => Promise<{ rows: unknown[] }>;
+  }) => Promise<T>,
 ): Promise<T> {
   const client = await database.connect();
   try {
     return await withTransaction(client, scope, async (tx) =>
-      run(tx as unknown as { query: (sql: string, params?: readonly unknown[]) => Promise<{ rows: unknown[] }> }),
+      run(
+        tx as unknown as {
+          query: (sql: string, params?: readonly unknown[]) => Promise<{ rows: unknown[] }>;
+        },
+      ),
     );
   } finally {
     client.release();
@@ -43,7 +49,9 @@ async function scoped<T>(
 
 const ownerScope = (): RequestScope => ({ userId: fixture.ownerId, tenantId: fixture.tenantId });
 
-async function createTenantWithWorkspace(label: string): Promise<{ tenantId: string; workspaceId: string; memberId: string }> {
+async function createTenantWithWorkspace(
+  label: string,
+): Promise<{ tenantId: string; workspaceId: string; memberId: string }> {
   const tenantId = randomUUID();
   const workspaceId = randomUUID();
   const memberId = randomUUID();
@@ -98,10 +106,10 @@ describe('automation external identities', () => {
     const client = await database.connect();
     try {
       await withTransaction(client, { userId: ownerId, tenantId }, async (tx) => {
-        await tx.query(`insert into tenants (id, name, slug, status) values ($1, 'Identity', $2, 'active')`, [
-          tenantId,
-          `identity-${tenantId.slice(0, 8)}`,
-        ]);
+        await tx.query(
+          `insert into tenants (id, name, slug, status) values ($1, 'Identity', $2, 'active')`,
+          [tenantId, `identity-${tenantId.slice(0, 8)}`],
+        );
         await tx.query(
           `insert into workspaces (id, tenant_id, name, slug) values ($1, $2, 'General', 'general')`,
           [workspaceId, tenantId],
@@ -125,7 +133,11 @@ describe('automation external identities', () => {
   });
 
   it('P5-033 creates one identity for an authorized workspace member', async () => {
-    const identity = await identities.ensureIdentity(ownerScope(), fixture.workspaceId, fixture.memberId);
+    const identity = await identities.ensureIdentity(
+      ownerScope(),
+      fixture.workspaceId,
+      fixture.memberId,
+    );
     expect(identity.workspaceId).toBe(fixture.workspaceId);
     expect(identity.userId).toBe(fixture.memberId);
     expect(identity.state).toBe('pending');
@@ -134,7 +146,11 @@ describe('automation external identities', () => {
   });
 
   it('P5-034 generates an opaque identifier that is neither the user id nor an email', async () => {
-    const identity = await identities.ensureIdentity(ownerScope(), fixture.workspaceId, fixture.memberId);
+    const identity = await identities.ensureIdentity(
+      ownerScope(),
+      fixture.workspaceId,
+      fixture.memberId,
+    );
     expect(identity.externalUserId).toMatch(/^apu_[0-9a-f]{32}$/u);
     expect(identity.externalUserId).not.toContain(fixture.memberId);
     expect(identity.externalUserId).not.toContain('@');
@@ -142,8 +158,16 @@ describe('automation external identities', () => {
   });
 
   it('P5-049 keeps the identifier stable across repeated calls', async () => {
-    const first = await identities.ensureIdentity(ownerScope(), fixture.workspaceId, fixture.memberId);
-    const second = await identities.ensureIdentity(ownerScope(), fixture.workspaceId, fixture.memberId);
+    const first = await identities.ensureIdentity(
+      ownerScope(),
+      fixture.workspaceId,
+      fixture.memberId,
+    );
+    const second = await identities.ensureIdentity(
+      ownerScope(),
+      fixture.workspaceId,
+      fixture.memberId,
+    );
     expect(second.id).toBe(first.id);
     expect(second.externalUserId).toBe(first.externalUserId);
     expect(second.createdAt).toBe(first.createdAt);
@@ -196,12 +220,20 @@ describe('automation external identities', () => {
   });
 
   it('P5-043 preserves the identity when the member changes their email address', async () => {
-    const before = await identities.ensureIdentity(ownerScope(), fixture.workspaceId, fixture.memberId);
+    const before = await identities.ensureIdentity(
+      ownerScope(),
+      fixture.workspaceId,
+      fixture.memberId,
+    );
     await database.queryRows(
       `update users set email_normalized = $2, email_display = $2 where id = $1`,
       [fixture.memberId, `renamed.${randomUUID().slice(0, 8)}@example.test`],
     );
-    const after = await identities.ensureIdentity(ownerScope(), fixture.workspaceId, fixture.memberId);
+    const after = await identities.ensureIdentity(
+      ownerScope(),
+      fixture.workspaceId,
+      fixture.memberId,
+    );
     expect(after.externalUserId).toBe(before.externalUserId);
     expect(after.id).toBe(before.id);
   });
@@ -209,7 +241,10 @@ describe('automation external identities', () => {
   it('P5-040/P5-041 denies a foreign tenant any view of the mapping', async () => {
     const foreign = await createTenantWithWorkspace('foreign');
     // The foreign tenant holds a valid context of its own; the policy still hides our rows.
-    const visible = await identities.listIdentities({ userId: foreign.memberId, tenantId: foreign.tenantId }, fixture.workspaceId);
+    const visible = await identities.listIdentities(
+      { userId: foreign.memberId, tenantId: foreign.tenantId },
+      fixture.workspaceId,
+    );
     expect(visible).toEqual([]);
 
     // And a raw read at null scope sees nothing at all.
@@ -224,7 +259,11 @@ describe('automation external identities', () => {
   });
 
   it('P5-050 keeps the mapping after a member is disabled, and re-enabling reuses it', async () => {
-    const before = await identities.ensureIdentity(ownerScope(), fixture.workspaceId, fixture.memberId);
+    const before = await identities.ensureIdentity(
+      ownerScope(),
+      fixture.workspaceId,
+      fixture.memberId,
+    );
     await identities.disableIdentity(ownerScope(), fixture.workspaceId, fixture.memberId);
     const list = await identities.listIdentities(ownerScope(), fixture.workspaceId);
     const disabled = list.find((identity) => identity.userId === fixture.memberId);
@@ -232,14 +271,20 @@ describe('automation external identities', () => {
     expect(disabled?.externalUserId).toBe(before.externalUserId);
 
     // Re-ensuring does not mint a second identifier or resurrect the row silently.
-    const again = await identities.ensureIdentity(ownerScope(), fixture.workspaceId, fixture.memberId);
+    const again = await identities.ensureIdentity(
+      ownerScope(),
+      fixture.workspaceId,
+      fixture.memberId,
+    );
     expect(again.externalUserId).toBe(before.externalUserId);
     expect(again.state).toBe('disabled');
   });
 
   it('P5-051 retains history: no delete path exists for a runtime session', async () => {
     const deleted = await scoped(ownerScope(), (client) =>
-      client.query(`delete from automation_external_identities where workspace_id = $1`, [fixture.workspaceId]),
+      client.query(`delete from automation_external_identities where workspace_id = $1`, [
+        fixture.workspaceId,
+      ]),
     );
     expect(deleted.rows).toEqual([]);
 

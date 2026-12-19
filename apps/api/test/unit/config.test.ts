@@ -298,9 +298,9 @@ describe('production secret and origin guards (SEC-208, SEC-215, SEC-216)', () =
       envWith({ AUTH_MFA_ENCRYPTION_KEY: 'a'.repeat(64) }, PRODUCTION_ENV),
     );
     expect(variables(publishedKey)).toContain('AUTH_MFA_ENCRYPTION_KEY');
-    expect(publishedKey.find((issue) => issue.variable === 'AUTH_MFA_ENCRYPTION_KEY')?.message).toMatch(
-      /published in \.env\.example/u,
-    );
+    expect(
+      publishedKey.find((issue) => issue.variable === 'AUTH_MFA_ENCRYPTION_KEY')?.message,
+    ).toMatch(/published in \.env\.example/u);
 
     // A single repeated character is refused even though it is not the published value: no
     // generated AES-256 key looks like that. This is the second, independent rule.

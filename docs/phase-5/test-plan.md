@@ -12,14 +12,14 @@
 
 ## 2. Suites and commands
 
-| Suite | Command | Scope |
-| --- | --- | --- |
-| API unit | `cd apps/api && pnpm --silent vitest run --config vitest.unit.config.ts` | pure logic, fakes labelled |
-| API integration | `cd apps/api && pnpm --silent vitest run --config vitest.integration.config.ts` | real HTTP, real PostgreSQL, real `saas_app` role |
-| Web | `cd apps/web && pnpm --silent vitest run --config vitest.config.ts` | jsdom, React Testing Library |
-| Repository guards | `pnpm test:repo` | config drift, boundary guards, docs |
-| Runtime | `pnpm test:runtime` | container-level checks |
-| Real instance | `node infra/activepieces/scripts/health-check.mjs` and the Phase 2/3 suites | the pinned 0.95.0 deployment |
+| Suite             | Command                                                                         | Scope                                            |
+| ----------------- | ------------------------------------------------------------------------------- | ------------------------------------------------ |
+| API unit          | `cd apps/api && pnpm --silent vitest run --config vitest.unit.config.ts`        | pure logic, fakes labelled                       |
+| API integration   | `cd apps/api && pnpm --silent vitest run --config vitest.integration.config.ts` | real HTTP, real PostgreSQL, real `saas_app` role |
+| Web               | `cd apps/web && pnpm --silent vitest run --config vitest.config.ts`             | jsdom, React Testing Library                     |
+| Repository guards | `pnpm test:repo`                                                                | config drift, boundary guards, docs              |
+| Runtime           | `pnpm test:runtime`                                                             | container-level checks                           |
+| Real instance     | `node infra/activepieces/scripts/health-check.mjs` and the Phase 2/3 suites     | the pinned 0.95.0 deployment                     |
 
 Phase 5 additions: `apps/api/test/unit/activepieces-{config,transport,adapter,resilience,role-mapping,embed-token,workflow,connections}.test.ts`,
 `apps/api/test/integration/activepieces-workspace.test.ts`,
@@ -27,20 +27,20 @@ Phase 5 additions: `apps/api/test/unit/activepieces-{config,transport,adapter,re
 
 ## 3. Coverage allocation by catalogue section
 
-| Section | Tests | Where | State |
-| --- | --- | --- | --- |
-| A. Preflight, version, licence, capabilities | `P5-001`–`P5-015` | config + adapter + route suites | mostly satisfied; `P5-005` (TLS verification) needs a TLS endpoint |
-| B. Adapter and client | `P5-016`–`P5-032` | transport, resilience, boundary guards | satisfied |
-| C. Identity and mapping | `P5-033`–`P5-054` | identity suite, workflow suite | satisfied; `P5-052` (reconciliation) NOT IMPLEMENTED |
-| D. Workspace authorization | `P5-055`–`P5-070` | route suite, Phase 4 tenancy suites | satisfied |
-| E. JWT and signing keys | `P5-071`–`P5-090` | embed-token unit tests, signing-key suite | satisfied except `P5-084`/`P5-090` (real exchange) — BLOCKED |
-| F. Embed SDK / frontend | `P5-091`–`P5-115` | web embed tests | satisfied except any claim about a real iframe |
-| G. Navigation and routes | `P5-116`–`P5-130` | `parseEmbedRoute` tests | satisfied for the allowlist; live navigation BLOCKED |
-| H. Workflow and run operations | `P5-131`–`P5-152` | workflow suite, route suite | gates satisfied; every operation BLOCKED |
-| I. Connections and OAuth | `P5-153`–`P5-165` | connections unit tests, route suite | mapping satisfied; OAuth BLOCKED |
-| J. Rate limits, resilience, security | `P5-166`–`P5-192` | transport/resilience suites, boundary guards | satisfied |
-| K. Audit and operations | `P5-193`–`P5-206` | audit assertions, `P5-202` metric test | satisfied except `P5-205` (alert delivery) — BLOCKED |
-| L. Regression, load, recovery | `P5-207`–`P5-225` | every existing suite, load baseline | see `test-results.md` |
+| Section                                      | Tests             | Where                                        | State                                                              |
+| -------------------------------------------- | ----------------- | -------------------------------------------- | ------------------------------------------------------------------ |
+| A. Preflight, version, licence, capabilities | `P5-001`–`P5-015` | config + adapter + route suites              | mostly satisfied; `P5-005` (TLS verification) needs a TLS endpoint |
+| B. Adapter and client                        | `P5-016`–`P5-032` | transport, resilience, boundary guards       | satisfied                                                          |
+| C. Identity and mapping                      | `P5-033`–`P5-054` | identity suite, workflow suite               | satisfied; `P5-052` (reconciliation) NOT IMPLEMENTED               |
+| D. Workspace authorization                   | `P5-055`–`P5-070` | route suite, Phase 4 tenancy suites          | satisfied                                                          |
+| E. JWT and signing keys                      | `P5-071`–`P5-090` | embed-token unit tests, signing-key suite    | satisfied except `P5-084`/`P5-090` (real exchange) — BLOCKED       |
+| F. Embed SDK / frontend                      | `P5-091`–`P5-115` | web embed tests                              | satisfied except any claim about a real iframe                     |
+| G. Navigation and routes                     | `P5-116`–`P5-130` | `parseEmbedRoute` tests                      | satisfied for the allowlist; live navigation BLOCKED               |
+| H. Workflow and run operations               | `P5-131`–`P5-152` | workflow suite, route suite                  | gates satisfied; every operation BLOCKED                           |
+| I. Connections and OAuth                     | `P5-153`–`P5-165` | connections unit tests, route suite          | mapping satisfied; OAuth BLOCKED                                   |
+| J. Rate limits, resilience, security         | `P5-166`–`P5-192` | transport/resilience suites, boundary guards | satisfied                                                          |
+| K. Audit and operations                      | `P5-193`–`P5-206` | audit assertions, `P5-202` metric test       | satisfied except `P5-205` (alert delivery) — BLOCKED               |
+| L. Regression, load, recovery                | `P5-207`–`P5-225` | every existing suite, load baseline          | see `test-results.md`                                              |
 
 ## 4. How a real-instance test would be added (and why it is not here)
 

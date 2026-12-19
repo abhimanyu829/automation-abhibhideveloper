@@ -261,9 +261,26 @@ describe('OpenAPI document (P1-API)', () => {
       // Phase 7 mounts the AI control plane (`admin/ai`) and the one completion surface (`ai`).
       '/api/v1/ai',
       '/api/v1/admin/ai',
+      // Phase 8 mounts billing: plans, checkout, subscription reads, webhooks and staff views.
+      '/api/v1/billing',
+      '/api/v1/admin/billing',
+      // Phase 10 mounts usage summaries for customers and staff.
+      '/api/v1/usage',
+      '/api/v1/admin/usage',
     ];
     for (const path of paths) {
       expect(advertisedNamespaces.some((prefix) => path.startsWith(prefix))).toBe(true);
+    }
+  });
+
+  it('P8-BILL no plan-change, upgrade, downgrade or proration route is advertised', async () => {
+    const response = await app.http().get('/api/v1/docs-json').expect(200);
+    const billingPaths = Object.keys(response.body.paths ?? {}).filter((path) =>
+      path.includes('/billing'),
+    );
+    expect(billingPaths.length).toBeGreaterThan(0);
+    for (const path of billingPaths) {
+      expect(path).not.toMatch(/plan-change|change-plan|upgrade|downgrade|proration|prorate/i);
     }
   });
 

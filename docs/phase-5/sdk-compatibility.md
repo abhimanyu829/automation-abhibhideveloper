@@ -8,8 +8,8 @@ records what was verified, how, and what remains unproven.
 ## 1. Why this needs its own document
 
 The Embed Builder documentation recommends an SDK version. The SDK changelog states that each version
-requires a server release containing a specific change. Neither statement tells us which SDK a *0.95.0
-server* actually supports: the documentation tracks the latest release, and this deployment is pinned
+requires a server release containing a specific change. Neither statement tells us which SDK a _0.95.0
+server_ actually supports: the documentation tracks the latest release, and this deployment is pinned
 to an older one. Taking the documented recommendation would mean shipping an SDK whose requirements
 the server may not meet — and the failure mode would be an iframe that loads and then behaves
 undefinedly, which is the worst kind of integration bug to explain to a customer.
@@ -20,17 +20,17 @@ So the version was chosen from the server, not from the documentation.
 
 Evidence classes follow `pre-implementation-audit.md` §0.
 
-| Claim | Class | Method |
-| --- | --- | --- |
-| The deployed image is `ghcr.io/activepieces/activepieces:0.95.0` | OBSERVED | Compose configuration and image digest of the running container |
-| The shipped 0.95.0 web bundle contains `hideReplaceConnection` | READ FROM IMAGE | String search of the shipped, minified web assets |
-| The shipped 0.95.0 web bundle contains `hideConnections` | READ FROM IMAGE | Same |
-| Both options are SDK **0.17.0** additions | DOCUMENTED (VENDOR) | SDK changelog |
-| 0.17.0 therefore does not require a server feature that 0.95.0 lacks, for the options this integration uses | INFERRED | The two options exist in the 0.95.0 bundle, so the server side of those options predates or coincides with 0.17.0 |
-| The SDK must be loaded without `async` or `defer` | DOCUMENTED (VENDOR) | Embedding documentation |
-| A 0.17.0 SDK drives a real 0.95.0 builder for an authorized project | **NOT VERIFIED** | Requires a licence and a public embed origin; Gate E is BLOCKED |
+| Claim                                                                                                       | Class               | Method                                                                                                            |
+| ----------------------------------------------------------------------------------------------------------- | ------------------- | ----------------------------------------------------------------------------------------------------------------- |
+| The deployed image is `ghcr.io/activepieces/activepieces:0.95.0`                                            | OBSERVED            | Compose configuration and image digest of the running container                                                   |
+| The shipped 0.95.0 web bundle contains `hideReplaceConnection`                                              | READ FROM IMAGE     | String search of the shipped, minified web assets                                                                 |
+| The shipped 0.95.0 web bundle contains `hideConnections`                                                    | READ FROM IMAGE     | Same                                                                                                              |
+| Both options are SDK **0.17.0** additions                                                                   | DOCUMENTED (VENDOR) | SDK changelog                                                                                                     |
+| 0.17.0 therefore does not require a server feature that 0.95.0 lacks, for the options this integration uses | INFERRED            | The two options exist in the 0.95.0 bundle, so the server side of those options predates or coincides with 0.17.0 |
+| The SDK must be loaded without `async` or `defer`                                                           | DOCUMENTED (VENDOR) | Embedding documentation                                                                                           |
+| A 0.17.0 SDK drives a real 0.95.0 builder for an authorized project                                         | **NOT VERIFIED**    | Requires a licence and a public embed origin; Gate E is BLOCKED                                                   |
 
-The inference in row 5 is the weakest link and is labelled as such. It is sufficient to *build* the
+The inference in row 5 is the weakest link and is labelled as such. It is sufficient to _build_ the
 loader behind a closed gate; it is not sufficient to declare compatibility, and Gate E stays BLOCKED
 until a licensed instance exchanges a real token and renders a real builder.
 
@@ -67,7 +67,7 @@ approved origin and, on a licensed deployment, a short-lived token:
 
 ## 5. CSP
 
-`apps/web/next.config.ts` builds the policy from the *same* resolved origin the component uses:
+`apps/web/next.config.ts` builds the policy from the _same_ resolved origin the component uses:
 
 - `frame-src` is that origin, or `'none'` when no embed origin is configured;
 - `script-src` gains `https://cdn.activepieces.com` only when an embed origin is configured;
@@ -91,9 +91,9 @@ client-side failure is not silently redefined as a vendor upgrade.
 ## 7. Known limitations
 
 - No iframe has been rendered against a licensed instance; that is Gate E and it is BLOCKED.
-- `readEmbedSdkGlobal` narrows the global by shape, which proves the object *looks* like the SDK, not
+- `readEmbedSdkGlobal` narrows the global by shape, which proves the object _looks_ like the SDK, not
   that it is the pinned asset's SDK. Integrity of the asset rests on the URL pin and on CSP, not on a
   runtime check.
-- The loader does not attempt to detect a *different* SDK version already present on the page from an
+- The loader does not attempt to detect a _different_ SDK version already present on the page from an
   earlier deployment. In this application that cannot happen (single loader, single version, keyed
   component), but a future multi-tenant shell that loads the SDK elsewhere would need that check.

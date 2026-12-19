@@ -22,13 +22,18 @@ import { buildActivepiecesConfig } from '../../src/integrations/activepieces/act
 const BASE = 'http://127.0.0.1:8080';
 
 function config(overrides: Partial<ActivepiecesConfig> = {}): ActivepiecesConfig {
-  const parsed = parseActivepiecesEnvironment({ ACTIVEPIECES_BASE_URL: BASE }, { environment: 'test' });
+  const parsed = parseActivepiecesEnvironment(
+    { ACTIVEPIECES_BASE_URL: BASE },
+    { environment: 'test' },
+  );
   return { ...parsed.config, ...overrides };
 }
 
 function states(next: ActivepiecesConfig, licenceConfirmed: boolean): Record<string, string> {
   const map = capabilityMap(buildCapabilityRegistry({ config: next, licenceConfirmed }));
-  return Object.fromEntries(Object.entries(map).map(([id, entry]) => [id, entry?.state ?? 'missing']));
+  return Object.fromEntries(
+    Object.entries(map).map(([id, entry]) => [id, entry?.state ?? 'missing']),
+  );
 }
 
 describe('configuration rollback', () => {
@@ -59,7 +64,13 @@ describe('configuration rollback', () => {
     // …and each of them must be refusing once the operator turns the switches off. The assertion asks
     // only for "not available", because which refusal applies is the registry's own decision and has
     // its own test; what a rollback must guarantee is that nothing stays open.
-    for (const id of ['embed_session', 'embedded_builder', 'flows_list', 'flow_authoring', 'connections'] as const) {
+    for (const id of [
+      'embed_session',
+      'embedded_builder',
+      'flows_list',
+      'flow_authoring',
+      'connections',
+    ] as const) {
       expect(rolledBack[id], `${id} must not stay available after rollback`).not.toBe('AVAILABLE');
     }
 
@@ -80,7 +91,10 @@ describe('configuration rollback', () => {
 
     // And the defaults are closed: a deployment that sets nothing has every switch off, which is the
     // state a rollback lands in.
-    const rolledBack = parseActivepiecesEnvironment({ ACTIVEPIECES_BASE_URL: BASE }, { environment: 'test' });
+    const rolledBack = parseActivepiecesEnvironment(
+      { ACTIVEPIECES_BASE_URL: BASE },
+      { environment: 'test' },
+    );
     expect(rolledBack.issues).toEqual([]);
     expect(rolledBack.config.embedEnabled).toBe(false);
     expect(rolledBack.config.projectApiEnabled).toBe(false);

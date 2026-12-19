@@ -78,7 +78,16 @@ describe('embed token claims', () => {
   it('P5-073/P5-089 carries exactly the fields the pinned release reads, and no more', () => {
     const claims = buildEmbedTokenClaims(claimsInput());
     expect(Object.keys(claims).sort()).toEqual(
-      ['exp', 'externalProjectId', 'externalUserId', 'firstName', 'iat', 'jti', 'lastName', 'role'].sort(),
+      [
+        'exp',
+        'externalProjectId',
+        'externalUserId',
+        'firstName',
+        'iat',
+        'jti',
+        'lastName',
+        'role',
+      ].sort(),
     );
     // Deliberately absent: the piece-filter claims (`version`, `pieceSet`, `pieces`) and any email.
     expect(claims).not.toHaveProperty('version');
@@ -117,13 +126,21 @@ describe('embed token claims', () => {
   });
 
   it('refuses identifiers that could have come from a browser form', () => {
-    expect(() => buildEmbedTokenClaims(claimsInput({ externalUserId: '' }))).toThrow(EmbedTokenError);
-    expect(() => buildEmbedTokenClaims(claimsInput({ externalProjectId: 'proj 1' }))).toThrow(EmbedTokenError);
-    expect(() => buildEmbedTokenClaims(claimsInput({ externalProjectId: 'a'.repeat(200) }))).toThrow(EmbedTokenError);
+    expect(() => buildEmbedTokenClaims(claimsInput({ externalUserId: '' }))).toThrow(
+      EmbedTokenError,
+    );
+    expect(() => buildEmbedTokenClaims(claimsInput({ externalProjectId: 'proj 1' }))).toThrow(
+      EmbedTokenError,
+    );
+    expect(() =>
+      buildEmbedTokenClaims(claimsInput({ externalProjectId: 'a'.repeat(200) })),
+    ).toThrow(EmbedTokenError);
   });
 
   it('strips control characters from names rendered inside the vendor UI', () => {
-    const claims = buildEmbedTokenClaims(claimsInput({ firstName: 'Ada\u0000\u001b<script>', lastName: '\u0007' }));
+    const claims = buildEmbedTokenClaims(
+      claimsInput({ firstName: 'Ada\u0000\u001b<script>', lastName: '\u0007' }),
+    );
     expect(claims.firstName).toBe('Ada<script>');
     expect(claims.lastName.length).toBeLessThanOrEqual(100);
   });
@@ -137,7 +154,10 @@ describe('embed token signing', () => {
     expect(header).toEqual({ alg: 'RS256', typ: 'JWT', kid: KID });
     expect(signatureSegment).toBeDefined();
 
-    const verified = verifyEmbedToken(token.token, publicPem, { expectedKid: KID, now: Math.floor(NOW / 1000) });
+    const verified = verifyEmbedToken(token.token, publicPem, {
+      expectedKid: KID,
+      now: Math.floor(NOW / 1000),
+    });
     expect(verified.externalUserId).toBe(OPTS.externalUserId);
     expect(payloadSegment).toBeDefined();
   });
@@ -145,27 +165,41 @@ describe('embed token signing', () => {
   it('P5-072 requires a well-formed kid and puts it in the header', () => {
     const claims = buildEmbedTokenClaims(claimsInput());
     for (const kid of ['', 'short', 'has space', 'k'.repeat(65), "kid'--"]) {
-      expect(() => signEmbedToken({ claims, kid, privateKeyPem: privatePem }), kid).toThrow(EmbedTokenError);
+      expect(() => signEmbedToken({ claims, kid, privateKeyPem: privatePem }), kid).toThrow(
+        EmbedTokenError,
+      );
     }
   });
 
   it('P5-079/P5-080 fails closed on missing, malformed, or non-RSA key material', () => {
     const claims = buildEmbedTokenClaims(claimsInput());
-    expect(() => signEmbedToken({ claims, kid: KID, privateKeyPem: '' })).toThrow(/no signing key is configured/u);
-    expect(() => signEmbedToken({ claims, kid: KID, privateKeyPem: 'not-a-key' })).toThrow(/not a readable PEM/u);
-    expect(() => signEmbedToken({ claims, kid: KID, privateKeyPem: ecPrivatePem })).toThrow(/must be an RSA private key/u);
+    expect(() => signEmbedToken({ claims, kid: KID, privateKeyPem: '' })).toThrow(
+      /no signing key is configured/u,
+    );
+    expect(() => signEmbedToken({ claims, kid: KID, privateKeyPem: 'not-a-key' })).toThrow(
+      /not a readable PEM/u,
+    );
+    expect(() => signEmbedToken({ claims, kid: KID, privateKeyPem: ecPrivatePem })).toThrow(
+      /must be an RSA private key/u,
+    );
     // A public key is not a signing key, even though it parses as PEM.
-    expect(() => signEmbedToken({ claims, kid: KID, privateKeyPem: publicPem })).toThrow(/not a readable PEM private key/u);
+    expect(() => signEmbedToken({ claims, kid: KID, privateKeyPem: publicPem })).toThrow(
+      /not a readable PEM private key/u,
+    );
   });
 
   it('P5-085 rejects a tampered payload', () => {
     const token = minted().token;
     const [header, payload, signature] = token.split('.');
     const decoded = JSON.parse(Buffer.from(payload ?? '', 'base64url').toString('utf8'));
-    const tampered = Buffer.from(JSON.stringify({ ...decoded, role: 'ADMIN' })).toString('base64url');
-    expect(() => verifyEmbedToken(`${header}.${tampered}.${signature}`, publicPem, { now: Math.floor(NOW / 1000) })).toThrow(
-      /signature does not verify/u,
+    const tampered = Buffer.from(JSON.stringify({ ...decoded, role: 'ADMIN' })).toString(
+      'base64url',
     );
+    expect(() =>
+      verifyEmbedToken(`${header}.${tampered}.${signature}`, publicPem, {
+        now: Math.floor(NOW / 1000),
+      }),
+    ).toThrow(/signature does not verify/u);
   });
 
   it('P5-086 rejects a token signed by a different key', () => {
@@ -175,16 +209,21 @@ describe('embed token signing', () => {
     expect(() => verifyEmbedToken(token, otherPublicPem, { now: Math.floor(NOW / 1000) })).toThrow(
       /signature does not verify|different key/u,
     );
-    expect(() => verifyEmbedToken(token, publicPem, { expectedKid: 'embed-test-key-9999', now: Math.floor(NOW / 1000) })).toThrow(
-      /different key/u,
-    );
+    expect(() =>
+      verifyEmbedToken(token, publicPem, {
+        expectedKid: 'embed-test-key-9999',
+        now: Math.floor(NOW / 1000),
+      }),
+    ).toThrow(/different key/u);
   });
 
   it('refuses an algorithm the vendor never accepts', () => {
     const token = minted().token;
     const [, payload, signature] = token.split('.');
     for (const alg of ['none', 'HS256', 'RS512']) {
-      const header = Buffer.from(JSON.stringify({ alg, typ: 'JWT', kid: KID })).toString('base64url');
+      const header = Buffer.from(JSON.stringify({ alg, typ: 'JWT', kid: KID })).toString(
+        'base64url',
+      );
       expect(() => verifyEmbedToken(`${header}.${payload}.${signature}`, publicPem), alg).toThrow(
         /does not use RS256/u,
       );
@@ -193,7 +232,9 @@ describe('embed token signing', () => {
 
   it('P5-084 refuses an expired token locally, mirroring what the vendor enforces', () => {
     const token = minted({ ttlSeconds: 60 }).token;
-    expect(() => verifyEmbedToken(token, publicPem, { now: Math.floor(NOW / 1000) + 61 })).toThrow(/has expired/u);
+    expect(() => verifyEmbedToken(token, publicPem, { now: Math.floor(NOW / 1000) + 61 })).toThrow(
+      /has expired/u,
+    );
   });
 
   it('refuses a malformed token before parsing anything', () => {
@@ -213,7 +254,12 @@ describe('embed token handling', () => {
     expect(JSON.stringify(description)).not.toContain(token.split('.')[2] ?? '');
     expect(redactEmbedToken()).toBe('[redacted-jwt]');
     // A token that cannot be parsed yields nulls rather than throwing inside a log call.
-    expect(describeEmbedTokenForLog('garbage')).toEqual({ kid: null, iat: null, exp: null, jti: null });
+    expect(describeEmbedTokenForLog('garbage')).toEqual({
+      kid: null,
+      iat: null,
+      exp: null,
+      jti: null,
+    });
   });
 });
 
@@ -224,22 +270,31 @@ interface LoggerCall {
 
 function fakeLogger(calls: LoggerCall[]) {
   const logger = {
-    info: (payload: unknown, message?: string) => calls.push({ level: 'info', payload: [payload, message] }),
-    warn: (payload: unknown, message?: string) => calls.push({ level: 'warn', payload: [payload, message] }),
-    error: (payload: unknown, message?: string) => calls.push({ level: 'error', payload: [payload, message] }),
+    info: (payload: unknown, message?: string) =>
+      calls.push({ level: 'info', payload: [payload, message] }),
+    warn: (payload: unknown, message?: string) =>
+      calls.push({ level: 'warn', payload: [payload, message] }),
+    error: (payload: unknown, message?: string) =>
+      calls.push({ level: 'error', payload: [payload, message] }),
     debug: () => undefined,
     child: () => logger,
   };
   return logger;
 }
 
-function fakeAdapter(outcome: 'licensed' | 'unlicensed'): { adapter: ActivepiecesAdapter; gateCalls: string[] } {
+function fakeAdapter(outcome: 'licensed' | 'unlicensed'): {
+  adapter: ActivepiecesAdapter;
+  gateCalls: string[];
+} {
   const gateCalls: string[] = [];
   const adapter = {
     requireCapability: (id: string) => {
       gateCalls.push(id);
       if (outcome === 'unlicensed') {
-        throw new ActivepiecesError('ACTIVEPIECES_FEATURE_NOT_LICENSED', 'embedding requires a licence.');
+        throw new ActivepiecesError(
+          'ACTIVEPIECES_FEATURE_NOT_LICENSED',
+          'embedding requires a licence.',
+        );
       }
       return { id, state: 'AVAILABLE' };
     },

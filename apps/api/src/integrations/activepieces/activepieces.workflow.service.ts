@@ -64,7 +64,10 @@ export class ActivepiecesWorkflowService {
   }
 
   /** Runs for the workspace's project, optionally narrowed to one flow. */
-  async listRuns(context: WorkspaceContext, flowId: string | null): Promise<ActivepiecesRunListResponse> {
+  async listRuns(
+    context: WorkspaceContext,
+    flowId: string | null,
+  ): Promise<ActivepiecesRunListResponse> {
     await this.requireProject(context, 'run_history');
     throw this.operationNotImplemented('run history', flowId === null ? {} : { flowId });
   }
@@ -132,10 +135,14 @@ export class ActivepiecesWorkflowService {
       context.workspaceId,
     );
     if (binding === null) {
-      throw new ActivepiecesError('ACTIVEPIECES_BINDING_MISMATCH', 'this workspace has no automation binding', {
-        correlationId,
-        detail: 'binding_missing',
-      });
+      throw new ActivepiecesError(
+        'ACTIVEPIECES_BINDING_MISMATCH',
+        'this workspace has no automation binding',
+        {
+          correlationId,
+          detail: 'binding_missing',
+        },
+      );
     }
     if (!AutomationBindingService.isProvisioned(binding)) {
       throw new ActivepiecesError(
@@ -147,7 +154,10 @@ export class ActivepiecesWorkflowService {
     return binding;
   }
 
-  private operationNotImplemented(operation: string, detail: Record<string, unknown>): ActivepiecesError {
+  private operationNotImplemented(
+    operation: string,
+    detail: Record<string, unknown>,
+  ): ActivepiecesError {
     // `detail` is a scalar-shaped record of ids and limits only: it reaches the structured log, not
     // the response, so it may name a resource but never a payload.
     return new ActivepiecesError(

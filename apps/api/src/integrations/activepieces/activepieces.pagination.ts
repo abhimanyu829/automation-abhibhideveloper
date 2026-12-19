@@ -45,10 +45,16 @@ const MAX_PAGE_SIZE = 100;
  * would make the client responsible for knowing our limits. A non-integer or non-positive value is
  * refused, because that indicates a bug rather than a preference.
  */
-export function clampPageSize(requested: number | undefined, limits: PaginationLimits = DEFAULT_PAGINATION_LIMITS): number {
+export function clampPageSize(
+  requested: number | undefined,
+  limits: PaginationLimits = DEFAULT_PAGINATION_LIMITS,
+): number {
   if (requested === undefined) return Math.min(limits.pageSize, MAX_PAGE_SIZE);
   if (!Number.isInteger(requested) || requested < 1) {
-    throw new ActivepiecesError('ACTIVEPIECES_REQUEST_REJECTED', 'page size must be a positive integer');
+    throw new ActivepiecesError(
+      'ACTIVEPIECES_REQUEST_REJECTED',
+      'page size must be a positive integer',
+    );
   }
   return Math.min(requested, MAX_PAGE_SIZE);
 }
@@ -84,7 +90,10 @@ export async function collectPages<T>(
     }
     if (result.nextCursor === null) return items;
     if (seen.has(result.nextCursor)) {
-      throw new ActivepiecesError('ACTIVEPIECES_REQUEST_REJECTED', 'Activepieces returned a repeating page cursor.');
+      throw new ActivepiecesError(
+        'ACTIVEPIECES_REQUEST_REJECTED',
+        'Activepieces returned a repeating page cursor.',
+      );
     }
     seen.add(result.nextCursor);
     cursor = result.nextCursor;

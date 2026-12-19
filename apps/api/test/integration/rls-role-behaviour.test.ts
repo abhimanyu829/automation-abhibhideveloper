@@ -41,7 +41,10 @@ function readEnvironment(): Map<string, string> {
     if (separator === -1) continue;
     values.set(
       trimmed.slice(0, separator).trim(),
-      trimmed.slice(separator + 1).trim().replace(/^["']|["']$/gu, ''),
+      trimmed
+        .slice(separator + 1)
+        .trim()
+        .replace(/^["']|["']$/gu, ''),
     );
   }
   return values;
@@ -231,9 +234,7 @@ describe('privileged roles and row-level security (RLS-183, RLS-184)', () => {
     // The superuser sees tenant rows with no context at all, and sees rows of both tenants —
     // the bypass that the runtime policy exists to prevent.
     const bypass = await withClient(superuser, async (client) => {
-      const rows = await client.query<{ id: string; name: string }>(
-        'select id, name from tenants',
-      );
+      const rows = await client.query<{ id: string; name: string }>('select id, name from tenants');
       const attributes = await client.query<{ rolsuper: boolean; rolbypassrls: boolean }>(
         'select rolsuper, rolbypassrls from pg_roles where rolname = $1',
         [runtimeRole],
@@ -266,7 +267,9 @@ describe('privileged roles and row-level security (RLS-183, RLS-184)', () => {
 
     const example = readFileSync(join(REPO_ROOT, '.env.example'), 'utf8');
     const runtimeLine = example.split('\n').find((line) => line.startsWith('DATABASE_URL='));
-    const ownerLine = example.split('\n').find((line) => line.startsWith('MIGRATION_DATABASE_URL='));
+    const ownerLine = example
+      .split('\n')
+      .find((line) => line.startsWith('MIGRATION_DATABASE_URL='));
     expect(runtimeLine, '.env.example does not document DATABASE_URL').toBeDefined();
     expect(runtimeLine).toContain(runtimeRole);
     expect(ownerLine).toBeDefined();

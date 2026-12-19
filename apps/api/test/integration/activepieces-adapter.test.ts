@@ -1,7 +1,5 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import {
-  ActivepiecesAdapter,
-} from '../../src/integrations/activepieces/activepieces.adapter';
+import { ActivepiecesAdapter } from '../../src/integrations/activepieces/activepieces.adapter';
 import {
   PINNED_ACTIVEPIECES_VERSION,
   PINNED_EMBED_SDK_VERSION,
@@ -38,7 +36,9 @@ describe('Activepieces adapter — real instance', () => {
     const health = await adapter.probe();
     instanceUp = health.reachable;
     if (!instanceUp) {
-      console.warn(`[phase-5] Activepieces not reachable at ${BASE_URL}: ${health.failureMessage ?? ''}`);
+      console.warn(
+        `[phase-5] Activepieces not reachable at ${BASE_URL}: ${health.failureMessage ?? ''}`,
+      );
     }
   }, 60_000);
 
@@ -121,12 +121,16 @@ describe('Activepieces adapter — real instance', () => {
         return Promise.reject(new Error('the transport must not be reached'));
       },
     });
-    await expect(guarded.readFlags()).rejects.toMatchObject({ code: 'ACTIVEPIECES_CAPABILITY_UNAVAILABLE' });
+    await expect(guarded.readFlags()).rejects.toMatchObject({
+      code: 'ACTIVEPIECES_CAPABILITY_UNAVAILABLE',
+    });
     expect(used).toBe(false);
   });
 
   it('P5-030 refuses an arbitrary path: only named operations exist', async () => {
-    const surface = Object.getOwnPropertyNames(ActivepiecesAdapter.prototype).filter((name) => name !== 'constructor');
+    const surface = Object.getOwnPropertyNames(ActivepiecesAdapter.prototype).filter(
+      (name) => name !== 'constructor',
+    );
     // The adapter's whole capability surface. Anything else — a generic `request`, a `get(url)` —
     // would make this integration a proxy, which the brief forbids.
     expect(surface.sort()).toEqual([
@@ -139,7 +143,9 @@ describe('Activepieces adapter — real instance', () => {
       'snapshot',
     ]);
     for (const forbidden of ['request', 'get', 'post', 'fetch', 'proxy', 'forward']) {
-      expect(surface, `the adapter must not expose a generic ${forbidden} method`).not.toContain(forbidden);
+      expect(surface, `the adapter must not expose a generic ${forbidden} method`).not.toContain(
+        forbidden,
+      );
     }
   });
 });

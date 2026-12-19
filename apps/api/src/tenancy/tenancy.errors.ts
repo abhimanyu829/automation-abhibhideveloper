@@ -186,10 +186,7 @@ export class LastOwnerRequiredError extends ConflictException {
 
 /** Why an ownership transfer was refused for a reason other than authority. */
 export type OwnershipTransferRefusalReason =
-  | 'transfer_to_self'
-  | 'recipient_not_active'
-  | 'recipient_already_owner'
-  | 'caller_not_owner';
+  'transfer_to_self' | 'recipient_not_active' | 'recipient_already_owner' | 'caller_not_owner';
 
 /**
  * An ownership transfer was refused for a reason that is not the caller's authority.

@@ -365,7 +365,8 @@ describe('ownership transfer (TEN/RBAC/AUD/SEC)', () => {
     expect(await activeOwnersAs(tenantId, heir.id)).toEqual([heir.id]);
   });
 
-  it('AUD-194 the transfer is audited with correct tenant scope and no secrets', async () => {    const tenantId = await freshTenant('Transfer six');
+  it('AUD-194 the transfer is audited with correct tenant scope and no secrets', async () => {
+    const tenantId = await freshTenant('Transfer six');
     const heir = await join(tenantId, 'aud194-heir', 'tenant_member');
     const actor = await currentAccount();
     expectStatus(
