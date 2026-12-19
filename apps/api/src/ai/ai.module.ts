@@ -3,9 +3,12 @@ import { AuditModule } from '../audit/audit.module';
 import { AuthModule } from '../auth/auth.module';
 import { AuthorizationModule } from '../authorization/authorization.module';
 import { DatabaseModule } from '../database/database.module';
+import { QuotaModule } from '../usage/quota.module';
 import { AiAdminController } from './ai-admin.controller';
 import { AiConfigService } from './ai-config.service';
+import { EntitlementsModule } from '../entitlements/entitlements.module';
 import { AiEntitlementPort } from './ai-entitlement.port';
+import { SubscriptionAiEntitlementPort } from './subscription-ai-entitlement.port';
 import { AiGatewayClient } from './ai-gateway.client';
 import { AiAccessKeyService } from './ai-keys.service';
 import { AiPolicyResolver } from './ai-policy.service';
@@ -26,7 +29,14 @@ import { AiUsageService } from './ai-usage.service';
  * (the per-workspace request budget), and `CsrfGuard`; `AuthorizationModule` for the staff guards.
  */
 @Module({
-  imports: [DatabaseModule, AuditModule, AuthModule, AuthorizationModule],
+  imports: [
+    DatabaseModule,
+    AuditModule,
+    AuthModule,
+    AuthorizationModule,
+    EntitlementsModule,
+    QuotaModule,
+  ],
   controllers: [AiAdminController, AiRuntimeController],
   providers: [
     AiConfigService,
@@ -36,7 +46,7 @@ import { AiUsageService } from './ai-usage.service';
     AiGatewayClient,
     AiRuntimeService,
     AiPrincipalGuard,
-    AiEntitlementPort,
+    { provide: AiEntitlementPort, useClass: SubscriptionAiEntitlementPort },
   ],
   exports: [AiGatewayClient, AiPolicyResolver, AiUsageService],
 })

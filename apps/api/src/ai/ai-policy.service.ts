@@ -8,6 +8,7 @@ import type { PlatformContext } from '../authorization/contexts';
 import type { AiPriceRate } from './ai.cost';
 import { aiAccessDisabled, aiModelNotAllowed, aiModelNotAllowedReason } from './ai.errors';
 import { priceRateOf, type PriceRow } from './ai-config.service';
+import { effectiveRpm } from '../entitlements/entitlement.resolver';
 import { AiEntitlementPort } from './ai-entitlement.port';
 
 /**
@@ -188,6 +189,14 @@ export class AiPolicyResolver {
       throw aiAccessDisabled(`entitlement_${entitlement.reason}`);
     }
 
+    // A plan may restrict which model aliases a tenant can use; the policy allow-list cannot widen it.
+    if (
+      entitlement.allowedModels !== undefined &&
+      !entitlement.allowedModels.includes(params.requestedModel)
+    ) {
+      throw aiModelNotAllowedReason('model_not_in_plan');
+    }
+
     const requested = params.requestedModel;
     const catalogueMax = resolved.model.max_output_tokens;
     const policyMax = resolved.policy.max_output_tokens;
@@ -195,7 +204,7 @@ export class AiPolicyResolver {
       tenantId: params.tenantId,
       workspaceId: params.workspaceId,
       enabled: true,
-      requestsPerMinute: resolved.policy.requests_per_minute,
+      requestsPerMinute: effectiveRpm(resolved.policy.requests_per_minute, entitlement.rpmLimit),
       // The smaller of the two caps wins: a policy cannot widen a catalogue limit.
       maxOutputTokens: catalogueMax === null ? policyMax : Math.min(policyMax, catalogueMax),
       budgetPeriod: resolved.policy.budget_period === 'daily' ? 'daily' : 'monthly',

@@ -6,7 +6,7 @@
     "target": "ES2023",
     "lib": ["ES2023"],
     "types": ["node"],
-    "rootDir": ".",
+    "rootDir": "..",
     "outDir": "dist",
     "noEmit": true,
     "experimentalDecorators": true,
@@ -16,7 +16,8 @@
     "sourceMap": true,
     "baseUrl": ".",
     "paths": {
-      "cookie": ["./node_modules/cookie/dist/index.d.ts"]
+      "cookie": ["./node_modules/cookie/dist/index.d.ts"],
+      "fast-check": ["./node_modules/fast-check/lib/fast-check.d.ts"]
     }
   },
   "include": ["src/**/*.ts", "test/**/*.ts", "*.config.ts"],

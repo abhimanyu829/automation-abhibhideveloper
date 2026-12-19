@@ -15,11 +15,17 @@ import { AuditModule } from './audit/audit.module';
 import { AuthModule } from './auth/auth.module';
 import { AuthorizationModule } from './authorization/authorization.module';
 import { MailModule } from './mail/mail.module';
-import { ActivepiecesModule, type ActivepiecesResolvedConfig } from './integrations/activepieces/activepieces.module';
+import {
+  ActivepiecesModule,
+  type ActivepiecesResolvedConfig,
+} from './integrations/activepieces/activepieces.module';
 import { TemplatesModule } from './templates/templates.module';
 import { AiModule } from './ai/ai.module';
+import { BillingModule } from './billing/billing.module';
 import { TenancyModule } from './tenancy/tenancy.module';
 import { InvitationsModule } from './invitations/invitations.module';
+import { UsageModule } from './usage/usage.module';
+import { AlertModule } from './observability/alert.module';
 
 /**
  * Root module of the SaaS API.
@@ -52,6 +58,7 @@ export class AppModule {
         PlatformConfigModule.forRoot(config),
         LoggingModule.forRoot(logger),
         ObservabilityModule.forRoot(observability),
+        AlertModule,
         DatabaseModule,
         AuditModule,
         MailModule,
@@ -65,12 +72,17 @@ export class AppModule {
         // startup validation and let a test or a stray export silently change the gate.
         ActivepiecesModule.register(activepieces),
         InvitationsModule,
-      // Phase 6: receives the same resolved Activepieces configuration the Phase 5 boundary uses, so
-      // the marketplace's deployment preflight cannot disagree with the capability registry.
-      TemplatesModule.register(activepieces),
+        // Phase 6: receives the same resolved Activepieces configuration the Phase 5 boundary uses, so
+        // the marketplace's deployment preflight cannot disagree with the capability registry.
+        TemplatesModule.register(activepieces),
         // Phase 7: the AI control plane and the client for the internal LLM gateway. Registered here so
         // the admin routes and the completion route are mounted by a real server, not only by tests.
         AiModule,
+        // Phase 8: billing catalogue, checkout, subscriptions, webhooks and entitlements. Boots without
+        // Razorpay variables; the provider reports not_configured until they are set.
+        BillingModule,
+        // Phase 10: usage summaries (customer and staff) and, later, the AI token quota.
+        UsageModule,
         HealthModule,
       ],
     };

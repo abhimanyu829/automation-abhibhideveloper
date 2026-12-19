@@ -109,6 +109,25 @@ export const API_ERROR_CODES = [
   'AI_GATEWAY_REJECTED',
   'AI_KEY_INVALID',
   'AI_PRICE_UNKNOWN',
+  // Billing provider failures. Not configured is an operator fact; unavailable covers every other
+  // provider-side failure without revealing which.
+  'BILLING_NOT_CONFIGURED',
+  'BILLING_PROVIDER_UNAVAILABLE',
+  // Plan catalogue. A published version cannot be edited (the client should create a new draft), and
+  // a plan or version that does not exist is distinct from the generic NOT_FOUND so the staff UI can
+  // say which one.
+  'PLAN_VERSION_IMMUTABLE',
+  'PLAN_NOT_FOUND',
+  // Checkout. The price is not on sale (draft, superseded, archived or unknown), or the tenant already
+  // holds a live subscription. Both are conflicts the client resolves differently.
+  'PRICE_NOT_PURCHASABLE',
+  'SUBSCRIPTION_EXISTS',
+  // Entitlement refusal. The denial code (EntitlementDecisionCode) travels in `reason` and `details`.
+  'ENTITLEMENT_DENIED',
+  // Usage metering and quota. A refused AI call because the period token limit would be exceeded, and a
+  // quota store failure while a limit is defined.
+  'QUOTA_EXCEEDED',
+  'QUOTA_UNAVAILABLE',
 ] as const;
 
 export type ApiErrorCode = (typeof API_ERROR_CODES)[number];
@@ -202,6 +221,14 @@ export const diagnosticsResponseSchema = z.object({
     allowedOriginCount: z.number().int().nonnegative(),
   }),
   dependencies: z.array(dependencyStatusSchema).max(20),
+  /** PostgreSQL client pool counts. Counts only, never a connection string. */
+  pool: z.object({
+    total: z.number().int().nonnegative(),
+    idle: z.number().int().nonnegative(),
+    waiting: z.number().int().nonnegative(),
+  }),
+  /** Whether an alert destination is configured. The URL is never returned. */
+  alerting: z.object({ configured: z.boolean() }),
   /**
    * Coarse in-process request metrics. Only bounded-cardinality labels are
    * reported: route patterns, never raw paths containing ids.
@@ -2026,3 +2053,5 @@ export const aiWorkspaceAccessResponseSchema = z
   .strict();
 
 export type AiWorkspaceAccessResponse = z.infer<typeof aiWorkspaceAccessResponseSchema>;
+
+export * from './billing';

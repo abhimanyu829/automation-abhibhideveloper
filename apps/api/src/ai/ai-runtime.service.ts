@@ -5,6 +5,10 @@ import { RateLimitService } from '../auth/rate-limit.service';
 import { rateLimited } from '../auth/auth-errors';
 import type { AppConfig } from '../config/parse-env';
 import { APP_CONFIG } from '../config/config.module';
+import { AuditService } from '../audit/audit.service';
+import { EntitlementResolver } from '../entitlements/entitlement.resolver';
+import { QuotaExceededError, QuotaUnavailableError } from '../usage/quota.errors';
+import { QuotaService } from '../usage/quota.service';
 import { AiGatewayClient, type AiGatewayResult } from './ai-gateway.client';
 import { AiPolicyResolver, type AiResolvedPolicy } from './ai-policy.service';
 import { AiUsageService, periodOf, type AiReservation } from './ai-usage.service';
@@ -37,6 +41,9 @@ export class AiRuntimeService {
     @Inject(AiGatewayClient) private readonly gateway: AiGatewayClient,
     @Inject(RateLimitService) private readonly rateLimits: RateLimitService,
     @Inject(APP_CONFIG) private readonly config: AppConfig,
+    @Inject(EntitlementResolver) private readonly entitlements: EntitlementResolver,
+    @Inject(QuotaService) private readonly quota: QuotaService,
+    @Inject(AuditService) private readonly audit: AuditService,
   ) {}
 
   /**
@@ -75,6 +82,109 @@ export class AiRuntimeService {
       throw rateLimited(decision.retryAfterSeconds);
     }
 
+    // 2b. Plan token quota (Phase 9). Reserved before the budget reservation so a refusal has no side
+    //     effects; released on every path that does not end in a settled completion.
+    const quotaReservation = await this.reserveQuota(
+      principal,
+      params.workspaceId,
+      requestId,
+      maxOutputTokens,
+    );
+    try {
+      const response = await this.proceed(params, policy, maxOutputTokens);
+      if (quotaReservation !== null) {
+        try {
+          await this.quota.settle(
+            principal.tenantId,
+            principal.scopeUserId,
+            quotaReservation,
+            BigInt(response.usage.totalTokens ?? 0),
+          );
+        } catch {
+          // The completion is already paid for; an unsettled reservation expires on its own.
+        }
+      }
+      return response;
+    } catch (error) {
+      if (quotaReservation !== null) {
+        try {
+          await this.quota.release(
+            principal.tenantId,
+            principal.scopeUserId,
+            quotaReservation,
+            'request_failed',
+          );
+        } catch {
+          // Must not mask the original failure.
+        }
+      }
+      throw error;
+    }
+  }
+
+  /** Returns the reservation id, or null when quota does not apply (flag off, or no numeric limit). */
+  private async reserveQuota(
+    principal: AiPrincipal,
+    workspaceId: string,
+    requestId: string,
+    maxOutputTokens: number,
+  ): Promise<string | null> {
+    if (this.config.billing.enforcement !== 'on') {
+      return null;
+    }
+    const decision = await this.entitlements.resolve(principal.tenantId, 'ai.period_tokens');
+    if (decision.code === 'entitlement_unavailable') {
+      throw new QuotaUnavailableError();
+    }
+    if (decision.limit === null || decision.limit === undefined) {
+      return null;
+    }
+    try {
+      const now = new Date();
+      const period = await this.quota.currentPeriod(principal.tenantId, principal.scopeUserId, now);
+      const reserved = await this.quota.reserve({
+        tenantId: principal.tenantId,
+        workspaceId,
+        userId: principal.scopeUserId,
+        requestId,
+        limit: BigInt(Math.max(0, Math.floor(decision.limit))),
+        periodStart: period.start,
+        periodEnd: period.end,
+        quantity: BigInt(maxOutputTokens),
+      });
+      return reserved.reservationId;
+    } catch (error) {
+      if (error instanceof QuotaExceededError) {
+        try {
+          await this.audit.recordDetached({
+            action: 'ai.quota.denied',
+            outcome: 'denied',
+            actorType: principal.actorType === 'user' ? 'user' : 'system',
+            actorId: principal.actorType === 'user' ? principal.actorId : null,
+            tenantId: principal.tenantId,
+            workspaceId,
+            reason: 'quota_exceeded',
+            requestId,
+          });
+        } catch {
+          // Auditing must not change the refusal.
+        }
+      }
+      throw error;
+    }
+  }
+
+  private async proceed(
+    params: {
+      readonly principal: AiPrincipal;
+      readonly workspaceId: string;
+      readonly request: AiChatCompletionRequest;
+      readonly requestId: string;
+    },
+    policy: AiResolvedPolicy,
+    maxOutputTokens: number,
+  ): Promise<AiChatCompletionResponse> {
+    const { principal, request, requestId } = params;
     // 3. Budget reservation under a per-workspace lock. Refusal is `AI_BUDGET_EXHAUSTED`.
     const estimate = estimateReservation(policy.model.price, {
       promptTokensEstimate: estimatePromptTokens(request.messages),

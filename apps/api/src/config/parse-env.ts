@@ -143,6 +143,32 @@ export interface AppConfig {
       readonly password: string | null;
     };
   };
+  /**
+   * Subscriptions and payments.
+   *
+   * The three Razorpay credentials are all-or-none: a deployment without them reports billing as
+   * unconfigured instead of failing to start. Values are never logged or returned.
+   */
+  readonly billing: {
+    readonly razorpay: {
+      readonly keyId: string;
+      readonly keySecret: string;
+      readonly webhookSecret: string;
+    } | null;
+    readonly enforcement: 'off' | 'on';
+    readonly pastDueGraceDays: number;
+    readonly providerTimeoutMs: number;
+    readonly returnUrl: string | null;
+  };
+  /**
+   * Operational alerting. webhookUrl is null when no destination exists, which the platform
+   * reports honestly (ALERT_DESTINATION_UNCONFIGURED) instead of pretending delivery. The URL
+   * is a credential-like value: never logged, never returned.
+   */
+  readonly alerts: {
+    readonly webhookUrl: string | null;
+    readonly cooldownSeconds: number;
+  };
   readonly observability: {
     readonly otelEnabled: boolean;
     readonly otlpEndpoint: string | null;
@@ -815,6 +841,59 @@ export function parseEnvironment(env: EnvSource): AppConfig {
     max: 200000,
   });
 
+  // ── Billing ────────────────────────────────────────────────────────────────
+  // Credentials are all-or-none; a partial set can only fail at request time. Messages name the
+  // variable and never the value.
+  const razorpayKeyId = readString(env, collector, 'RAZORPAY_KEY_ID', { maxLength: 256 });
+  const razorpayKeySecret = readString(env, collector, 'RAZORPAY_KEY_SECRET', {
+    minLength: 16,
+    maxLength: 512,
+  });
+  const razorpayWebhookSecret = readString(env, collector, 'RAZORPAY_WEBHOOK_SECRET', {
+    minLength: 16,
+    maxLength: 512,
+  });
+  const razorpayPresent = [
+    rawValue(env, 'RAZORPAY_KEY_ID'),
+    rawValue(env, 'RAZORPAY_KEY_SECRET'),
+    rawValue(env, 'RAZORPAY_WEBHOOK_SECRET'),
+  ].filter((value) => value !== undefined).length;
+  if (razorpayPresent !== 0 && razorpayPresent !== 3) {
+    collector.add(
+      'RAZORPAY_KEY_ID',
+      'RAZORPAY_KEY_ID, RAZORPAY_KEY_SECRET and RAZORPAY_WEBHOOK_SECRET must all be set together, or all left unset',
+    );
+  }
+  const billingEnforcement = (readString(env, collector, 'BILLING_ENFORCEMENT', {
+    defaultValue: 'off',
+    allowedValues: ['off', 'on'],
+  }) ?? 'off') as 'off' | 'on';
+  const billingPastDueGraceDays = readInteger(env, collector, 'BILLING_PAST_DUE_GRACE_DAYS', {
+    defaultValue: 3,
+    min: 0,
+    max: 30,
+  });
+  const billingProviderTimeoutMs = readInteger(env, collector, 'BILLING_PROVIDER_TIMEOUT_MS', {
+    defaultValue: 10000,
+    min: 1000,
+    max: 30000,
+  });
+  const billingReturnUrl =
+    readUrl(env, collector, 'BILLING_RETURN_URL', { allowedProtocols: ['http', 'https'] }) ?? null;
+
+  // ── Alerting ───────────────────────────────────────────────────────────────
+  // https only and no embedded credentials: the URL itself is the destination's secret.
+  const alertWebhookUrl =
+    readUrl(env, collector, 'ALERT_WEBHOOK_URL', {
+      allowedProtocols: ['https'],
+      allowCredentials: false,
+    }) ?? null;
+  const alertCooldownSeconds = readInteger(env, collector, 'ALERT_COOLDOWN_SECONDS', {
+    defaultValue: 300,
+    min: 10,
+    max: 86400,
+  });
+
   // ── HTTP limits ────────────────────────────────────────────────────────────
   const bodyLimit = readByteSize(env, collector, 'HTTP_BODY_LIMIT', '1mb');
   const requestTimeoutMs = readInteger(env, collector, 'HTTP_REQUEST_TIMEOUT_MS', {
@@ -1118,6 +1197,26 @@ export function parseEnvironment(env: EnvSource): AppConfig {
         user: smtpUser ?? null,
         password: smtpPassword ?? null,
       },
+    },
+    billing: {
+      razorpay:
+        razorpayKeyId !== undefined &&
+        razorpayKeySecret !== undefined &&
+        razorpayWebhookSecret !== undefined
+          ? {
+              keyId: razorpayKeyId,
+              keySecret: razorpayKeySecret,
+              webhookSecret: razorpayWebhookSecret,
+            }
+          : null,
+      enforcement: billingEnforcement,
+      pastDueGraceDays: requireValue(billingPastDueGraceDays, 'BILLING_PAST_DUE_GRACE_DAYS'),
+      providerTimeoutMs: requireValue(billingProviderTimeoutMs, 'BILLING_PROVIDER_TIMEOUT_MS'),
+      returnUrl: billingReturnUrl,
+    },
+    alerts: {
+      webhookUrl: alertWebhookUrl,
+      cooldownSeconds: requireValue(alertCooldownSeconds, 'ALERT_COOLDOWN_SECONDS'),
     },
     observability: {
       otelEnabled,

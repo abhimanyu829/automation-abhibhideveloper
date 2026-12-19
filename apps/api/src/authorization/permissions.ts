@@ -49,6 +49,9 @@ const CATALOGUE = {
     'tenant.ownership.transfer',
     'tenant.workspaces.admin_all',
     'tenant.audit.read',
+    // Subscriptions and payments: a tenant administrator views and changes its own billing.
+    'tenant.billing.read',
+    'tenant.billing.manage',
   ],
   workspace: [
     'workspace.create',
@@ -82,6 +85,12 @@ const CATALOGUE = {
     'platform.ai.models.manage',
     'platform.ai.policies.manage',
     'platform.ai.usage.read',
+    // Subscriptions and payments: the plan catalogue and cross-tenant subscription administration.
+    'platform.billing.plans.read',
+    'platform.billing.plans.manage',
+    'platform.billing.plans.publish',
+    'platform.billing.subscriptions.read',
+    'platform.billing.subscriptions.manage',
   ],
 } as const satisfies Readonly<Record<PermissionScope, readonly string[]>>;
 
@@ -169,6 +178,8 @@ const TENANT_ROLE_PERMISSIONS = {
     'tenant.ownership.transfer',
     'tenant.workspaces.admin_all',
     'tenant.audit.read',
+    'tenant.billing.read',
+    'tenant.billing.manage',
     'workspace.create',
     'workspace.delete_request',
     'account.security.manage',
@@ -185,6 +196,8 @@ const TENANT_ROLE_PERMISSIONS = {
     'tenant.members.remove',
     'tenant.workspaces.admin_all',
     'tenant.audit.read',
+    'tenant.billing.read',
+    'tenant.billing.manage',
     'workspace.create',
     'workspace.delete_request',
     'account.security.manage',
@@ -255,6 +268,11 @@ const PLATFORM_ROLE_PERMISSIONS = {
     'platform.ai.models.manage',
     'platform.ai.policies.manage',
     'platform.ai.usage.read',
+    'platform.billing.plans.read',
+    'platform.billing.plans.manage',
+    'platform.billing.plans.publish',
+    'platform.billing.subscriptions.read',
+    'platform.billing.subscriptions.manage',
     'account.security.manage',
     'account.sessions.read',
     'account.sessions.revoke',
@@ -269,6 +287,9 @@ const PLATFORM_ROLE_PERMISSIONS = {
     // Support may read AI usage to answer a billing question, and nothing more: it cannot change a
     // provider, a price, a policy, or a key.
     'platform.ai.usage.read',
+    // Support may read plans and subscriptions to answer a billing question; it cannot change either.
+    'platform.billing.plans.read',
+    'platform.billing.subscriptions.read',
     'account.security.manage',
     'account.sessions.read',
     'account.sessions.revoke',
@@ -277,6 +298,7 @@ const PLATFORM_ROLE_PERMISSIONS = {
     'platform.operations.read',
     'platform.templates.read',
     'platform.ai.usage.read',
+    'platform.billing.subscriptions.read',
     'account.security.manage',
     'account.sessions.read',
     'account.sessions.revoke',

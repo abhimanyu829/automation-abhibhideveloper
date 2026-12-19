@@ -124,7 +124,7 @@ function readStructuredBody(body: unknown): {
  *
  * Server-side failures are always collapsed to a generic message: exception
  * text, stack traces, SQL, and driver output are logged, never returned.
- */export function mapExceptionToError(exception: unknown): MappedError {
+ */ export function mapExceptionToError(exception: unknown): MappedError {
   if (exception instanceof ValidationFailedError) {
     return {
       status: 400,

@@ -19,6 +19,10 @@ export type AiEntitlementReason = 'plan_included' | 'not_entitled' | 'no_policy'
 export interface AiEntitlementDecision {
   readonly allowed: boolean;
   readonly reason: AiEntitlementReason;
+  /** Plan model allow-list. Absent means the plan sets no restriction. */
+  readonly allowedModels?: readonly string[];
+  /** Plan requests-per-minute cap. Absent means the plan sets none. */
+  readonly rpmLimit?: number;
 }
 
 /** The token the runtime and the policy resolver inject. */
