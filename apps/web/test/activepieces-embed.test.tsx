@@ -15,7 +15,12 @@ describe('ActivepiecesEmbed', () => {
   it('P5-106 renders the licence-disabled state and loads nothing', async () => {
     const requestToken = vi.fn(async () => 'jwt');
     const { container } = render(
-      <ActivepiecesEmbed workspaceId="ws-1" embedOrigin={null} state="licence_disabled" requestToken={requestToken} />,
+      <ActivepiecesEmbed
+        workspaceId="ws-1"
+        embedOrigin={null}
+        state="licence_disabled"
+        requestToken={requestToken}
+      />,
     );
 
     expect(screen.getByRole('heading', { name: /not enabled/u })).toBeDefined();
@@ -32,7 +37,11 @@ describe('ActivepiecesEmbed', () => {
 
   it('P5-058/P5-070 renders permission denial without revealing anything about the workspace', () => {
     const { container } = render(
-      <ActivepiecesEmbed workspaceId="ws-1" embedOrigin="https://automation.example.com" state="permission_denied" />,
+      <ActivepiecesEmbed
+        workspaceId="ws-1"
+        embedOrigin="https://automation.example.com"
+        state="permission_denied"
+      />,
     );
     expect(screen.getByRole('heading', { name: /do not have access/u })).toBeDefined();
     expect(container.querySelector('[data-activepieces-container]')).toBeNull();
@@ -41,7 +50,11 @@ describe('ActivepiecesEmbed', () => {
 
   it('P5-105 offers a retry for an outage but not for a licence block', async () => {
     const unavailable = render(
-      <ActivepiecesEmbed workspaceId="ws-1" embedOrigin="https://automation.example.com" state="vendor_unavailable" />,
+      <ActivepiecesEmbed
+        workspaceId="ws-1"
+        embedOrigin="https://automation.example.com"
+        state="vendor_unavailable"
+      />,
     );
     expect(screen.getByRole('button', { name: /try again/i })).toBeDefined();
     unavailable.unmount();
@@ -146,7 +159,9 @@ describe('ActivepiecesEmbed', () => {
       />,
     );
     // A licence refusal at mint time is rendered as the licence state, not as a generic failure.
-    await waitFor(() => expect(screen.getByRole('heading', { name: /not enabled/u })).toBeDefined());
+    await waitFor(() =>
+      expect(screen.getByRole('heading', { name: /not enabled/u })).toBeDefined(),
+    );
   });
 
   it('P5-128 keeps the retry control usable without leaking the embed origin in copy', async () => {
@@ -161,7 +176,9 @@ describe('ActivepiecesEmbed', () => {
         requestToken={requestToken}
       />,
     );
-    await waitFor(() => expect(screen.getByRole('heading', { name: /unreachable/u })).toBeDefined());
+    await waitFor(() =>
+      expect(screen.getByRole('heading', { name: /unreachable/u })).toBeDefined(),
+    );
     expect(container.textContent).not.toContain('automation.example.com');
     expect(requestToken).toHaveBeenCalledTimes(1);
 

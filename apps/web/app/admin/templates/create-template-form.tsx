@@ -32,7 +32,10 @@ export function CreateTemplateForm({
   const [submitted, setSubmitted] = useState(false);
   const [failure, setFailure] = useState<UiFailure | null>(null);
 
-  const slugError = submitted && !/^[a-z0-9][a-z0-9-]{2,63}$/u.test(slug) ? 'Use 3–64 lowercase letters, digits, or hyphens.' : null;
+  const slugError =
+    submitted && !/^[a-z0-9][a-z0-9-]{2,63}$/u.test(slug)
+      ? 'Use 3–64 lowercase letters, digits, or hyphens.'
+      : null;
   const nameError = submitted && name.trim() === '' ? 'A name is required.' : null;
   const summaryError = submitted && summary.trim() === '' ? 'A summary is required.' : null;
 
@@ -111,11 +114,13 @@ export function CreateTemplateForm({
           value={category}
           onChange={(event) => setCategory(event.target.value)}
         >
-          {['sales', 'marketing', 'operations', 'support', 'finance', 'engineering'].map((value) => (
-            <option key={value} value={value}>
-              {value}
-            </option>
-          ))}
+          {['sales', 'marketing', 'operations', 'support', 'finance', 'engineering'].map(
+            (value) => (
+              <option key={value} value={value}>
+                {value}
+              </option>
+            ),
+          )}
         </select>
       </label>
       <Field

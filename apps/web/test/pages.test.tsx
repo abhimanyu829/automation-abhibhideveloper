@@ -28,47 +28,68 @@ function stubReachableApi(): void {
   );
 }
 
+const { meMock, redirectMock } = vi.hoisted(() => ({ meMock: vi.fn(), redirectMock: vi.fn() }));
+vi.mock('@/lib/server-session', () => ({
+  createServerSessionClient: async () => ({ me: meMock }),
+}));
+vi.mock('next/navigation', () => ({ redirect: redirectMock }));
+
+const SIGNED_OUT = {
+  ok: false,
+  error: { status: 401, code: 'UNAUTHENTICATED', message: '', requestId: null },
+};
+
+async function renderHome(): Promise<void> {
+  meMock.mockResolvedValue(SIGNED_OUT);
+  render(await HomePage());
+}
+
 describe('landing page (P1-WEB)', () => {
   it('P1-WEB-002 renders without a runtime error and states the current scope honestly', async () => {
     stubReachableApi();
-    render(<HomePage />);
+    await renderHome();
 
     expect(
-      screen.getByRole('heading', {
-        level: 1,
-        name: /automation platform — engineering foundation/i,
-      }),
+      screen.getByRole('heading', { level: 1, name: /automation platform/i }),
     ).toBeInTheDocument();
-    expect(screen.getByRole('heading', { name: /available in this release/i })).toBeInTheDocument();
-    expect(screen.getByRole('heading', { name: /not available yet/i })).toBeInTheDocument();
-
     // It must say the workflow engine is a separate system that is not connected yet.
     expect(screen.getByText(/not connected to this\s+deployment yet/i)).toBeInTheDocument();
     expect(screen.getAllByText(/Activepieces/).length).toBeGreaterThan(0);
+    expect(screen.getByRole('link', { name: /sign in/i })).toHaveAttribute('href', '/login');
+    expect(screen.getByRole('link', { name: /create an account/i })).toHaveAttribute(
+      'href',
+      '/register',
+    );
   });
 
   it('P1-WEB-005 shows live status from the configured API', async () => {
     stubReachableApi();
-    render(<HomePage />);
+    await renderHome();
 
     expect(await screen.findByText('All systems operational')).toBeInTheDocument();
   });
 
   it('P1-WEB-002 contains no fake product features', async () => {
     stubReachableApi();
-    render(<HomePage />);
+    await renderHome();
+
     await waitFor(() => {
       expect(screen.getByRole('status')).toHaveTextContent(/All systems operational/);
     });
-
-    const text = document.body.textContent ?? '';
-    // Later-phase features are described as unavailable, never simulated.
     expect(document.querySelectorAll('input[type="password"]')).toHaveLength(0);
     expect(document.querySelectorAll('form')).toHaveLength(0);
-    expect(text).toMatch(/Not available yet/);
+    // The stale feature lists are gone from the public landing.
+    expect(screen.queryByRole('heading', { name: /available in this release/i })).toBeNull();
+    expect(screen.queryByRole('heading', { name: /not available yet/i })).toBeNull();
+  });
+
+  it('redirects a signed-in visitor to the dashboard', async () => {
+    stubReachableApi();
+    meMock.mockResolvedValue({ ok: true, data: {} });
+    await HomePage();
+    expect(redirectMock).toHaveBeenCalledWith('/dashboard');
   });
 });
-
 describe('not-found page (P1-WEB)', () => {
   it('P1-WEB-008 renders a not-found surface with a route back', () => {
     render(<NotFound />);
@@ -101,6 +122,9 @@ describe('error boundary (P1-WEB)', () => {
     expect(screen.getByRole('button', { name: /try again/i })).toBeInTheDocument();
   });
 });
+
+// The real AppNav is an async server component that reads the session; the shell tests only need a synchronous stand-in.
+vi.mock('@/components/app-nav', () => ({ AppNav: () => <nav aria-label="Primary" /> }));
 
 describe('application shell accessibility (P1-WEB)', () => {
   it('P1-WEB-012 provides a skip link, a main landmark, and a language attribute', async () => {

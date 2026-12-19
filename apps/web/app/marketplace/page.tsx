@@ -15,7 +15,14 @@ export const metadata: Metadata = {
 
 export const dynamic = 'force-dynamic';
 
-const CATEGORIES = ['sales', 'marketing', 'operations', 'support', 'finance', 'engineering'] as const;
+const CATEGORIES = [
+  'sales',
+  'marketing',
+  'operations',
+  'support',
+  'finance',
+  'engineering',
+] as const;
 
 /**
  * The marketplace.
@@ -99,7 +106,9 @@ export default async function MarketplacePage({
       </Panel>
 
       <Panel
-        title={total === 0 ? 'No templates' : `${total} published template${total === 1 ? '' : 's'}`}
+        title={
+          total === 0 ? 'No templates' : `${total} published template${total === 1 ? '' : 's'}`
+        }
         description="Only published templates appear here."
       >
         {templates.length === 0 ? (

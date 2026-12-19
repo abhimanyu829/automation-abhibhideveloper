@@ -45,7 +45,10 @@ export default async function AdminTemplatesPage() {
         description="Create, upload, validate, publish, and archive automation templates. Only platform staff with the template permissions can see this page."
       />
 
-      <Panel title={`${total} template${total === 1 ? '' : 's'}`} description="Every status, including drafts.">
+      <Panel
+        title={`${total} template${total === 1 ? '' : 's'}`}
+        description="Every status, including drafts."
+      >
         {templates.length === 0 ? (
           <EmptyState
             title="No templates yet"
@@ -65,12 +68,15 @@ export default async function AdminTemplatesPage() {
                   >
                     {template.name}
                   </Link>
-                  <span className="font-mono text-xs text-[var(--color-ink-muted)]">{template.slug}</span>
+                  <span className="font-mono text-xs text-[var(--color-ink-muted)]">
+                    {template.slug}
+                  </span>
                 </span>
                 <span className="text-xs text-[var(--color-ink-muted)]">
-                  {template.status.replaceAll('_', ' ')} &middot; {template.category} &middot; latest{' '}
-                  {template.latestVersion ?? 'none'} &middot; published{' '}
-                  {template.publishedVersion ?? 'no'} &middot; updated {formatTimestamp(template.updatedAt)}
+                  {template.status.replaceAll('_', ' ')} &middot; {template.category} &middot;
+                  latest {template.latestVersion ?? 'none'} &middot; published{' '}
+                  {template.publishedVersion ?? 'no'} &middot; updated{' '}
+                  {formatTimestamp(template.updatedAt)}
                 </span>
               </li>
             ))}

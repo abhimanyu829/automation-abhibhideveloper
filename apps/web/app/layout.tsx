@@ -1,6 +1,6 @@
 import type { Metadata, Viewport } from 'next';
 import type { ReactNode } from 'react';
-import Link from 'next/link';
+import { AppNav } from '@/components/app-nav';
 import { readWebConfig } from '@/lib/env';
 import './globals.css';
 
@@ -10,7 +10,7 @@ export const metadata: Metadata = {
     template: '%s · Automation platform',
   },
   description:
-    'Multi-tenant automation platform. This release contains identity, tenancy, and their minimal UI. The workflow builder, billing, and AI governance are not available yet. Templates can be browsed in the marketplace; installing them is not enabled.',
+    'Multi-tenant automation platform: organizations, workspaces, template marketplace, and billing.',
   // Pre-launch: no public onboarding surface exists yet, so keep crawlers out.
   robots: { index: false, follow: false },
 };
@@ -20,23 +20,10 @@ export const viewport: Viewport = {
   initialScale: 1,
 };
 
-const PRIMARY_LINKS: readonly { readonly href: string; readonly label: string }[] = [
-  { href: '/', label: 'Overview' },
-  { href: '/login', label: 'Sign in' },
-  { href: '/register', label: 'Register' },
-  { href: '/account', label: 'Account' },
-  { href: '/tenants', label: 'Organizations' },
-  { href: '/marketplace', label: 'Marketplace' },
-  { href: '/admin/templates', label: 'Templates (staff)' },
-  { href: '/admin/ai', label: 'AI (staff)' },
-];
-
 /**
  * Application shell.
  *
- * Server component by default: no client state is needed to render the layout, and it
- * deliberately knows nothing about the session. Whether a visitor is signed in is decided
- * by the page that fetches data, so this shell cannot show a stale or invented identity.
+ * Server component. Navigation is rendered by `AppNav`, which asks the API who the caller is.
  */
 export default function RootLayout({ children }: { readonly children: ReactNode }) {
   const config = readWebConfig();
@@ -59,17 +46,7 @@ export default function RootLayout({ children }: { readonly children: ReactNode 
               </span>
               <span className="text-sm font-semibold tracking-tight">Automation platform</span>
             </div>
-            <nav aria-label="Primary">
-              <ul className="m-0 flex list-none flex-wrap gap-x-4 gap-y-1 p-0 text-sm">
-                {PRIMARY_LINKS.map((link) => (
-                  <li key={link.href}>
-                    <Link className="text-[var(--color-accent)] underline" href={link.href}>
-                      {link.label}
-                    </Link>
-                  </li>
-                ))}
-              </ul>
-            </nav>
+            <AppNav />
           </div>
         </header>
 
@@ -85,9 +62,7 @@ export default function RootLayout({ children }: { readonly children: ReactNode 
             <p className="m-0">
               Environment: <code className="font-mono">{config.appEnv}</code>
             </p>
-            <p className="m-0">
-              Workflows, templates, billing, and AI settings do not exist in this release.
-            </p>
+            <p className="m-0">Availability of each feature is shown on its page.</p>
           </div>
         </footer>
       </body>

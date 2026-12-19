@@ -48,7 +48,10 @@ export class EmbedSdkError extends Error {
  */
 export function buildEmbedSdkUrl(version: string = PINNED_EMBED_SDK_VERSION): string {
   if (!EXACT_VERSION.test(version)) {
-    throw new EmbedSdkError('SDK_VERSION_NOT_PINNED', `embed SDK version must be exact, received ${JSON.stringify(version)}`);
+    throw new EmbedSdkError(
+      'SDK_VERSION_NOT_PINNED',
+      `embed SDK version must be exact, received ${JSON.stringify(version)}`,
+    );
   }
   return `${EMBED_SDK_CDN_ORIGIN}/sdk/embed/${version}.js`;
 }
@@ -65,7 +68,10 @@ export interface EmbedOriginOptions {
  * a non-http(s) scheme all mean the operator pasted something that is not an origin, and guessing
  * what they meant is how a wildcard policy gets written by accident.
  */
-export function resolveEmbedOrigin(raw: string | undefined, options: EmbedOriginOptions): string | null {
+export function resolveEmbedOrigin(
+  raw: string | undefined,
+  options: EmbedOriginOptions,
+): string | null {
   if (raw === undefined || raw.trim() === '') {
     return null;
   }
@@ -91,7 +97,10 @@ export function resolveEmbedOrigin(raw: string | undefined, options: EmbedOrigin
 }
 
 /** Why an embed origin was refused, so a settings screen can say something truthful. */
-export function explainEmbedOrigin(raw: string | undefined, options: EmbedOriginOptions): EmbedSdkRefusal | null {
+export function explainEmbedOrigin(
+  raw: string | undefined,
+  options: EmbedOriginOptions,
+): EmbedSdkRefusal | null {
   if (raw === undefined || raw.trim() === '') {
     return 'EMBED_ORIGIN_NOT_CONFIGURED';
   }
@@ -152,7 +161,9 @@ export function readEmbedSdkGlobal(source: unknown): EmbedSdkGlobal | undefined 
     return undefined;
   }
   // A stub without `init` is not the SDK; treating it as one would fail later with a worse message.
-  return typeof (candidate as { init?: unknown }).init === 'function' ? (candidate as EmbedSdkGlobal) : undefined;
+  return typeof (candidate as { init?: unknown }).init === 'function'
+    ? (candidate as EmbedSdkGlobal)
+    : undefined;
 }
 
 /**
@@ -187,7 +198,12 @@ export function createEmbedSdkLoader(dependencies: {
           // A script element already exists but the global is absent: another loader is mid-flight or
           // the asset failed. Failing is correct; injecting a duplicate would race two SDK instances.
           pending = null;
-          reject(new EmbedSdkError('SDK_LOAD_FAILED', 'the embed SDK script is already present but did not initialise'));
+          reject(
+            new EmbedSdkError(
+              'SDK_LOAD_FAILED',
+              'the embed SDK script is already present but did not initialise',
+            ),
+          );
           return;
         }
         const script = dependencies.document.createElement('script');
@@ -202,7 +218,12 @@ export function createEmbedSdkLoader(dependencies: {
             const loaded = dependencies.readGlobal();
             if (loaded === undefined) {
               pending = null;
-              reject(new EmbedSdkError('SDK_GLOBAL_MISSING', 'the embed SDK loaded but exposed no global'));
+              reject(
+                new EmbedSdkError(
+                  'SDK_GLOBAL_MISSING',
+                  'the embed SDK loaded but exposed no global',
+                ),
+              );
               return;
             }
             resolve(loaded);
@@ -322,7 +343,8 @@ export function describeEmbedState(state: EmbedState): EmbedStateCopy {
     case 'licence_disabled':
       return {
         title: 'Workflow builder is not enabled',
-        detail: 'The automation builder requires an Activepieces embedding licence that this deployment does not have.',
+        detail:
+          'The automation builder requires an Activepieces embedding licence that this deployment does not have.',
         retryable: false,
       };
     case 'permission_denied':
@@ -332,7 +354,11 @@ export function describeEmbedState(state: EmbedState): EmbedStateCopy {
         retryable: false,
       };
     case 'session_expired':
-      return { title: 'Your session expired', detail: 'Sign in again to continue.', retryable: true };
+      return {
+        title: 'Your session expired',
+        detail: 'Sign in again to continue.',
+        retryable: true,
+      };
     case 'vendor_unavailable':
       return {
         title: 'The automation service is unreachable',
@@ -352,7 +378,11 @@ export function describeEmbedState(state: EmbedState): EmbedStateCopy {
         retryable: false,
       };
     case 'loading':
-      return { title: 'Loading the builder', detail: 'This usually takes a few seconds.', retryable: false };
+      return {
+        title: 'Loading the builder',
+        detail: 'This usually takes a few seconds.',
+        retryable: false,
+      };
     case 'ready':
       return { title: 'Builder ready', detail: '', retryable: false };
   }

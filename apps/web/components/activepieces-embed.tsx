@@ -53,7 +53,8 @@ export function ActivepiecesEmbed(props: ActivepiecesEmbedProps) {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const [renderState, setRenderState] = useState<EmbedState>(state);
   const [retryNonce, setRetryNonce] = useState(0);
-  const route = initialRoute === undefined || initialRoute === null ? null : parseEmbedRoute(initialRoute);
+  const route =
+    initialRoute === undefined || initialRoute === null ? null : parseEmbedRoute(initialRoute);
   const routeKey = embedRouteKey(route);
 
   useEffect(() => {
@@ -113,7 +114,10 @@ export function ActivepiecesEmbed(props: ActivepiecesEmbedProps) {
         if (disposed) {
           return;
         }
-        const code = typeof error === 'object' && error !== null && 'code' in error ? String((error as { code: unknown }).code) : '';
+        const code =
+          typeof error === 'object' && error !== null && 'code' in error
+            ? String((error as { code: unknown }).code)
+            : '';
         setRenderState(
           code === 'ACTIVEPIECES_FEATURE_NOT_LICENSED'
             ? 'licence_disabled'

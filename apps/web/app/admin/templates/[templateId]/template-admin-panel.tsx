@@ -42,7 +42,9 @@ export function TemplateAdminPanel({
     const result = await action();
     setPending(false);
     if (!result.ok) {
-      setFailure(toUiFailure((result as { ok: false; error: Parameters<typeof toUiFailure>[0] }).error));
+      setFailure(
+        toUiFailure((result as { ok: false; error: Parameters<typeof toUiFailure>[0] }).error),
+      );
       return;
     }
     setNotice(success);
@@ -52,7 +54,12 @@ export function TemplateAdminPanel({
   async function saveMetadata(event: FormEvent<HTMLFormElement>): Promise<void> {
     event.preventDefault();
     await run(
-      () => api.updateTemplate(template.id, { name: name.trim(), summary: summary.trim(), description: description.trim() }),
+      () =>
+        api.updateTemplate(template.id, {
+          name: name.trim(),
+          summary: summary.trim(),
+          description: description.trim(),
+        }),
       'Draft metadata saved.',
     );
   }
@@ -67,9 +74,27 @@ export function TemplateAdminPanel({
       <section className="flex flex-col gap-3 rounded-lg border border-[var(--color-border-subtle)] p-4">
         <h2 className="m-0 text-sm font-semibold">Metadata</h2>
         {editable ? (
-          <form className="flex flex-col gap-3" onSubmit={(event) => void saveMetadata(event)} noValidate>
-            <Field id="edit-name" name="name" label="Name" value={name} onChange={setName} required />
-            <Field id="edit-summary" name="summary" label="Summary" value={summary} onChange={setSummary} required />
+          <form
+            className="flex flex-col gap-3"
+            onSubmit={(event) => void saveMetadata(event)}
+            noValidate
+          >
+            <Field
+              id="edit-name"
+              name="name"
+              label="Name"
+              value={name}
+              onChange={setName}
+              required
+            />
+            <Field
+              id="edit-summary"
+              name="summary"
+              label="Summary"
+              value={summary}
+              onChange={setSummary}
+              required
+            />
             <Field
               id="edit-description"
               name="description"
@@ -82,12 +107,15 @@ export function TemplateAdminPanel({
                 Save metadata
               </SubmitButton>
             </div>
-            {fieldErrorOf(failure, 'name') === null ? null : <FailureView failure={failure as UiFailure} />}
+            {fieldErrorOf(failure, 'name') === null ? null : (
+              <FailureView failure={failure as UiFailure} />
+            )}
           </form>
         ) : (
           <p className="m-0 text-sm text-[var(--color-ink-muted)]">
-            Metadata is editable in draft and in review only. This template is {template.status}, so a
-            change here would alter a published listing; unpublish it first if the change is intended.
+            Metadata is editable in draft and in review only. This template is {template.status}, so
+            a change here would alter a published listing; unpublish it first if the change is
+            intended.
           </p>
         )}
       </section>
@@ -115,19 +143,21 @@ export function TemplateAdminPanel({
               className="rounded-md border border-[var(--color-border-subtle)] px-3 py-1.5 text-sm"
               type="button"
               disabled={pending}
-              onClick={() => void run(() => api.submitForReview(template.id), 'Submitted for review.')}
+              onClick={() =>
+                void run(() => api.submitForReview(template.id), 'Submitted for review.')
+              }
             >
               Submit for review
             </button>
           ) : null}
-          {template.status !== 'published' && template.status !== 'archived' && publishable !== undefined ? (
+          {template.status !== 'published' &&
+          template.status !== 'archived' &&
+          publishable !== undefined ? (
             <button
               className="rounded-md bg-[var(--color-accent)] px-3 py-1.5 text-sm text-white"
               type="button"
               disabled={pending}
-              onClick={() =>
-                void run(() => api.publish(template.id, publishable.id), 'Published.')
-              }
+              onClick={() => void run(() => api.publish(template.id, publishable.id), 'Published.')}
             >
               Publish {publishable.version}
             </button>
@@ -137,7 +167,9 @@ export function TemplateAdminPanel({
               className="rounded-md border border-[var(--color-border-subtle)] px-3 py-1.5 text-sm"
               type="button"
               disabled={pending}
-              onClick={() => void run(() => api.unpublish(template.id), 'Removed from the marketplace.')}
+              onClick={() =>
+                void run(() => api.unpublish(template.id), 'Removed from the marketplace.')
+              }
             >
               Unpublish (currently {publishedVersion ?? 'unknown'})
             </button>
@@ -153,7 +185,9 @@ export function TemplateAdminPanel({
             </button>
           ) : null}
         </div>
-        {publishable === undefined && template.status !== 'published' && template.status !== 'archived' ? (
+        {publishable === undefined &&
+        template.status !== 'published' &&
+        template.status !== 'archived' ? (
           <p className="m-0 text-xs text-[var(--color-ink-muted)]">
             No version passes validation yet, so there is nothing to publish.
           </p>
@@ -178,7 +212,9 @@ function UploadVersionForm({
   const [file, setFile] = useState<File | null>(null);
   const [pending, setPending] = useState(false);
   const [failure, setFailure] = useState<UiFailure | null>(null);
-  const [findings, setFindings] = useState<readonly { code: string; severity: string; message: string }[]>([]);
+  const [findings, setFindings] = useState<
+    readonly { code: string; severity: string; message: string }[]
+  >([]);
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>): Promise<void> {
     event.preventDefault();
@@ -197,7 +233,8 @@ function UploadVersionForm({
     if (!result.ok) {
       setFailure(toUiFailure(result.error));
       // The API returns the validator's findings inside `details`; show them when they are present.
-      const details = result.error.details as { findings?: readonly { code: string; severity: string; message: string }[] } | undefined;
+      const details = result.error.details as
+        { findings?: readonly { code: string; severity: string; message: string }[] } | undefined;
       setFindings(details?.findings ?? []);
       return;
     }
@@ -218,8 +255,8 @@ function UploadVersionForm({
           onChange={(event) => setFile(event.target.files?.[0] ?? null)}
         />
         <span className="text-xs text-[var(--color-ink-muted)]">
-          ZIP only, 5 MB maximum, up to 200 entries and 25 MB uncompressed. Validation is static: the
-          workflow is parsed, never executed.
+          ZIP only, 5 MB maximum, up to 200 entries and 25 MB uncompressed. Validation is static:
+          the workflow is parsed, never executed.
         </span>
       </label>
       <div>

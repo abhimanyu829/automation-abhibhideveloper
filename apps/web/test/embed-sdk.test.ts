@@ -31,7 +31,18 @@ describe('SDK pinning', () => {
   });
 
   it('P5-092 refuses a floating or injected version', () => {
-    for (const version of ['latest', '0.17', '^0.17.0', '~0.17.0', '0.17.x', '', ' 0.17.0', '0.17.0.js', '0.17.0?x=1', 'https://evil.test/sdk.js']) {
+    for (const version of [
+      'latest',
+      '0.17',
+      '^0.17.0',
+      '~0.17.0',
+      '0.17.x',
+      '',
+      ' 0.17.0',
+      '0.17.0.js',
+      '0.17.0?x=1',
+      'https://evil.test/sdk.js',
+    ]) {
       expect(() => buildEmbedSdkUrl(version), version).toThrow(/must be exact/u);
     }
   });
@@ -41,16 +52,26 @@ describe('embed origin', () => {
   const https = { requireHttps: true };
 
   it('P5-109 accepts only a bare https origin in production', () => {
-    expect(resolveEmbedOrigin('https://automation.example.com', https)).toBe('https://automation.example.com');
-    expect(resolveEmbedOrigin('https://automation.example.com/', https)).toBe('https://automation.example.com');
-    expect(resolveEmbedOrigin('https://automation.example.com:8443', https)).toBe('https://automation.example.com:8443');
+    expect(resolveEmbedOrigin('https://automation.example.com', https)).toBe(
+      'https://automation.example.com',
+    );
+    expect(resolveEmbedOrigin('https://automation.example.com/', https)).toBe(
+      'https://automation.example.com',
+    );
+    expect(resolveEmbedOrigin('https://automation.example.com:8443', https)).toBe(
+      'https://automation.example.com:8443',
+    );
   });
 
   it('P5-112 refuses an insecure origin where HTTPS is required', () => {
     expect(resolveEmbedOrigin('http://automation.example.com', https)).toBeNull();
-    expect(explainEmbedOrigin('http://automation.example.com', https)).toBe('EMBED_ORIGIN_INSECURE');
+    expect(explainEmbedOrigin('http://automation.example.com', https)).toBe(
+      'EMBED_ORIGIN_INSECURE',
+    );
     // Development, where the app itself is served over http, may use http.
-    expect(resolveEmbedOrigin('http://127.0.0.1:8080', { requireHttps: false })).toBe('http://127.0.0.1:8080');
+    expect(resolveEmbedOrigin('http://127.0.0.1:8080', { requireHttps: false })).toBe(
+      'http://127.0.0.1:8080',
+    );
   });
 
   it('P5-108 refuses anything that is not an origin', () => {
@@ -136,7 +157,10 @@ describe('SDK loader', () => {
     // The global arrives after the script loads, so the reader is what changes, not the binding: a
     // `let` here would be a mutable capture the loader could observe mid-flight.
     const holder: { sdk?: unknown } = {};
-    const loader = createEmbedSdkLoader({ document, readGlobal: () => readEmbedSdkGlobal(holder.sdk) });
+    const loader = createEmbedSdkLoader({
+      document,
+      readGlobal: () => readEmbedSdkGlobal(holder.sdk),
+    });
     const promise = loader.load();
     expect(created).toHaveLength(1);
     expect(created[0]?.src).toBe('https://cdn.activepieces.com/sdk/embed/0.17.0.js');
@@ -153,7 +177,10 @@ describe('SDK loader', () => {
   it('P5-098 cannot inject a second script for concurrent loads', async () => {
     const { document, created } = fakeDocument();
     const sdkGlobal = { activepieces: { init: () => undefined } };
-    const loader = createEmbedSdkLoader({ document, readGlobal: () => readEmbedSdkGlobal(sdkGlobal) });
+    const loader = createEmbedSdkLoader({
+      document,
+      readGlobal: () => readEmbedSdkGlobal(sdkGlobal),
+    });
     const [first, second] = await Promise.all([loader.load(), loader.load()]);
     expect(first).toBe(second);
     expect(created).toHaveLength(0);
@@ -193,7 +220,10 @@ describe('route allowlist', () => {
     expect(parseEmbedRoute('/flows')).toEqual({ kind: 'flows' });
     expect(parseEmbedRoute('flows')).toEqual({ kind: 'flows' });
     expect(parseEmbedRoute('/runs')).toEqual({ kind: 'runs' });
-    expect(parseEmbedRoute('/flows/abcDEF123456')).toEqual({ kind: 'flow', flowId: 'abcDEF123456' });
+    expect(parseEmbedRoute('/flows/abcDEF123456')).toEqual({
+      kind: 'flow',
+      flowId: 'abcDEF123456',
+    });
     expect(parseEmbedRoute('/runs/abcDEF123456')).toEqual({ kind: 'run', runId: 'abcDEF123456' });
     expect(formatEmbedRoute({ kind: 'flows' })).toBe('/flows');
   });
@@ -227,7 +257,9 @@ describe('customer-facing states', () => {
   });
 
   it('P5-107 distinguishes an incompatible release from an outage', () => {
-    expect(embedStateForErrorCode('ACTIVEPIECES_VERSION_INCOMPATIBLE')).toBe('version_incompatible');
+    expect(embedStateForErrorCode('ACTIVEPIECES_VERSION_INCOMPATIBLE')).toBe(
+      'version_incompatible',
+    );
     expect(embedStateForErrorCode('ACTIVEPIECES_UNAVAILABLE')).toBe('vendor_unavailable');
     expect(describeEmbedState('version_incompatible').retryable).toBe(false);
     expect(describeEmbedState('vendor_unavailable').retryable).toBe(true);
@@ -240,7 +272,14 @@ describe('customer-facing states', () => {
   });
 
   it('never surfaces a raw error code to the customer', () => {
-    for (const state of ['licence_disabled', 'permission_denied', 'session_expired', 'vendor_unavailable', 'version_incompatible', 'origin_not_configured'] as const) {
+    for (const state of [
+      'licence_disabled',
+      'permission_denied',
+      'session_expired',
+      'vendor_unavailable',
+      'version_incompatible',
+      'origin_not_configured',
+    ] as const) {
       const copy = describeEmbedState(state);
       expect(copy.title).not.toMatch(/ACTIVEPIECES_/u);
       expect(copy.detail).not.toMatch(/ACTIVEPIECES_/u);
@@ -257,7 +296,11 @@ describe('content security policy', () => {
   });
 
   it('P5-110 allows exactly the approved origin, plus the pinned SDK script origin', () => {
-    const csp = buildContentSecurityPolicy('https://api.example.com', true, 'https://automation.example.com');
+    const csp = buildContentSecurityPolicy(
+      'https://api.example.com',
+      true,
+      'https://automation.example.com',
+    );
     expect(csp).toContain('frame-src https://automation.example.com');
     expect(csp).toContain(`script-src 'self' 'unsafe-inline' ${EMBED_SDK_CDN_ORIGIN}`);
     // No wildcard anywhere, and the API origin is still the only connect target.
@@ -267,7 +310,11 @@ describe('content security policy', () => {
   });
 
   it('P5-184 never relaxes frame-ancestors or object-src for the builder', () => {
-    const csp = buildContentSecurityPolicy('https://api.example.com', true, 'https://automation.example.com');
+    const csp = buildContentSecurityPolicy(
+      'https://api.example.com',
+      true,
+      'https://automation.example.com',
+    );
     expect(csp).toContain("frame-ancestors 'none'");
     expect(csp).toContain("object-src 'none'");
     expect(csp).toContain("form-action 'self'");

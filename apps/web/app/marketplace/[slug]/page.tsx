@@ -67,7 +67,7 @@ export default async function TemplateDetailPage({
       </PageHeader>
 
       <Panel title="About this template">
-        <p className="m-0 whitespace-pre-line text-sm text-[var(--color-ink-muted)]">
+        <p className="m-0 text-sm whitespace-pre-line text-[var(--color-ink-muted)]">
           {template.description}
         </p>
         <dl className="mt-4 grid grid-cols-1 gap-x-6 gap-y-2 text-sm sm:grid-cols-2">
@@ -95,8 +95,8 @@ export default async function TemplateDetailPage({
           </div>
         </dl>
         <p className="m-0 mt-3 text-xs text-[var(--color-ink-muted)]">
-          Pricing is display metadata only. Billing is not connected in this release, so nothing here
-          charges you.
+          Pricing is display metadata only. Billing is not connected in this release, so nothing
+          here charges you.
         </p>
       </Panel>
 
@@ -106,7 +106,9 @@ export default async function TemplateDetailPage({
             <dt className="font-medium">Activepieces version</dt>
             <dd className="m-0 font-mono text-xs">
               {template.activepiecesMinVersion}
-              {template.activepiecesMaxVersion === null ? ' or newer' : ` – ${template.activepiecesMaxVersion}`}
+              {template.activepiecesMaxVersion === null
+                ? ' or newer'
+                : ` – ${template.activepiecesMaxVersion}`}
             </dd>
           </div>
         </dl>
@@ -145,7 +147,8 @@ export default async function TemplateDetailPage({
       <Panel title="Package download">
         <p className="m-0 text-sm text-[var(--color-ink-muted)]">
           Template packages are not downloadable from the marketplace. The files stay in private
-          storage, and installing a template is performed by the platform once deployment is enabled.
+          storage, and installing a template is performed by the platform once deployment is
+          enabled.
         </p>
       </Panel>
     </div>

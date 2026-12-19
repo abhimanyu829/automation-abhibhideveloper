@@ -59,7 +59,10 @@ export default async function AdminTemplateDetailPage({
             All templates
           </Link>
           {template.status === 'published' ? (
-            <Link className="text-[var(--color-accent)] underline" href={`/marketplace/${template.slug}`}>
+            <Link
+              className="text-[var(--color-accent)] underline"
+              href={`/marketplace/${template.slug}`}
+            >
               View the customer page
             </Link>
           ) : null}
@@ -99,7 +102,10 @@ export default async function AdminTemplateDetailPage({
 
       <TemplateAdminPanel template={template} />
 
-      <Panel title="Versions" description="Immutable. A change produces a new version, never an overwrite.">
+      <Panel
+        title="Versions"
+        description="Immutable. A change produces a new version, never an overwrite."
+      >
         {template.versions.length === 0 ? (
           <p className="m-0 text-sm text-[var(--color-ink-muted)]">
             No package has been uploaded yet.
@@ -115,19 +121,22 @@ export default async function AdminTemplateDetailPage({
                   <span className="font-mono font-medium">v{version.version}</span>
                   <span className="text-xs text-[var(--color-ink-muted)]">
                     {version.validationStatus.replaceAll('_', ' ')} &middot; workflow{' '}
-                    {version.workflowFormatStatus} &middot; {(version.compressedSizeBytes / 1024).toFixed(0)} KiB
-                    &middot; {formatTimestamp(version.createdAt)}
+                    {version.workflowFormatStatus} &middot;{' '}
+                    {(version.compressedSizeBytes / 1024).toFixed(0)} KiB &middot;{' '}
+                    {formatTimestamp(version.createdAt)}
                   </span>
                 </span>
-                <span className="break-all font-mono text-[11px] text-[var(--color-ink-muted)]">
+                <span className="font-mono text-[11px] break-all text-[var(--color-ink-muted)]">
                   sha256 {version.sha256Checksum}
                 </span>
-                <span className="break-all font-mono text-[11px] text-[var(--color-ink-muted)]">
+                <span className="font-mono text-[11px] break-all text-[var(--color-ink-muted)]">
                   {version.storageObjectKey}
                 </span>
                 <span className="text-xs text-[var(--color-ink-muted)]">
                   Activepieces {version.activepiecesMinVersion}
-                  {version.activepiecesMaxVersion === null ? ' or newer' : ` – ${version.activepiecesMaxVersion}`}
+                  {version.activepiecesMaxVersion === null
+                    ? ' or newer'
+                    : ` – ${version.activepiecesMaxVersion}`}
                   {version.requiredPieces.length === 0
                     ? ''
                     : ` · requires ${version.requiredPieces.join(', ')}`}

@@ -51,7 +51,9 @@ export interface UploadContext {
 }
 
 export interface TemplateClient {
-  listMarketplace(query?: MarketplaceTemplateListQuery): Promise<ApiResult<MarketplaceTemplateListResponse>>;
+  listMarketplace(
+    query?: MarketplaceTemplateListQuery,
+  ): Promise<ApiResult<MarketplaceTemplateListResponse>>;
   getMarketplaceTemplate(slug: string): Promise<ApiResult<MarketplaceTemplateDetail>>;
   deploymentPreflight(slug: string): Promise<ApiResult<TemplateDeploymentPreflightResponse>>;
   globalDeploymentPreflight(): Promise<ApiResult<TemplateDeploymentPreflightResponse>>;
@@ -60,7 +62,10 @@ export interface TemplateClient {
   getAdminTemplate(templateId: string): Promise<ApiResult<AdminTemplateDetail>>;
   listVersions(templateId: string): Promise<ApiResult<AdminTemplateVersionListResponse>>;
   createTemplate(input: CreateTemplateRequest): Promise<ApiResult<AdminTemplateDetail>>;
-  updateTemplate(templateId: string, input: UpdateTemplateRequest): Promise<ApiResult<AdminTemplateDetail>>;
+  updateTemplate(
+    templateId: string,
+    input: UpdateTemplateRequest,
+  ): Promise<ApiResult<AdminTemplateDetail>>;
   uploadVersion(
     templateId: string,
     upload: UploadContext,
